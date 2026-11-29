@@ -4,6 +4,8 @@
 # Pemakaian:
 #   ./install.sh                      # pasang binary saja
 #   sudo ./install.sh --service       # binary + service (systemd/OpenRC/SysV)
+#   sudo ./install.sh --service --https --domain contoh.com
+#                                     # + nginx + certbot HTTPS (opsional)
 #   sudo ./install.sh --uninstall     # lepas service + binary (data dipertahankan)
 #
 # Opsi:
@@ -18,6 +20,13 @@
 #   --data-dir DIR      direktori data (bawaan: /var/lib/musehood-go)
 #   --binary PATH       pakai binary lokal ini, jangan unduh
 #   --uninstall         lepas service + binary
+#   --https             pasang juga nginx + certbot HTTPS (butuh --domain; root)
+#   --domain DOMAIN     domain publik untuk --https
+#   --email EMAIL       email Let's Encrypt untuk --https (opsional)
+#   --http-port PORT    port HTTP nginx untuk --https (bawaan: 80)
+#   --https-port PORT   port HTTPS nginx untuk --https (bawaan: 443)
+#   --single-port PORT  mode satu port untuk --https (provider meneruskan
+#                       80+443 ke satu port internal; aplikasi pindah port)
 #   -h, --help          bantuan ini
 #
 # Repo GitHub bersifat privat: set GITHUB_TOKEN bila unduhan butuh autentikasi.
@@ -35,6 +44,12 @@ PORT="3001"
 DATA_DIR="/var/lib/musehood-go"
 LOCAL_BINARY=""
 UNINSTALL=0
+HTTPS=0
+HTTPS_DOMAIN=""
+HTTPS_EMAIL=""
+HTTPS_HTTP_PORT="80"
+HTTPS_HTTPS_PORT="443"
+HTTPS_SINGLE_PORT=""
 
 say() { printf '%s\n' "$*"; }
 die() { printf 'Error: %s\n' "$*" >&2; exit 1; }
@@ -51,7 +66,13 @@ while [ $# -gt 0 ]; do
         --data-dir) DATA_DIR="$2"; shift 2 ;;
         --binary) LOCAL_BINARY="$2"; shift 2 ;;
         --uninstall) UNINSTALL=1; shift ;;
-        -h|--help) sed -n '2,30p' "$0" | sed 's/^# \{0,1\}//'; exit 0 ;;
+        --https) HTTPS=1; shift ;;
+        --domain) HTTPS_DOMAIN="$2"; shift 2 ;;
+        --email) HTTPS_EMAIL="$2"; shift 2 ;;
+        --http-port) HTTPS_HTTP_PORT="$2"; shift 2 ;;
+        --https-port) HTTPS_HTTPS_PORT="$2"; shift 2 ;;
+        --single-port) HTTPS_SINGLE_PORT="$2"; shift 2 ;;
+        -h|--help) sed -n '2,32p' "$0" | sed 's/^# \{0,1\}//'; exit 0 ;;
         *) die "opsi tidak dikenal: $1 (lihat --help)" ;;
     esac
 done
@@ -59,6 +80,19 @@ done
 case "$PORT" in
     ''|*[!0-9]*) die "--port harus angka" ;;
 esac
+
+# ---------- validasi opsi --https ----------
+if [ "$HTTPS" = "1" ]; then
+    [ -n "$HTTPS_DOMAIN" ] || die "--https butuh --domain (mis. --https --domain contoh.com)"
+    [ "$UNINSTALL" = "0" ] || die "--https tidak bisa digabung dengan --uninstall"
+    for _p in "$HTTPS_HTTP_PORT" "$HTTPS_HTTPS_PORT" "$HTTPS_SINGLE_PORT"; do
+        case "$_p" in
+            ''|*[!0-9]*) [ -z "$_p" ] || die "port untuk --https harus angka: $_p" ;;
+        esac
+    done
+elif [ -n "$HTTPS_DOMAIN" ] || [ -n "$HTTPS_EMAIL" ] || [ -n "$HTTPS_SINGLE_PORT" ]; then
+    die "--domain/--email/--single-port hanya berlaku dengan --https"
+fi
 
 IS_ROOT=0
 [ "$(id -u)" = "0" ] && IS_ROOT=1
@@ -78,6 +112,31 @@ detect_init() {
         echo sysv
     else
         echo none
+    fi
+}
+
+# ---------- pasang HTTPS opsional (nginx + certbot) ----------
+run_https() {
+    _script_dir="$(CDPATH='' cd -- "$(dirname -- "$0")" && pwd)"
+    _https_script="$_script_dir/deploy/install-https.sh"
+    [ -f "$_https_script" ] || die "script HTTPS tidak ditemukan: $_https_script"
+    _app_host="$HOST"
+    case "$_app_host" in
+        0.0.0.0|"") _app_host="127.0.0.1" ;;
+    esac
+    set -- --domain "$HTTPS_DOMAIN" --app-host "$_app_host" --app-port "$PORT"
+    [ -n "$HTTPS_EMAIL" ] && set -- "$@" --email "$HTTPS_EMAIL"
+    if [ -n "$HTTPS_SINGLE_PORT" ]; then
+        set -- "$@" --single-port "$HTTPS_SINGLE_PORT"
+    else
+        set -- "$@" --http-port "$HTTPS_HTTP_PORT" --https-port "$HTTPS_HTTPS_PORT"
+    fi
+    say ""
+    say "Memasang HTTPS (nginx + certbot) untuk $HTTPS_DOMAIN ..."
+    if [ -x "$_https_script" ]; then
+        "$_https_script" "$@"
+    else
+        bash "$_https_script" "$@"
     fi
 }
 
@@ -176,6 +235,11 @@ EOF
 fi
 
 if [ "$SERVICE" = "0" ]; then
+    if [ "$HTTPS" = "1" ]; then
+        run_https
+        say ""
+        say "Tambahkan $HTTPS_DOMAIN ke TRUSTED_HOSTS di $TRUSTED_ENV (atau flag -trusted-hosts) sebelum menjalankan aplikasi."
+    fi
     say ""
     say "Jalankan manual: $BIN_PATH -host $HOST -port $PORT -data-dir $DATA_DIR"
     say "Untuk service latar: sudo $0 --service"
@@ -202,7 +266,7 @@ chown "$SVC_USER" "$DATA_DIR" 2>/dev/null || chown "$SVC_USER:$SVC_USER" "$DATA_
 chown "$SVC_USER" "$TRUSTED_ENV" 2>/dev/null || chown "$SVC_USER:$SVC_USER" "$TRUSTED_ENV" 2>/dev/null \
     || say "Peringatan: chown $TRUSTED_ENV ke $SVC_USER gagal — pastikan user itu bisa membaca file tersebut."
 
-SCRIPT_DIR="$(CDPATH= cd -- "$(dirname -- "$0")" && pwd)"
+SCRIPT_DIR="$(CDPATH='' cd -- "$(dirname -- "$0")" && pwd)"
 render() {
     sed -e "s|@BIN@|$BIN_PATH|g" -e "s|@USER@|$SVC_USER|g" \
         -e "s|@DATA_DIR@|$DATA_DIR|g" -e "s|@HOST@|$HOST|g" -e "s|@PORT@|$PORT|g" "$1"
@@ -259,4 +323,10 @@ if [ "$OK" = "1" ]; then
 else
     say "Service terpasang tapi belum menjawab di http://$CHECK_HOST:$PORT — periksa log service."
     exit 1
+fi
+
+if [ "$HTTPS" = "1" ]; then
+    run_https
+    say ""
+    say "Tambahkan $HTTPS_DOMAIN ke TRUSTED_HOSTS di $TRUSTED_ENV lalu restart service $SERVICE_NAME."
 fi
