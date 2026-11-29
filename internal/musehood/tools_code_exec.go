@@ -82,7 +82,12 @@ func projectSandboxArgs(projectDir string, argv []string, extraEnv []string) []s
 
 // execInProject menjalankan argv di sandbox proyek dengan timeout detik.
 // Mengembalikan keluaran gabungan dan error proses (nil bila exit 0).
+// Bila sandbox bwrap tidak tersedia, perintah dijalankan langsung
+// (execInProjectDirect).
 func (a *App) execInProject(ctx context.Context, projectDir string, argv []string, timeoutSec int, extraEnv []string) (string, error) {
+	if !a.sandboxAvailable() {
+		return a.execInProjectDirect(ctx, projectDir, argv, timeoutSec, extraEnv)
+	}
 	bwrapArgs := projectSandboxArgs(projectDir, append([]string{"timeout", fmt.Sprint(timeoutSec)}, argv...), extraEnv)
 	runCtx, cancel := context.WithTimeout(ctx, time.Duration(timeoutSec+20)*time.Second)
 	defer cancel()
@@ -91,6 +96,28 @@ func (a *App) execInProject(ctx context.Context, projectDir string, argv []strin
 	out, err := cmd.CombinedOutput()
 	if err != nil && strings.Contains(string(out), "Failed to") {
 		cmd = exec.CommandContext(runCtx, "bwrap", bwrapArgs...)
+		out, err = cmd.CombinedOutput()
+	}
+	return string(out), err
+}
+
+// execInProjectDirect menjalankan argv langsung di folder proyek tanpa
+// bubblewrap (mode cadangan): env meniru projectSandboxArgs dengan
+// path nyata, timeout yang sama, dan batas cgroup lewat systemd-run
+// --scope bila tersedia.
+func (a *App) execInProjectDirect(ctx context.Context, projectDir string, argv []string, timeoutSec int, extraEnv []string) (string, error) {
+	runCtx, cancel := context.WithTimeout(ctx, time.Duration(timeoutSec+20)*time.Second)
+	defer cancel()
+	fullArgv := append([]string{"timeout", fmt.Sprint(timeoutSec)}, argv...)
+	scopeArgs := append([]string{"--quiet", "--scope", "-p", "MemoryMax=1G", "-p", "TasksMax=256", "-p", "CPUQuota=100%"}, fullArgv...)
+	cmd := exec.CommandContext(runCtx, "systemd-run", scopeArgs...)
+	cmd.Dir = projectDir
+	cmd.Env = projectDirectEnv(projectDir, extraEnv)
+	out, err := cmd.CombinedOutput()
+	if err != nil && strings.Contains(string(out), "Failed to") {
+		cmd = exec.CommandContext(runCtx, fullArgv[0], fullArgv[1:]...)
+		cmd.Dir = projectDir
+		cmd.Env = projectDirectEnv(projectDir, extraEnv)
 		out, err = cmd.CombinedOutput()
 	}
 	return string(out), err
@@ -437,7 +464,7 @@ func freeProjectPort() int {
 	return 0
 }
 
-func (a *App) toolRunServer(ctx context.Context, arg string) string {
+func (a *App) toolRunServer(ctx context.Context, s seat, arg string) string {
 	project, rest := parseProjectArg(arg)
 	command := strings.TrimSpace(rest)
 	a.serverMu.Lock()
@@ -494,19 +521,32 @@ func (a *App) toolRunServer(ctx context.Context, arg string) string {
 			return "Error: tidak ada port bebas di rentang 4100-4199."
 		}
 	}
-	// Server berjalan di sandbox berkas yang sama tetapi tanpa
-	// --unshare-net agar bisa dijangkau di 127.0.0.1; HOST dipaksa
-	// loopback lewat env.
-	bwrapArgs := projectSandboxArgs(dir, []string{"sh", "-c", command}, []string{fmt.Sprintf("PORT=%d", port), "HOST=127.0.0.1"})
-	// Buang --unshare-net khusus untuk server.
-	filtered := bwrapArgs[:0]
-	for _, a := range bwrapArgs {
-		if a != "--unshare-net" {
-			filtered = append(filtered, a)
-		}
-	}
 	log := &ringLog{}
-	cmd := exec.Command("bwrap", filtered...)
+	var cmd *exec.Cmd
+	if !a.sandboxAvailable() {
+		// Mode cadangan: perintah server bebas (sh -c) berjalan
+		// langsung sebagai user server → persetujuan pemilik wajib
+		// (pola yang sama dengan run_shell).
+		if !a.requestApproval(ctx, s, "shell", "", command) {
+			return fmt.Sprintf("Server TIDAK dijalankan: sandbox bubblewrap tidak tersedia di server ini sehingga perintah server memerlukan persetujuan pemilik, dan pemilik menolak atau tidak menyetujui dalam %d detik.", int(approvalTimeout.Seconds()))
+		}
+		cmd = exec.Command("sh", "-c", command)
+		cmd.Dir = dir
+		cmd.Env = projectDirectEnv(dir, []string{fmt.Sprintf("PORT=%d", port), "HOST=127.0.0.1"})
+	} else {
+		// Server berjalan di sandbox berkas yang sama tetapi tanpa
+		// --unshare-net agar bisa dijangkau di 127.0.0.1; HOST dipaksa
+		// loopback lewat env.
+		bwrapArgs := projectSandboxArgs(dir, []string{"sh", "-c", command}, []string{fmt.Sprintf("PORT=%d", port), "HOST=127.0.0.1"})
+		// Buang --unshare-net khusus untuk server.
+		filtered := bwrapArgs[:0]
+		for _, arg := range bwrapArgs {
+			if arg != "--unshare-net" {
+				filtered = append(filtered, arg)
+			}
+		}
+		cmd = exec.Command("bwrap", filtered...)
+	}
 	cmd.Stdout = log
 	cmd.Stderr = log
 	setProcessGroup(cmd)
@@ -527,7 +567,7 @@ func (a *App) toolRunServer(ctx context.Context, arg string) string {
 		return truncateToolResult(fmt.Sprintf("Server proyek %q langsung berhenti. Log:\n%s", project, strings.Join(log.tail(20), "\n")))
 	case <-time.After(800 * time.Millisecond):
 	}
-	return fmt.Sprintf("Server proyek %q berjalan di http://127.0.0.1:%d (perintah: %s). Cek dengan run_server \"status\", hentikan dengan \"stop\".", project, port, command)
+	return a.withSandboxNote(fmt.Sprintf("Server proyek %q berjalan di http://127.0.0.1:%d (perintah: %s). Cek dengan run_server \"status\", hentikan dengan \"stop\".", project, port, command))
 }
 
 // --- allowlist_shell ---

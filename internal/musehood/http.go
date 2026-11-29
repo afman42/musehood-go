@@ -72,6 +72,11 @@ type App struct {
 	closed          bool
 	approvalMu      sync.Mutex
 	approvals       map[string]*approval
+	// sandboxOnce/sandboxOK/sandboxReason adalah cache deteksi
+	// ketersediaan bubblewrap (sandbox.go); hanya di memori.
+	sandboxOnce   sync.Once
+	sandboxOK     bool
+	sandboxReason string
 	// questionMu/questions adalah pertanyaan kursi yang menunggu
 	// jawaban pemilik (tool ask_question), hanya di memori.
 	questionMu sync.Mutex
@@ -833,7 +838,12 @@ func (a *App) api(w http.ResponseWriter, r *http.Request) (int, json.RawMessage,
 				builtin = append(builtin, name)
 			}
 			slices.Sort(builtin)
-			return map[string]any{"tools": a.loadCustomTools(), "builtin": builtin, "mcp": a.mcpToolViews(a.data.Settings.MCPServers)}, nil
+			sandboxOK, sandboxReason := a.sandboxStatus()
+			sandboxMode := "bubblewrap"
+			if !sandboxOK {
+				sandboxMode = "fallback"
+			}
+			return map[string]any{"tools": a.loadCustomTools(), "builtin": builtin, "mcp": a.mcpToolViews(a.data.Settings.MCPServers), "sandbox": map[string]any{"available": sandboxOK, "mode": sandboxMode, "reason": sandboxReason}}, nil
 		})
 	case "/api/review":
 		var input reviewInput

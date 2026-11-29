@@ -549,32 +549,32 @@ func (a *App) runToolInner(ctx context.Context, cfg settings, s seat, name, arg 
 		if !code {
 			return "Error: tool coding dimatikan di Pengaturan.", ""
 		}
-		return a.toolRunBuild(ctx, arg), ""
+		return a.withSandboxNote(a.toolRunBuild(ctx, arg)), ""
 	case "run_tests":
 		if !code {
 			return "Error: tool coding dimatikan di Pengaturan.", ""
 		}
-		return a.toolRunTests(ctx, arg), ""
+		return a.withSandboxNote(a.toolRunTests(ctx, arg)), ""
 	case "run_lint":
 		if !code {
 			return "Error: tool coding dimatikan di Pengaturan.", ""
 		}
-		return a.toolRunLint(ctx, arg), ""
+		return a.withSandboxNote(a.toolRunLint(ctx, arg)), ""
 	case "format_code":
 		if !code {
 			return "Error: tool coding dimatikan di Pengaturan.", ""
 		}
-		return a.toolFormatCode(ctx, arg), ""
+		return a.withSandboxNote(a.toolFormatCode(ctx, arg)), ""
 	case "run_server":
 		if !code {
 			return "Error: tool coding dimatikan di Pengaturan.", ""
 		}
-		return a.toolRunServer(ctx, arg), ""
+		return a.toolRunServer(ctx, s, arg), ""
 	case "allowlist_shell":
 		if !code {
 			return "Error: tool coding dimatikan di Pengaturan.", ""
 		}
-		return a.toolAllowlistShell(ctx, arg), ""
+		return a.withSandboxNote(a.toolAllowlistShell(ctx, arg)), ""
 	case "git_commit":
 		return a.toolGitCommit(ctx, s, arg), ""
 	case "git_branch":
@@ -1095,7 +1095,14 @@ func (a *App) toolRunCode(ctx context.Context, s seat, arg string) string {
 	if len(code) > maxSandboxFileBytes {
 		return "Error: kode terlalu besar (maks 100 KB)."
 	}
-	if match, dangerous := dangerousCode(code); dangerous {
+	if !a.sandboxAvailable() {
+		// Mode cadangan tanpa isolasi bwrap: kode berjalan sebagai
+		// user server, jadi SEMUA eksekusi memerlukan persetujuan
+		// pemilik (pola yang sama dengan run_shell).
+		if !a.requestApproval(ctx, s, "code", language, code) {
+			return fmt.Sprintf("Kode TIDAK dijalankan: sandbox bubblewrap tidak tersedia di server ini sehingga semua kode memerlukan persetujuan pemilik, dan pemilik menolak atau tidak menyetujui dalam %d detik.", int(approvalTimeout.Seconds()))
+		}
+	} else if match, dangerous := dangerousCode(code); dangerous {
 		if !a.requestApproval(ctx, s, "code", language, code) {
 			return fmt.Sprintf("Kode TIDAK dijalankan: terdeteksi pola berbahaya (%q) dan pemilik menolak atau tidak menyetujui dalam %d detik. Tulis ulang kode yang lebih aman atau jelaskan kebutuhanmu.", match, int(approvalTimeout.Seconds()))
 		}
@@ -1132,6 +1139,55 @@ func sandboxBwrapArgs(dir, interpreter, name string, timeout time.Duration) []st
 	}
 }
 
+// formatCodeOutput memformat hasil eksekusi kode (jalur bwrap maupun
+// mode cadangan) menjadi teks hasil tool.
+func formatCodeOutput(out []byte, err error, timedOut bool, note string) string {
+	text := strings.TrimSpace(string(out))
+	if err != nil {
+		if timedOut {
+			return truncateToolResult("Error: kode melebihi batas waktu.\n" + text + note)
+		}
+		if text == "" {
+			text = err.Error()
+		}
+		return truncateToolResult("Kode selesai dengan error:\n" + text + note)
+	}
+	if text == "" {
+		text = "(tidak ada output)"
+	}
+	return truncateToolResult(text + note)
+}
+
+// executeCodeDirect menjalankan kode langsung tanpa bubblewrap (mode
+// cadangan saat user namespace tidak tersedia): direktori kerja
+// folder sandbox, env minimal, batas waktu yang sama, dan batas
+// cgroup lewat systemd-run --scope bila tersedia.
+func (a *App) executeCodeDirect(ctx context.Context, dir, name, interpreter, stdin string) string {
+	runCtx, cancel := context.WithTimeout(ctx, codeTimeout+15*time.Second)
+	defer cancel()
+
+	argv := []string{"timeout", fmt.Sprint(int(codeTimeout.Seconds())), interpreter, name}
+	scopeArgs := append([]string{"--quiet", "--scope", "-p", "MemoryMax=256M", "-p", "TasksMax=64", "-p", "CPUQuota=50%"}, argv...)
+	cmd := exec.CommandContext(runCtx, "systemd-run", scopeArgs...)
+	cmd.Dir = dir
+	cmd.Env = directCodeEnv(dir)
+	if stdin != "" {
+		cmd.Stdin = strings.NewReader(stdin)
+	}
+	out, err := cmd.CombinedOutput()
+	if err != nil && strings.Contains(string(out), "Failed to") {
+		// systemd-run tidak tersedia: jalankan langsung.
+		cmd = exec.CommandContext(runCtx, argv[0], argv[1:]...)
+		cmd.Dir = dir
+		cmd.Env = directCodeEnv(dir)
+		if stdin != "" {
+			cmd.Stdin = strings.NewReader(stdin)
+		}
+		out, err = cmd.CombinedOutput()
+	}
+	return formatCodeOutput(out, err, runCtx.Err() == context.DeadlineExceeded, a.sandboxNote())
+}
+
 // executeCodeStdin seperti executeCode, tetapi memberi stdin ke proses
 // (dipakai tool kustom javascript, fitur 23).
 func (a *App) executeCodeStdin(ctx context.Context, interpreter, ext, code, stdin string) string {
@@ -1145,6 +1201,10 @@ func (a *App) executeCodeStdin(ctx context.Context, interpreter, ext, code, stdi
 		return "Error: gagal menulis berkas kode."
 	}
 	defer os.Remove(full)
+
+	if !a.sandboxAvailable() {
+		return a.executeCodeDirect(ctx, dir, name, interpreter, stdin)
+	}
 
 	bwrapArgs := sandboxBwrapArgs(dir, interpreter, name, codeTimeout)
 	runCtx, cancel := context.WithTimeout(ctx, codeTimeout+15*time.Second)
@@ -1164,20 +1224,7 @@ func (a *App) executeCodeStdin(ctx context.Context, interpreter, ext, code, stdi
 		}
 		out, err = cmd.CombinedOutput()
 	}
-	text := strings.TrimSpace(string(out))
-	if err != nil {
-		if runCtx.Err() == context.DeadlineExceeded {
-			return truncateToolResult("Error: kode melebihi batas waktu.\n" + text)
-		}
-		if text == "" {
-			text = err.Error()
-		}
-		return truncateToolResult("Kode selesai dengan error:\n" + text)
-	}
-	if text == "" {
-		text = "(tidak ada output)"
-	}
-	return truncateToolResult(text)
+	return formatCodeOutput(out, err, runCtx.Err() == context.DeadlineExceeded, "")
 }
 
 // --- Tool tambahan: edit/append/delete/download file, shell, gambar, memori ---

@@ -183,10 +183,16 @@ func (a *App) startEvalSession(language, key string) (*evalSession, error) {
 	// systemd-run --scope gagal dari dalam service systemd ("Failed to
 	// connect to bus"); pola yang sama dengan executeCodeStdin: coba
 	// systemd-run dulu, bila proses langsung mati, jatuh ke bwrap
-	// langsung.
-	attempts := [][]string{
-		append([]string{"systemd-run", "--quiet", "--scope", "-p", "MemoryMax=512M", "-p", "TasksMax=64", "-p", "CPUQuota=50%", "bwrap"}, bwrapArgs...),
-		append([]string{"bwrap"}, bwrapArgs...),
+	// langsung. Bila sandbox bwrap tidak tersedia sama sekali, kernel
+	// dijalankan langsung (mode cadangan).
+	var attempts [][]string
+	if !a.sandboxAvailable() {
+		attempts = [][]string{{interpreter, name}}
+	} else {
+		attempts = [][]string{
+			append([]string{"systemd-run", "--quiet", "--scope", "-p", "MemoryMax=512M", "-p", "TasksMax=64", "-p", "CPUQuota=50%", "bwrap"}, bwrapArgs...),
+			append([]string{"bwrap"}, bwrapArgs...),
+		}
 	}
 	var lastErr error
 	for _, argv := range attempts {
@@ -380,7 +386,13 @@ func (a *App) toolEval(ctx context.Context, s seat, arg string) string {
 	if len(code) > maxSandboxFileBytes {
 		return "Error: kode terlalu besar (maks 100 KB)."
 	}
-	if match, dangerous := dangerousCode(code); dangerous {
+	if !a.sandboxAvailable() {
+		// Mode cadangan tanpa isolasi bwrap: semua eksekusi
+		// memerlukan persetujuan pemilik (sama seperti run_code).
+		if !a.requestApproval(ctx, s, "code", language, code) {
+			return fmt.Sprintf("Kode TIDAK dijalankan: sandbox bubblewrap tidak tersedia di server ini sehingga semua kode memerlukan persetujuan pemilik, dan pemilik menolak atau tidak menyetujui dalam %d detik.", int(approvalTimeout.Seconds()))
+		}
+	} else if match, dangerous := dangerousCode(code); dangerous {
 		if !a.requestApproval(ctx, s, "code", language, code) {
 			return fmt.Sprintf("Kode TIDAK dijalankan: terdeteksi pola berbahaya (%q) dan pemilik menolak atau tidak menyetujui dalam %d detik.", match, int(approvalTimeout.Seconds()))
 		}
@@ -418,14 +430,14 @@ func (a *App) toolEval(ctx context.Context, s seat, arg string) string {
 	}
 	if errText != "" {
 		if output != "" {
-			return truncateToolResult(output + "\n[error] " + errText)
+			return truncateToolResult(output + "\n[error] " + errText + a.sandboxNote())
 		}
-		return truncateToolResult("[error] " + errText)
+		return truncateToolResult("[error] " + errText + a.sandboxNote())
 	}
 	if strings.TrimSpace(output) == "" {
-		return "(tidak ada keluaran)"
+		return "(tidak ada keluaran)" + a.sandboxNote()
 	}
-	return truncateToolResult(output)
+	return truncateToolResult(output + a.sandboxNote())
 }
 
 // evalSessionList mengembalikan daftar sesi eval hidup (untuk hub).

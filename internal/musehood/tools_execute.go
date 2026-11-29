@@ -90,7 +90,13 @@ func (a *App) toolExecute(ctx context.Context, cfg settings, s seat, arg string,
 	if len(jsCode) > maxSandboxFileBytes {
 		return "Error: kode terlalu besar (maks 100 KB)."
 	}
-	if match, dangerous := dangerousCode(jsCode); dangerous {
+	if !a.sandboxAvailable() {
+		// Mode cadangan tanpa isolasi bwrap: semua eksekusi
+		// memerlukan persetujuan pemilik (sama seperti run_code).
+		if !a.requestApproval(ctx, s, "code", "javascript", jsCode) {
+			return fmt.Sprintf("Kode TIDAK dijalankan: sandbox bubblewrap tidak tersedia di server ini sehingga semua kode memerlukan persetujuan pemilik, dan pemilik menolak atau tidak menyetujui dalam %d detik.", int(approvalTimeout.Seconds()))
+		}
+	} else if match, dangerous := dangerousCode(jsCode); dangerous {
 		if !a.requestApproval(ctx, s, "code", "javascript", jsCode) {
 			return fmt.Sprintf("Kode TIDAK dijalankan: terdeteksi pola berbahaya (%q) dan pemilik menolak atau tidak menyetujui dalam %d detik.", match, int(approvalTimeout.Seconds()))
 		}
@@ -131,10 +137,16 @@ func (a *App) executeCodeRPC(ctx context.Context, jsCode string, handler func(na
 	}
 	defer os.Remove(full)
 
-	out, errText, runErr := a.runRPCOnce(ctx, dir, name, prefix, handler, true)
-	if runErr != nil && strings.Contains(errText, "Failed to") && strings.TrimSpace(out) == "" {
-		// systemd-run tidak tersedia: jalankan bwrap langsung.
-		out, errText, runErr = a.runRPCOnce(ctx, dir, name, prefix, handler, false)
+	var out, errText string
+	var runErr error
+	if !a.sandboxAvailable() {
+		out, errText, runErr = a.runRPCDirect(ctx, dir, name, prefix, handler)
+	} else {
+		out, errText, runErr = a.runRPCOnce(ctx, dir, name, prefix, handler, true)
+		if runErr != nil && strings.Contains(errText, "Failed to") && strings.TrimSpace(out) == "" {
+			// systemd-run tidak tersedia: jalankan bwrap langsung.
+			out, errText, runErr = a.runRPCOnce(ctx, dir, name, prefix, handler, false)
+		}
 	}
 	text := strings.TrimSpace(out)
 	if strings.TrimSpace(errText) != "" {
@@ -143,6 +155,7 @@ func (a *App) executeCodeRPC(ctx context.Context, jsCode string, handler func(na
 		}
 		text += strings.TrimSpace(errText)
 	}
+	text += a.sandboxNote()
 	if runErr != nil {
 		if ctx.Err() == context.DeadlineExceeded {
 			return truncateToolResult("Error: execute melebihi batas waktu 30 detik.\n" + text)
@@ -172,6 +185,24 @@ func (a *App) runRPCOnce(ctx context.Context, dir, name, prefix string, handler 
 	} else {
 		cmd = exec.CommandContext(runCtx, "bwrap", bwrapArgs...)
 	}
+	return serveRPCPipes(cmd, prefix, handler)
+}
+
+// runRPCDirect menjalankan proses RPC node langsung tanpa bubblewrap
+// (mode cadangan): direktori kerja folder sandbox, env minimal, batas
+// waktu lewat perintah timeout.
+func (a *App) runRPCDirect(ctx context.Context, dir, name, prefix string, handler func(name, arg string) string) (string, string, error) {
+	runCtx, cancel := context.WithTimeout(ctx, executeTimeout+15*time.Second)
+	defer cancel()
+	cmd := exec.CommandContext(runCtx, "timeout", fmt.Sprint(int(executeTimeout.Seconds())), "node", name)
+	cmd.Dir = dir
+	cmd.Env = directCodeEnv(dir)
+	return serveRPCPipes(cmd, prefix, handler)
+}
+
+// serveRPCPipes menjalankan cmd dengan pipa stdin/stdout dan melayani
+// permintaan RPC sampai proses selesai.
+func serveRPCPipes(cmd *exec.Cmd, prefix string, handler func(name, arg string) string) (string, string, error) {
 	stdin, err := cmd.StdinPipe()
 	if err != nil {
 		return "", "", err
