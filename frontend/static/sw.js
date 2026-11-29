@@ -1,10 +1,14 @@
 // Service worker Musehood (mode offline PWA penuh, fitur 28).
-// - Aset statis (JS/CSS/ikon): cache-first.
+// - Aset ber-hash Vite (/_app/immutable/): cache-first (tidak pernah basi).
+// - Aset nama tetap (style.css, ikon, avatar): network-first agar selalu
+//   terevalidasi (ETag), fallback cache saat offline.
 // - Navigasi: network-first, fallback ke shell tersimpan.
 // - /api/state: network-first; salinan terakhir disimpan di Cache Storage
 //   dan dipakai saat offline agar aplikasi tetap menampilkan data terakhir.
 // - API lain: network-first dengan fallback cache bila tersedia.
-const CACHE = 'musehood-v2';
+// - /api/events (SSE): tidak dicegat sama sekali — aliran tidak pernah
+//   selesai dan tidak boleh masuk Cache Storage.
+const CACHE = 'musehood-v3';
 const SHELL = ['/', '/style.css', '/manifest.webmanifest', '/icon-192.png', '/icon-512.png'];
 
 self.addEventListener('install', (event) => {
@@ -56,6 +60,8 @@ self.addEventListener('fetch', (event) => {
   if (request.method !== 'GET') return;
   const url = new URL(request.url);
   if (url.origin !== self.location.origin) return;
+  // SSE: aliran tidak pernah selesai — jangan dicegat/dicache.
+  if (url.pathname === '/api/events') return;
 
   if (url.pathname === '/api/state') {
     // Snapshot terakhir disimpan; offline → tampilkan data terakhir.
@@ -70,5 +76,11 @@ self.addEventListener('fetch', (event) => {
     event.respondWith(networkFirst(request, '/'));
     return;
   }
-  event.respondWith(cacheFirst(request));
+  // Aset ber-hash Vite aman cache-first; aset nama tetap (style.css,
+  // ikon, avatar) wajib network-first agar perubahan langsung terlihat.
+  if (url.pathname.startsWith('/_app/immutable/')) {
+    event.respondWith(cacheFirst(request));
+    return;
+  }
+  event.respondWith(networkFirst(request));
 });

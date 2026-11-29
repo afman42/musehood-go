@@ -30,7 +30,7 @@
   {#if seat}
     <div class="mention-heading"><h2 id="seatInfoTitle">Info kursi</h2><button class="icon-button" type="button" aria-label="Tutup info kursi" onclick={() => dialog.close()}>✕</button></div>
     <div class="seat-info-head">
-      <span class="seat-avatar-wrap"><img src={seat.avatar} alt={seat.name}><span class={['presence-dot', { offline: seatHealthState(seat) === 'unknown', bad: seatHealthState(seat) === 'bad' }]} title={seatHealthTitle(seat)}></span></span>
+      <span class="seat-avatar-wrap"><img src={seat.avatar} alt={seat.name}><span class={['presence-dot', { offline: seatHealthState(seat) === 'unknown', bad: seatHealthState(seat) === 'bad' }]} title={seatHealthTitle(seat)} aria-hidden="true"></span></span>
       <div><strong>{seat.name}</strong><small>{seat.code} · {seat.role}</small></div>
     </div>
     <dl class="seat-info-list">
