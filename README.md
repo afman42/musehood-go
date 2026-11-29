@@ -55,10 +55,11 @@ Buka **http://127.0.0.1:3001**. Data persisten di volume `musehood-data`.
 ```sh
 ./install.sh                      # binary saja
 sudo ./install.sh --service       # binary + service latar (systemd/OpenRC/SysV)
+sudo ./install.sh --service --https --domain contoh.com   # + nginx + certbot HTTPS
 sudo ./install.sh --uninstall     # lepas service + binary (data dipertahankan)
 ```
 
-Untuk akses dari mesin lain tambahkan `--host 0.0.0.0` (bawaan `127.0.0.1`); template `trusted-hosts.env` dibuat otomatis di direktori data bila belum ada.
+Untuk akses dari mesin lain tambahkan `--host 0.0.0.0` (bawaan `127.0.0.1`); template `trusted-hosts.env` dibuat otomatis di direktori data bila belum ada. HTTPS publik opsional: `--https --domain ...` memasang nginx + certbot (Let's Encrypt) di depan aplikasi — termasuk mode satu port untuk provider yang meneruskan 80+443 ke satu port internal. Detail: [docs/deployment.md](docs/deployment.md#https-dengan-nginx--certbot-opsional).
 
 ### Jalankan manual / build dari sumber
 

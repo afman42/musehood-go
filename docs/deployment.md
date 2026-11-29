@@ -152,6 +152,45 @@ Service berjalan sebagai user sistem khusus (`musehood`, dibuat otomatis), data 
 
 Catatan: unit systemd menyertakan pengerasan dasar (`NoNewPrivileges`, `ProtectSystem=full`, dll.). Tool `run_code`/`run_shell` memakai bubblewrap, jadi pastikan user namespace tidak dimatikan di kernel.
 
+## HTTPS dengan nginx + certbot (opsional)
+
+Untuk situs publik, taruh nginx sebagai reverse proxy HTTPS di depan Musehood Go dengan sertifikat Let's Encrypt dari certbot. Script [`deploy/install-https.sh`](../deploy/install-https.sh) mengotomatiskan semuanya di Debian/Ubuntu: pasang nginx + certbot, tulis situs nginx (header proxy lengkap: Host, X-Real-IP, X-Forwarded-For, X-Forwarded-Proto, Upgrade/Connection untuk WebSocket, `proxy_read_timeout 300s`, `client_max_body_size 64m`), terbitkan sertifikat via webroot, alihkan HTTP→HTTPS, dan aktifkan renewal otomatis. Script bersifat idempotent — aman dijalankan ulang (sertifikat yang masih berlaku dipakai ulang, konfigurasi ditimpa konsisten).
+
+Syarat: DNS domain (record A) sudah menunjuk ke server ini dan port publik 80 bisa mencapai server (untuk validasi Let's Encrypt). Sesudah selesai, tambahkan domain ke `TRUSTED_HOSTS` lalu restart Musehood Go — tanpa itu aplikasi menolak permintaan dengan 403.
+
+### Mode umum (port 80 + 443)
+
+```sh
+sudo ./deploy/install-https.sh --domain contoh.com --email saya@contoh.com
+```
+
+nginx mendengarkan HTTP di port 80 (dialihkan 301 ke HTTPS, kecuali jalur challenge ACME `/.well-known/acme-challenge/`) dan HTTPS di port 443, lalu mem-proxy ke Musehood Go di `127.0.0.1:3001`. `--email` opsional (tanpa email dipakai `--register-unsafely-without-email`). Port bisa diubah: `--http-port`, `--https-port`, `--app-host`, `--app-port` — mis. port eksternal custom `--https-port 8443` (redirect HTTP otomatis menyertakan port itu; buka juga port-nya di firewall/router).
+
+### Mode satu port (provider meneruskan 80+443 ke satu port internal)
+
+Sebagian provider VPS (mis. container LXC) meneruskan port publik 80 **dan** 443 ke satu port internal yang sama. Satu port tidak bisa melayani HTTP dan HTTPS sekaligus, jadi nginx mendengarkan HTTPS di port itu dan mengalihkan HTTP polos yang masuk ke port yang sama ke HTTPS (`error_page 497`). Aplikasi harus pindah ke port lain:
+
+```sh
+# Musehood Go di port 3002, nginx mengambil port internal 3001:
+sudo ./deploy/install-https.sh --domain contoh.com --single-port 3001 --app-port 3002
+```
+
+Jalankan Musehood Go dengan `-port 3002` (mis. lewat `install.sh --service --port 3002`). Mode ini mengasumsikan provider meneruskan port publik 443 (dan 80) ke port internal tersebut, jadi redirect tidak menyertakan nomor port.
+
+### Lewat install.sh
+
+`install.sh` bisa memasang HTTPS sekalian sesudah instalasi service:
+
+```sh
+sudo ./install.sh --service --https --domain contoh.com --email saya@contoh.com
+# mode satu port:
+sudo ./install.sh --service --port 3002 --https --domain contoh.com --single-port 3001
+```
+
+Tanpa `--https`, perilaku `install.sh` tidak berubah. Lihat `./deploy/install-https.sh --help` untuk semua opsi, termasuk `--dry-run` (tampilkan rencana + konfigurasi tanpa mengubah apa pun, tidak butuh root) dan `--staging` (tes dengan server staging Let's Encrypt; sertifikatnya tidak dipercaya browser).
+
+Renewal: sertifikat diperbarui otomatis oleh `certbot.timer` dari paket Debian/Ubuntu; deploy hook `/etc/letsencrypt/renewal-hooks/deploy/reload-nginx.sh` me-reload nginx sesudah renewal agar sertifikat baru langsung dipakai. Uji manual: `sudo certbot renew --dry-run`.
+
 ## Build release (semua platform)
 
 `build-release.sh` membangun frontend sekali, lalu cross-compile binary Go untuk semua pasangan `GOOS/GOARCH` dari `go tool dist list` (`CGO_ENABLED=0`, `GOPROXY=off`, `GOFLAGS=-mod=mod`). Hasilnya di `dist/<os>-<arch>/musehood-go` (`.exe` untuk windows).
