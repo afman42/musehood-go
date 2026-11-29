@@ -75,7 +75,7 @@ Backend memeriksa file setiap 750 ms. Selama menunggu, chat menampilkan indikato
 | GET | `/api/queue/muse` | `{requests:[…]}` |
 | POST | `/api/queue/muse/:id` | `{text,imageUrl?}` atau `{error}` |
 | POST | `/api/upload-avatar` | Multipart dengan `target` dan `avatar`, raster maksimal 2 MB |
-| POST | `/api/login` / `/api/logout` / `/api/pin` | Login PIN, keluar, atur/ubah PIN |
+| POST | `/api/login` / `/api/logout` / `/api/lock` / `/api/pin` | Login PIN (respons membawa `pageSession` untuk header `X-Page-Session`; SSE memakai `?ps=`), keluar/kunci, atur/ubah PIN |
 | GET | `/api/personas` | Daftar persona preset kursi |
 | POST | `/api/seats/{code}/persona` / `/clone` | Terapkan persona; kloning kursi |
 | POST | `/api/rooms/{id}/archive` | Arsipkan/pulihkan ruang |
