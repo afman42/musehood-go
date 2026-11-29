@@ -464,11 +464,13 @@ test('notificationsEnabled + seenCount/unreadCount membaca localStorage', () => 
 });
 
 test('PIN: state 401 -> pinRequired, login membuka, logout menutup', async () => {
+  const { getPageSession, setPageSession } = await import('../../src/lib/api.ts');
+  setPageSession('');
   const localCalls = [];
   let pinActive = true;
   globalThis.fetch = async (url, init = {}) => {
     const body = typeof init.body === 'string' ? JSON.parse(init.body) : init.body;
-    localCalls.push({ url: String(url), method: init.method || 'GET', body });
+    localCalls.push({ url: String(url), method: init.method || 'GET', body, headers: init.headers });
     if (String(url) === '/api/state') {
       if (pinActive) return { ok: false, status: 401, json: async () => ({ error: 'PIN diperlukan' }) };
       return { ok: true, status: 200, json: async () => structuredClone(sampleState()) };
@@ -476,7 +478,7 @@ test('PIN: state 401 -> pinRequired, login membuka, logout menutup', async () =>
     if (String(url) === '/api/login') {
       if (body.pin !== '1234') return { ok: false, status: 401, json: async () => ({ error: 'PIN salah' }) };
       pinActive = false;
-      return { ok: true, status: 200, json: async () => ({}) };
+      return { ok: true, status: 200, json: async () => ({ ok: true, pageSession: 'sesi-uji-1' }) };
     }
     if (String(url) === '/api/logout') {
       pinActive = true;
@@ -488,14 +490,23 @@ test('PIN: state 401 -> pinRequired, login membuka, logout menutup', async () =>
   await chat.refresh();
   assert.equal(chat.pinRequired, true);
   assert.equal(chat.current, undefined);
+  // Sebelum login tidak ada header sesi halaman (keadaan sesudah refresh).
+  const stateBeforeLogin = localCalls.find(c => c.url === '/api/state');
+  assert.equal(stateBeforeLogin.headers?.['X-Page-Session'], undefined);
   await assert.rejects(() => chat.login('0000'), /PIN salah/);
   assert.equal(chat.pinRequired, true);
   await chat.login('1234');
   assert.equal(chat.pinRequired, false);
   assert.equal(chat.current.seats.length, 2);
+  // Sesudah login: sesi halaman di memori + terkirim sebagai header.
+  assert.equal(getPageSession(), 'sesi-uji-1');
+  const stateAfterLogin = localCalls.filter(c => c.url === '/api/state').at(-1);
+  assert.equal(stateAfterLogin.headers['X-Page-Session'], 'sesi-uji-1');
   await chat.logout();
   assert.equal(chat.current, undefined);
   assert.equal(chat.pinRequired, true);
+  // Kunci/logout membersihkan sesi halaman dari memori.
+  assert.equal(getPageSession(), '');
   assert.ok(localCalls.some(c => c.url === '/api/login' && c.body.pin === '1234'));
 });
 

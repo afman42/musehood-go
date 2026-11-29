@@ -47,7 +47,7 @@ func TestContractLoginAndPIN(t *testing.T) {
 	if err := json.Unmarshal(raw, &loginOut); err != nil || loginOut["ok"] != true {
 		t.Fatalf("bentuk respons login = %s", raw)
 	}
-	auth := map[string]string{"Cookie": sessionCookie(t, header)}
+	auth := sessionHeaders(t, header, raw)
 
 	// Ganti PIN dengan PIN lama salah: 401 {error}.
 	status, _, raw = doRaw(t, "POST", base+"/api/pin", object{"pin": "5678", "oldPin": "salah"}, auth)

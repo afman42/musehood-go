@@ -57,6 +57,23 @@ func sessionCookie(t *testing.T, header http.Header) string {
 	return ""
 }
 
+// sessionHeaders menyusun header auth lengkap dari respons login/PIN:
+// cookie sesi + id sesi halaman (pageSession) dari badan JSON. Sejak
+// fitur kunci-saat-refresh, cookie saja tidak cukup untuk API.
+func sessionHeaders(t *testing.T, header http.Header, raw []byte) map[string]string {
+	t.Helper()
+	var body struct {
+		PageSession string `json:"pageSession"`
+	}
+	if err := json.Unmarshal(raw, &body); err != nil || body.PageSession == "" {
+		t.Fatalf("pageSession tidak ditemukan di respons: %s", raw)
+	}
+	return map[string]string{
+		"Cookie":          sessionCookie(t, header),
+		pageSessionHeader: body.PageSession,
+	}
+}
+
 func TestPINLoginFlow(t *testing.T) {
 	f := setup(t, nil)
 	base := f.server.URL
@@ -72,8 +89,8 @@ func TestPINLoginFlow(t *testing.T) {
 	if status != 200 {
 		t.Fatalf("set PIN = %d %s", status, raw)
 	}
-	pinCookie := sessionCookie(t, pinHeader)
-	if status, _, raw := doRaw(t, "GET", base+"/api/state", nil, map[string]string{"Cookie": pinCookie}); status != 200 {
+	pinAuth := sessionHeaders(t, pinHeader, raw)
+	if status, _, raw := doRaw(t, "GET", base+"/api/state", nil, pinAuth); status != 200 {
 		t.Fatalf("state dengan cookie dari set PIN = %d %s", status, raw)
 	}
 
@@ -87,12 +104,11 @@ func TestPINLoginFlow(t *testing.T) {
 	if status, _, _ := doRaw(t, "POST", base+"/api/login", object{"pin": "salah"}, nil); status != 401 {
 		t.Fatalf("login salah = %d", status)
 	}
-	status, header, _ := doRaw(t, "POST", base+"/api/login", object{"pin": "1234"}, nil)
+	status, header, loginRaw := doRaw(t, "POST", base+"/api/login", object{"pin": "1234"}, nil)
 	if status != 200 {
 		t.Fatalf("login benar = %d", status)
 	}
-	cookie := sessionCookie(t, header)
-	auth := map[string]string{"Cookie": cookie}
+	auth := sessionHeaders(t, header, loginRaw)
 
 	status, _, raw = doRaw(t, "GET", base+"/api/state", nil, auth)
 	if status != 200 {
@@ -142,17 +158,24 @@ func TestPINLoginFlow(t *testing.T) {
 	if status, _, _ := doRaw(t, "GET", base+"/api/state", nil, auth); status != 401 {
 		t.Fatalf("cookie lama harus gugur setelah PIN diganti = %d", status)
 	}
-	status, header, _ = doRaw(t, "POST", base+"/api/login", object{"pin": "5678"}, nil)
+	status, header, loginRaw = doRaw(t, "POST", base+"/api/login", object{"pin": "5678"}, nil)
 	if status != 200 {
 		t.Fatalf("login PIN baru = %d", status)
 	}
-	auth = map[string]string{"Cookie": sessionCookie(t, header)}
+	auth = sessionHeaders(t, header, loginRaw)
 
 	// Logout menghapus cookie.
 	status, header, _ = doRaw(t, "POST", base+"/api/logout", object{}, auth)
 	if status != 200 || !strings.Contains(strings.Join(header.Values("Set-Cookie"), ";"), "Max-Age=0") {
 		t.Fatalf("logout = %d %v", status, header.Values("Set-Cookie"))
 	}
+
+	// Sesudah logout sesi halaman gugur: login lagi untuk menghapus PIN.
+	status, header, loginRaw = doRaw(t, "POST", base+"/api/login", object{"pin": "5678"}, nil)
+	if status != 200 {
+		t.Fatalf("login ulang sesudah logout = %d", status)
+	}
+	auth = sessionHeaders(t, header, loginRaw)
 
 	// Hapus PIN: akses bebas lagi termasuk antrean tanpa token.
 	if status, _, _ := doRaw(t, "POST", base+"/api/pin", object{"pin": "", "oldPin": "5678"}, auth); status != 200 {

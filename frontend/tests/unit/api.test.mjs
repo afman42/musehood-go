@@ -2,7 +2,7 @@
 // dismissBackdrop, dan pembungkus fetch api/apiDelete (fetch di-stub).
 import assert from 'node:assert/strict';
 import { afterEach, test } from 'node:test';
-import { api, apiDelete, dismissBackdrop, errorText, protocolLabels } from '../../src/lib/api.ts';
+import { api, apiDelete, dismissBackdrop, errorText, getPageSession, protocolLabels, setPageSession } from '../../src/lib/api.ts';
 
 const originalFetch = globalThis.fetch;
 afterEach(() => { globalThis.fetch = originalFetch; });
@@ -80,6 +80,32 @@ test('apiDelete: memakai DELETE + no-store', async () => {
   await apiDelete('/api/rooms/r1');
   assert.equal(calls[0].options.method, 'DELETE');
   assert.equal(calls[0].options.cache, 'no-store');
+});
+
+test('pageSession: ditangkap dari respons login dan dikirim sebagai header', async () => {
+  setPageSession('');
+  const calls = stubFetch(async (route) => route === '/api/login'
+    ? jsonResponse(true, 200, { ok: true, pageSession: 'sesi-halaman-1' })
+    : jsonResponse(true, 200, { ok: true }));
+  // Sebelum login: tanpa header sesi halaman.
+  await api('/api/state');
+  assert.equal(calls[0].options.headers, undefined);
+  // Login: pageSession tersimpan di memori.
+  await api('/api/login', { pin: '1234' });
+  assert.equal(getPageSession(), 'sesi-halaman-1');
+  // Panggilan berikutnya membawa header (GET, POST, DELETE).
+  await api('/api/state');
+  assert.equal(calls[2].options.headers['X-Page-Session'], 'sesi-halaman-1');
+  await api('/api/message', { text: 'halo' });
+  assert.equal(calls[3].options.headers['X-Page-Session'], 'sesi-halaman-1');
+  assert.equal(calls[3].options.headers['Content-Type'], 'application/json');
+  await apiDelete('/api/rooms/r1');
+  assert.equal(calls[4].options.headers['X-Page-Session'], 'sesi-halaman-1');
+  // Kunci/logout membersihkan memori: header hilang lagi (keadaan
+  // yang sama seperti sesudah refresh).
+  setPageSession('');
+  await api('/api/state');
+  assert.equal(calls[5].options.headers, undefined);
 });
 
 test('dismissBackdrop: klik di luar dialog menutup, di dalam tidak', () => {

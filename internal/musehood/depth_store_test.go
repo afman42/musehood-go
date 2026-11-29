@@ -314,11 +314,11 @@ func TestStorePINAndWorkerTokenSurviveRestart(t *testing.T) {
 		t.Fatal("WorkerToken harus bertahan melewati restart (tidak digenerate ulang)")
 	}
 	// PIN lama tetap bisa login setelah restart; file token konsisten.
-	status, header, _ := doRaw(t, "POST", server.URL+"/api/login", object{"pin": "7777"}, nil)
+	status, header, loginRaw := doRaw(t, "POST", server.URL+"/api/login", object{"pin": "7777"}, nil)
 	if status != 200 {
 		t.Fatalf("login setelah restart = %d", status)
 	}
-	auth := map[string]string{"Cookie": sessionCookie(t, header)}
+	auth := sessionHeaders(t, header, loginRaw)
 	if status, _, _ := doRaw(t, "GET", server.URL+"/api/state", nil, auth); status != 200 {
 		t.Fatalf("state setelah restart+login = %d", status)
 	}

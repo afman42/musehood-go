@@ -27,7 +27,8 @@ func TestSecurityEventsRequiresPIN(t *testing.T) {
 	if status != 200 {
 		t.Fatalf("set PIN = %d %s", status, raw)
 	}
-	cookie := sessionCookie(t, pinHeader)
+	auth := sessionHeaders(t, pinHeader, raw)
+	cookie := auth["Cookie"]
 
 	// Tanpa cookie: 401 dengan badan persis.
 	status, _, raw = doRaw(t, "GET", base+"/api/events", nil, nil)
@@ -45,6 +46,7 @@ func TestSecurityEventsRequiresPIN(t *testing.T) {
 		t.Fatal(err)
 	}
 	req.Header.Set("Cookie", cookie)
+	req.Header.Set(pageSessionHeader, auth[pageSessionHeader])
 	res, err := http.DefaultClient.Do(req)
 	if err != nil {
 		t.Fatal(err)

@@ -169,7 +169,7 @@ func TestAPICookieSecurityHeaders(t *testing.T) {
 	if status, _, _ := doRaw(t, "POST", base+"/api/pin", object{"pin": "1122"}, nil); status != 200 {
 		t.Fatal("set PIN gagal")
 	}
-	status, header, _ := doRaw(t, "POST", base+"/api/login", object{"pin": "1122"}, nil)
+	status, header, loginRaw := doRaw(t, "POST", base+"/api/login", object{"pin": "1122"}, nil)
 	if status != 200 {
 		t.Fatalf("login = %d", status)
 	}
@@ -180,7 +180,7 @@ func TestAPICookieSecurityHeaders(t *testing.T) {
 		}
 	}
 	// Logout mengosongkan cookie dengan Max-Age=0.
-	auth := map[string]string{"Cookie": sessionCookie(t, header)}
+	auth := sessionHeaders(t, header, loginRaw)
 	status, header, _ = doRaw(t, "POST", base+"/api/logout", object{}, auth)
 	if status != 200 {
 		t.Fatalf("logout = %d", status)

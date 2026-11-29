@@ -32,12 +32,11 @@ func TestLoginRateLimitAndAudit(t *testing.T) {
 	// IP lain (X-Forwarded-For) tidak ikut terblokir dan suksesnya
 	// tercatat di log audit.
 	other := map[string]string{"X-Forwarded-For": "203.0.113.9, 10.0.0.1"}
-	status, header, _ := doRaw(t, "POST", base+"/api/login", object{"pin": "1234"}, other)
+	status, header, loginRaw := doRaw(t, "POST", base+"/api/login", object{"pin": "1234"}, other)
 	if status != 200 {
 		t.Fatalf("login IP lain = %d", status)
 	}
-	cookie := sessionCookie(t, header)
-	auth := map[string]string{"Cookie": cookie}
+	auth := sessionHeaders(t, header, loginRaw)
 	status, _, raw := doRaw(t, "GET", base+"/api/state", nil, auth)
 	if status != 200 {
 		t.Fatalf("state = %d", status)

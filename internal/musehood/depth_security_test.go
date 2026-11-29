@@ -24,7 +24,7 @@ func loginCookie(t *testing.T, f fixture, pin string) map[string]string {
 	if status != 200 {
 		t.Fatalf("login = %d %s", status, raw)
 	}
-	return map[string]string{"Cookie": sessionCookie(t, header)}
+	return sessionHeaders(t, header, raw)
 }
 
 func TestSecurityPINBypassAttempts(t *testing.T) {
