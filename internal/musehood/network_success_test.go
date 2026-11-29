@@ -71,6 +71,26 @@ func TestParseDDGResults(t *testing.T) {
 	}
 }
 
+func TestParseBingResults(t *testing.T) {
+	// u=a1 + base64url("https://example.com/artikel")
+	body := `<html><body><ol>
+<li class="b_algo" data-id iid=SERP.1><h2><a target="_blank" href="https://www.bing.com/ck/a?!&amp;&amp;p=x&amp;u=a1aHR0cHM6Ly9leGFtcGxlLmNvbS9hcnRpa2Vs&amp;ntb=1">Artikel &amp; Contoh</a></h2><p>Cuplikan pertama tentang contoh.</p></li>
+<li class="b_algo" data-id iid=SERP.2><h2><a href="https://langsung.example/page">Halaman Langsung</a></h2><p>Cuplikan kedua.</p></li>
+</ol></body></html>`
+	got := parseBingResults(body)
+	for _, want := range []string{"1. Artikel & Contoh", "Cuplikan pertama tentang contoh.", "https://example.com/artikel", "2. Halaman Langsung", "https://langsung.example/page"} {
+		if !strings.Contains(got, want) {
+			t.Fatalf("parseBingResults kehilangan %q dalam %q", want, got)
+		}
+	}
+	if strings.Contains(got, "ck/a") {
+		t.Fatalf("redirect ck/a harus dibuka: %q", got)
+	}
+	if got := parseBingResults("<html><body>tanpa hasil</body></html>"); got != "" {
+		t.Fatalf("tanpa blok b_algo harus kosong: %q", got)
+	}
+}
+
 func TestParseDDGResultsFallback(t *testing.T) {
 	if got := parseDDGResults("<html><body><p>teks tanpa hasil</p></body></html>"); !strings.Contains(got, "teks tanpa hasil") {
 		t.Fatalf("tanpa link harus fallback ke teks: %q", got)

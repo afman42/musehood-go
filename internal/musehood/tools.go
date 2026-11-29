@@ -3,6 +3,7 @@ package musehood
 import (
 	"cmp"
 	"context"
+	"encoding/base64"
 	"fmt"
 	"html"
 	"io"
@@ -32,6 +33,10 @@ const maxToolResultChars = 4000
 const maxSandboxFileBytes = 100 * 1024
 
 var toolBlockPattern = regexp.MustCompile(`(?s)<<TOOL:([a-z_]+)>>\s*(.*?)\s*<</TOOL>>`)
+
+// Varian longgar: sebagian model (mis. GLM via jembatan CLI) keliru
+// menulis pembuka bergaya penutup "<</TOOL:nama>>arg<</TOOL>>".
+var toolBlockPatternLoose = regexp.MustCompile(`(?s)<</TOOL:([a-z_]+)>>\s*(.*?)\s*<</TOOL>>`)
 
 const toolInstructions = `
 
@@ -219,13 +224,18 @@ func (a *App) buildToolInstructions(code bool, s seat, mcpServers []mcpServerCon
 func parseToolBlock(text string) (name, arg string, found bool) {
 	match := toolBlockPattern.FindStringSubmatch(text)
 	if match == nil {
+		match = toolBlockPatternLoose.FindStringSubmatch(text)
+	}
+	if match == nil {
 		return "", "", false
 	}
 	return match[1], strings.TrimSpace(match[2]), true
 }
 
 func stripToolBlocks(text string) string {
-	return strings.TrimSpace(toolBlockPattern.ReplaceAllString(text, ""))
+	text = toolBlockPattern.ReplaceAllString(text, "")
+	text = toolBlockPatternLoose.ReplaceAllString(text, "")
+	return strings.TrimSpace(text)
 }
 
 func truncateToolResult(s string) string {
@@ -858,11 +868,63 @@ func (a *App) toolWebSearch(ctx context.Context, query string) string {
 	if query == "" {
 		return "Error: kata kunci kosong."
 	}
+	// DuckDuckGo Lite lebih dulu; sebagian IP egress diblokir halaman
+	// bot-check (HTTP 202 tanpa hasil) — dalam kasus itu jatuh ke Bing.
 	body, err := toolGet(ctx, "https://lite.duckduckgo.com/lite/?q="+url.QueryEscape(query))
-	if err != nil {
-		return "Error: pencarian gagal (" + err.Error() + ")."
+	if err == nil && ddgLinkPattern.MatchString(body) {
+		return parseDDGResults(body)
 	}
-	return parseDDGResults(body)
+	bingBody, bingErr := toolGet(ctx, "https://www.bing.com/search?q="+url.QueryEscape(query))
+	if bingErr != nil {
+		if err != nil {
+			return "Error: pencarian gagal (" + err.Error() + ")."
+		}
+		return "Tidak ada hasil."
+	}
+	if results := parseBingResults(bingBody); results != "" {
+		return results
+	}
+	return "Tidak ada hasil."
+}
+
+var (
+	bingBlockPattern   = regexp.MustCompile(`(?is)<li class="b_algo".*?</li>`)
+	bingTitlePattern   = regexp.MustCompile(`(?is)<h2[^>]*>\s*<a[^>]+href="([^"]+)"[^>]*>(.*?)</a>`)
+	bingSnippetPattern = regexp.MustCompile(`(?is)<p[^>]*>(.*?)</p>`)
+)
+
+// parseBingResults mengubah HTML hasil Bing menjadi daftar bernomor
+// (judul, cuplikan, URL tujuan setelah membuka redirect ck/a).
+func parseBingResults(body string) string {
+	blocks := bingBlockPattern.FindAllString(body, 5)
+	if len(blocks) == 0 {
+		return ""
+	}
+	var lines []string
+	for _, block := range blocks {
+		m := bingTitlePattern.FindStringSubmatch(block)
+		if m == nil {
+			continue
+		}
+		title := strings.TrimSpace(htmlToText(m[2]))
+		href := html.UnescapeString(m[1])
+		if parsed, err := url.Parse(href); err == nil {
+			if u := parsed.Query().Get("u"); strings.HasPrefix(u, "a1") {
+				if decoded, err := base64.RawURLEncoding.DecodeString(u[2:]); err == nil {
+					href = string(decoded)
+				}
+			}
+		}
+		snippet := ""
+		if p := bingSnippetPattern.FindStringSubmatch(block); p != nil {
+			snippet = strings.TrimSpace(htmlToText(p[1]))
+		}
+		lines = append(lines, fmt.Sprintf("%d. %s\n%s\n%s", len(lines)+1, title, snippet, href))
+	}
+	if len(lines) == 0 {
+		return ""
+	}
+	return truncateToolResult(strings.Join(lines, "\n\n"))
 }
 
 // parseDDGResults mengubah HTML DuckDuckGo Lite menjadi daftar hasil

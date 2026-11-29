@@ -23,6 +23,14 @@ func TestParseToolBlock(t *testing.T) {
 	if got := stripToolBlocks("halo <<TOOL:current_time>><</TOOL>> dunia"); got != "halo  dunia" {
 		t.Fatalf("strip = %q", got)
 	}
+	// Varian longgar: pembuka bergaya penutup (keliru dari sebagian model).
+	name, arg, found = parseToolBlock("<</TOOL:web_search>>\nharga Bitcoin BTC USD hari ini 2026\n<</TOOL>>")
+	if !found || name != "web_search" || arg != "harga Bitcoin BTC USD hari ini 2026" {
+		t.Fatalf("parse longgar = %q %q %v", name, arg, found)
+	}
+	if got := stripToolBlocks("x <</TOOL:web_search>>q<</TOOL>> y"); got != "x  y" {
+		t.Fatalf("strip longgar = %q", got)
+	}
 }
 
 func TestSandboxTools(t *testing.T) {
