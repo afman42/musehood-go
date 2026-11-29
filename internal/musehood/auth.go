@@ -21,9 +21,79 @@ import (
 // hash SHA-256 bergaram ("salt:hash", hex). Cookie sesi berisi token
 // HMAC-SHA256 dari hash PIN + waktu kedaluwarsa (7 hari), sehingga
 // mengganti PIN otomatis membatalkan semua sesi lama.
+//
+// Selain cookie, setiap login menerbitkan id sesi halaman
+// (pageSession) yang hanya disimpan di memori JS halaman dan dikirim
+// sebagai header X-Page-Session (SSE memakai query ?ps= karena
+// EventSource tidak bisa memasang header). Refresh/muat ulang penuh
+// menghilangkan id itu dari browser, sehingga API kembali 401 dan
+// halaman terkunci lagi walau cookie masih ada; navigasi SPA di
+// dalam aplikasi tidak mengunci karena memori JS tetap hidup.
 
 const sessionCookieName = "musehood_session"
 const sessionLifetime = 7 * 24 * time.Hour
+const pageSessionHeader = "X-Page-Session"
+
+// newPageSession menerbitkan id sesi halaman baru dan mendaftarkannya
+// sampai sessionLifetime. Id lama yang kedaluwarsa dibersihkan.
+func (a *App) newPageSession() (string, error) {
+	raw := make([]byte, 32)
+	if _, err := rand.Read(raw); err != nil {
+		return "", err
+	}
+	id := hex.EncodeToString(raw)
+	a.pageMu.Lock()
+	defer a.pageMu.Unlock()
+	if a.pageSessions == nil {
+		a.pageSessions = map[string]time.Time{}
+	}
+	now := time.Now()
+	for key, expiry := range a.pageSessions {
+		if now.After(expiry) {
+			delete(a.pageSessions, key)
+		}
+	}
+	a.pageSessions[id] = now.Add(sessionLifetime)
+	return id, nil
+}
+
+// validPageSession memeriksa id sesi halaman dari header
+// X-Page-Session, atau query ?ps= khusus untuk SSE (/api/events).
+func (a *App) validPageSession(r *http.Request) bool {
+	id := r.Header.Get(pageSessionHeader)
+	if id == "" && r.URL.Path == "/api/events" {
+		id = r.URL.Query().Get("ps")
+	}
+	if id == "" {
+		return false
+	}
+	a.pageMu.Lock()
+	defer a.pageMu.Unlock()
+	expiry, ok := a.pageSessions[id]
+	if !ok || time.Now().After(expiry) {
+		delete(a.pageSessions, id)
+		return false
+	}
+	return true
+}
+
+// dropPageSession menghapus satu sesi halaman (logout/kunci).
+func (a *App) dropPageSession(r *http.Request) {
+	id := r.Header.Get(pageSessionHeader)
+	if id == "" {
+		return
+	}
+	a.pageMu.Lock()
+	delete(a.pageSessions, id)
+	a.pageMu.Unlock()
+}
+
+// clearPageSessions menghapus semua sesi halaman (PIN diganti/dihapus).
+func (a *App) clearPageSessions() {
+	a.pageMu.Lock()
+	a.pageSessions = map[string]time.Time{}
+	a.pageMu.Unlock()
+}
 
 func hashPIN(pin string) (string, error) {
 	salt := make([]byte, 16)
@@ -97,6 +167,11 @@ func (a *App) authorizeAPI(r *http.Request) error {
 	}
 	cookie, err := r.Cookie(sessionCookieName)
 	if err != nil || !validSessionToken(cookie.Value, pinHash) {
+		return problem(401, "PIN diperlukan")
+	}
+	// Cookie saja tidak cukup: sesi halaman (memori JS) wajib ikut.
+	// Sesudah refresh id itu hilang dari browser → 401 terkunci.
+	if !a.validPageSession(r) {
 		return problem(401, "PIN diperlukan")
 	}
 	return nil
@@ -222,10 +297,18 @@ func (a *App) login(w http.ResponseWriter, r *http.Request) (int, json.RawMessag
 		Path: "/", HttpOnly: true, SameSite: http.SameSiteLaxMode,
 		MaxAge: int(sessionLifetime.Seconds()), Expires: expiry,
 	})
-	return 200, mustJSON(map[string]bool{"ok": true}), nil
+	pageSession, err := a.newPageSession()
+	if err != nil {
+		return 0, nil, err
+	}
+	return 200, mustJSON(map[string]any{"ok": true, "pageSession": pageSession}), nil
 }
 
+// logout mengunci aplikasi: sesi halaman pemanggil dihapus dan
+// cookie sesi dibersihkan, sehingga API kembali 401 sampai PIN
+// dimasukkan lagi. Dipakai tombol Kunci (alias /api/lock).
 func (a *App) logout(w http.ResponseWriter, r *http.Request) (int, json.RawMessage, error) {
+	a.dropPageSession(r)
 	http.SetCookie(w, &http.Cookie{
 		Name: sessionCookieName, Value: "", Path: "/", HttpOnly: true,
 		SameSite: http.SameSiteLaxMode, MaxAge: -1, Expires: time.Unix(0, 0),
@@ -260,8 +343,13 @@ func (a *App) setPIN(w http.ResponseWriter, r *http.Request) (int, json.RawMessa
 			Path: "/", HttpOnly: true, SameSite: http.SameSiteLaxMode,
 			MaxAge: int(sessionLifetime.Seconds()), Expires: expiry,
 		})
+		pageSession, err := a.newPageSession()
+		if err != nil {
+			return 0, nil, err
+		}
+		return 200, mustJSON(map[string]any{"ok": true, "hasPin": true, "pageSession": pageSession}), nil
 	}
-	return 200, mustJSON(map[string]any{"ok": true, "hasPin": pinHash != ""}), nil
+	return 200, mustJSON(map[string]any{"ok": true, "hasPin": false}), nil
 }
 
 // setPINLocked memasang, mengganti, atau menghapus PIN. Bila PIN sudah
@@ -289,6 +377,9 @@ func (a *App) setPINLocked(pin, oldPin string) error {
 		a.data.Settings.PINHash = previous
 		return err
 	}
+	// PIN berubah/dihapus: semua sesi halaman lama tidak berlaku
+	// (setPIN menerbitkan sesi baru untuk pemanggil sesudah ini).
+	a.clearPageSessions()
 	a.rememberKeyLocked(a.data.Settings.PINHash)
 	return nil
 }

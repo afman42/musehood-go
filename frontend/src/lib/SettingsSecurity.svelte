@@ -1,5 +1,5 @@
 <script lang="ts">
-  import { api, errorText } from './api';
+  import { api, errorText, setPageSession } from './api';
   import { t } from './i18n.svelte';
   import type { State } from './types';
 
@@ -59,6 +59,7 @@
     busy = true;
     try {
       await api('/api/logout', {});
+      setPageSession('');
       window.location.reload();
     } catch (error) {
       notify(errorText(error), true);
@@ -70,7 +71,7 @@
 
 <fieldset>
   <legend>Keamanan</legend>
-  <p class="hint">PIN aplikasi melindungi akses ke Musehood. Bila PIN aktif, semua akses butuh masuk dengan PIN (sesi berlaku 7 hari). Status saat ini: <strong>{current?.settings.hasPin ? 'PIN aktif' : 'PIN tidak aktif'}</strong>.</p>
+  <p class="hint">PIN aplikasi melindungi akses ke Musehood. Bila PIN aktif, semua akses butuh masuk dengan PIN; halaman terkunci lagi setiap dimuat ulang (refresh) dan lewat tombol Kunci di header. Status saat ini: <strong>{current?.settings.hasPin ? 'PIN aktif' : 'PIN tidak aktif'}</strong>.</p>
   {#if current?.settings.hasPin}
     <label>PIN lama <input bind:value={oldPin} type="password" autocomplete="current-password" maxlength="64" placeholder="PIN lama"></label>
   {/if}

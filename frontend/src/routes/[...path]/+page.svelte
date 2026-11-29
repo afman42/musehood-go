@@ -577,7 +577,7 @@
     <form class="login-card" onsubmit={submitLogin}>
       <p class="eyebrow">MUSEHOOD</p>
       <h1>Masukkan PIN</h1>
-      <p>Grup ini dilindungi PIN aplikasi. Sesi masuk berlaku 7 hari.</p>
+      <p>Grup ini dilindungi PIN aplikasi. Halaman terkunci lagi setiap dimuat ulang.</p>
       <label>PIN<input bind:value={pinInput} type="password" autocomplete="current-password" required maxlength="64" placeholder="PIN"></label>
       <button class="primary-button" type="submit" disabled={pinBusy}>Masuk</button>
     </form>
@@ -600,6 +600,11 @@
       <button id="openSettings" class="icon-button" type="button" aria-label="Pengaturan grup" title="Pengaturan grup" aria-busy={loadingDialog === 'Pengaturan'} onclick={() => void openSettings()}>
         <svg viewBox="0 0 24 24" aria-hidden="true"><path d="m9.7 3-.6 2.2-2 .9L5 5.5 2.8 9.3l1.6 1.6v2.2l-1.6 1.6L5 18.5l2.1-.6 2 .9.6 2.2h4.6l.6-2.2 2-.9 2.1.6 2.2-3.8-1.6-1.6v-2.2l1.6-1.6L19 5.5l-2.1.6-2-.9L14.3 3Z"/><circle cx="12" cy="12" r="3.2"/></svg>
       </button>
+      {#if current?.settings.hasPin}
+        <button id="lockApp" class="icon-button" type="button" aria-label="Kunci aplikasi" title="Kunci aplikasi" onclick={() => chat.logout().catch(e => chat.notify(errorText(e), true))}>
+          <svg viewBox="0 0 24 24" aria-hidden="true"><rect x="5" y="11" width="14" height="9" rx="2"/><path d="M8 11V7a4 4 0 0 1 8 0v4"/><circle cx="12" cy="15.5" r="1.6"/></svg>
+        </button>
+      {/if}
     </div>
   </header>
   {#if current && current.rooms.length > 0}

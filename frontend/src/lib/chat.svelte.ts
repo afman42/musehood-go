@@ -1,4 +1,4 @@
-import { api, apiDelete, errorText } from './api';
+import { api, apiDelete, errorText, getPageSession, setPageSession } from './api';
 import type { Attachment, Message, Notice, OllamaModel, PromptChain, RolePreset, Room, RoomDocument, ScheduledMessage, SearchFilters, SearchResult, State } from './types';
 
 export const OUTBOX_KEY = 'musehood-outbox';
@@ -266,8 +266,12 @@ export function createChat(hooks: ChatHooks = {}) {
     await refresh();
   }
 
+  // Kunci aplikasi: sesi halaman digugurkan di server + memori
+  // halaman dibersihkan, layar PIN tampil lagi. Dipakai tombol
+  // Kunci di header (hanya tampil bila PIN diatur).
   async function logout() {
     await api('/api/logout', {});
+    setPageSession('');
     current = undefined;
     stateSignature = '';
     messageKey = '';
@@ -319,7 +323,10 @@ export function createChat(hooks: ChatHooks = {}) {
       if (typeof EventSource === 'undefined') return;
       try {
         sse?.close();
-        sse = new EventSource('/api/events');
+        // EventSource tidak bisa memasang header: id sesi halaman
+        // lewat query ?ps= agar SSE ikut terkunci sesudah refresh.
+        const ps = getPageSession();
+        sse = new EventSource(ps ? `/api/events?ps=${encodeURIComponent(ps)}` : '/api/events');
         sse.onopen = () => { sseHealthy = true; };
         sse.addEventListener('state', () => {
           sseHealthy = true;
