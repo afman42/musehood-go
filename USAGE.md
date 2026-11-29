@@ -22,6 +22,26 @@ Pola percakapan lain yang berguna:
 
 **Alamat akses**: selain `http://127.0.0.1:3001` dan URL tunnel, aplikasi bisa dibuka lewat domain+port (`http://contoh.com:3001`) atau IP+port (`http://203.0.113.7:3001`) bila server dijalankan dengan `-host 0.0.0.0` dan host-nya ditambahkan ke `TRUSTED_HOSTS` (mendukung hostname, IP, `*.domain`, dan `*`; port diabaikan). Bila memakai systemd, contoh unit `deploy/musehood-go.service` memuat `TRUSTED_HOSTS` dari `trusted-hosts.env` lewat `EnvironmentFile` — isi file itu satu baris `TRUSTED_HOSTS=...` lalu restart service. Detail + catatan keamanan ada di README bagian "Akses via domain/IP + port". PIN login tetap berlaku di semua alamat.
 
+**Jalankan manual di lokal** (tanpa systemd — file `trusted-hosts.env` hanya dibaca systemd, binary tidak membacanya sendiri). Linux/macOS (bash/zsh, `chmod +x musehood-go` bila perlu; di macOS bila diblokir Gatekeeper: klik kanan → Open, atau `xattr -d com.apple.quarantine ./musehood-go`):
+
+```sh
+TRUSTED_HOSTS=contoh.com ./musehood-go -host 0.0.0.0 -port 3001
+./musehood-go -host 0.0.0.0 -port 3001 -trusted-hosts contoh.com   # varian flag
+```
+
+Windows (flag `-trusted-hosts` paling portabel, disarankan; izinkan akses jaringan saat Windows Firewall bertanya):
+
+```powershell
+.\musehood-go.exe -host 0.0.0.0 -port 3001 -trusted-hosts contoh.com
+$env:TRUSTED_HOSTS="contoh.com"; .\musehood-go.exe -host 0.0.0.0 -port 3001   # PowerShell
+```
+
+```bat
+set TRUSTED_HOSTS=contoh.com && musehood-go.exe -host 0.0.0.0 -port 3001
+```
+
+Sesudah jalan, buka `http://contoh.com:3001` atau `http://<IP-mesin>:3001` dengan alamat yang persis didaftarkan di `TRUSTED_HOSTS`. Panduan lengkap per OS ada di README bagian "Jalankan manual di lokal (Linux/macOS/Windows)".
+
 ## 2. Pengaturan yang perlu diisi dulu
 
 Semua ada di **Pengaturan grup** (ikon gir). Panel Pengaturan dimuat saat pertama dibuka; spinner "Memuat…" muncul bila butuh >150 ms.

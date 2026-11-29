@@ -84,6 +84,52 @@ Selain loopback dan hostname tunnel, aplikasi bisa dipakai langsung lewat **doma
 
 Frontend memakai URL relatif (`/api/...`), jadi API dan SSE otomatis mengikuti host+port yang dipakai browser. Catatan keamanan: `*` menerima Host apa pun (cek Origin tetap ketat — Origin harus sama dengan Host), dan PIN login tetap melindungi aplikasi; untuk pemakaian publik tetap disarankan PIN aktif dan, bila bisa, reverse proxy HTTPS di depannya.
 
+### Jalankan manual di lokal (Linux/macOS/Windows)
+
+Tanpa systemd/Docker, binary bisa dijalankan langsung dari terminal di komputer sendiri. Untuk akses dari mesin lain (domain/IP + port), tambahkan `-host 0.0.0.0` dan isi `TRUSTED_HOSTS` — caranya beda per OS. Flag `-trusted-hosts` adalah cara paling portabel (sama di semua OS). File `trusted-hosts.env` **hanya** dibaca systemd lewat `EnvironmentFile`; binary sendiri tidak membaca file env, jadi saat menjalankan manual pakai variabel lingkungan atau flag seperti di bawah.
+
+**Linux** (bash):
+
+```sh
+chmod +x musehood-go   # bila perlu
+TRUSTED_HOSTS=contoh.com ./musehood-go -host 0.0.0.0 -port 3001
+# atau dengan flag:
+./musehood-go -host 0.0.0.0 -port 3001 -trusted-hosts contoh.com
+```
+
+**macOS** (zsh) — sama seperti Linux:
+
+```sh
+chmod +x musehood-go   # bila perlu
+TRUSTED_HOSTS=contoh.com ./musehood-go -host 0.0.0.0 -port 3001
+# atau dengan flag:
+./musehood-go -host 0.0.0.0 -port 3001 -trusted-hosts contoh.com
+```
+
+Catatan Gatekeeper: binary hasil unduhan bisa diblokir macOS ("tidak dapat dibuka karena dari pengembang tidak dikenal"). Klik kanan binary → **Open** → **Open** sekali untuk mengizinkan, atau hapus atribut karantinanya: `xattr -d com.apple.quarantine ./musehood-go`.
+
+**Windows** — flag `-trusted-hosts` paling portabel dan disarankan:
+
+```powershell
+.\musehood-go.exe -host 0.0.0.0 -port 3001 -trusted-hosts contoh.com
+```
+
+Atau lewat variabel lingkungan — PowerShell:
+
+```powershell
+$env:TRUSTED_HOSTS="contoh.com"; .\musehood-go.exe -host 0.0.0.0 -port 3001
+```
+
+cmd:
+
+```bat
+set TRUSTED_HOSTS=contoh.com && musehood-go.exe -host 0.0.0.0 -port 3001
+```
+
+Saat pertama kali dijalankan dengan `-host 0.0.0.0`, Windows Firewall biasanya meminta izin akses jaringan — pilih **Allow access** agar bisa diakses dari mesin lain; bila hanya untuk komputer sendiri, pakai bawaan `127.0.0.1` tanpa `-host`.
+
+Di semua OS: buka `http://contoh.com:3001` atau `http://<IP-mesin>:3001` (ganti `contoh.com`/IP dengan alamat mesinmu, dan daftarkan alamat persis itu di `TRUSTED_HOSTS`). PIN login tetap berlaku di semua alamat.
+
 ### Instalasi sebagai service (opsional)
 
 Untuk menjalankan Musehood Go sebagai service latar di Linux, gunakan `install.sh`:
