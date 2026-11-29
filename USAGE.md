@@ -10,6 +10,8 @@ Kamu tidak perlu memanggil tool satu per satu. Alurnya selalu sama:
 2. **Beri tugas** dalam bahasa biasa. Kursi gateway memilih sendiri tool yang dipakai dan menjalankannya di server, meneruskan sampai tugas tuntas dalam satu balasan (bawaan maksimal 12 putaran tool per balasan; bisa diubah di Pengaturan → "Putaran tool maksimum per balasan", rentang 1–25). Untuk tugas membuat program, kursi menulis kode, menjalankannya, memperbaiki error, dan memverifikasi output sebelum melapor; bila batas putaran habis sebelum tuntas, kursi menyatakannya dengan jujur di balasan akhir.
 3. **Pantau aktivitas**: selama tool berjalan, status mengetik menampilkan aktivitasnya, misalnya "Plamo menjalankan web_search…". Hasil tiap tool tampil sebagai **kartu tool** di bawah balasan — klik untuk melihat argumen dan hasil lengkapnya.
 
+**Titik warna pada avatar kursi** menunjukkan kesehatan nyata provider+model kursi itu: **hijau** = cek terakhir OK, **merah** = cek terakhir error / circuit breaker terbuka, **abu** = belum pernah dicek. Provider diperiksa otomatis sesudah server start lalu tiap 5 menit, dan dicek ulang sesudah kegagalan gateway; tombol **Cek Kesehatan** di Pengaturan → Provider memperbaruinya manual. Kursi Muse dinilai dari poll pekerja antrean (segar ≤2 menit = hijau). Arahkan kursor ke titik untuk detail ("Sehat — dicek HH:MM" / "Bermasalah: …" / "Belum dicek"). Angka **Hadir x/y** di header menghitung pemilik + kursi hijau.
+
 Pola percakapan lain yang berguna:
 
 - **Chat biasa** mengikuti urutan kursi saat **Diskusi Bergilir** aktif; saat mati, pesan menuju kursi integrator saja (bawaan Muse, bisa diganti di Pengaturan).
