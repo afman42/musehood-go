@@ -1,0 +1,100 @@
+# API & Pekerja Muse
+
+Bagian dari dokumentasi [Musehood Go](../README.md): protokol antrean pekerja Muse dan referensi endpoint HTTP.
+
+## Pekerja Muse
+
+Aplikasi terhubung ke model Muse melalui pekerja eksternal. Muse memakai antrean file untuk `chat`, `summary`, dan `progress`. Fallback gambar memakai antrean yang sama dengan `seat: "M03"` dan `kind: "image"`.
+
+Permintaan ditulis ke `queue/requests/<id>.json`. Bentuknya sebagai berikut.
+
+```json
+{
+  "id": "uuid",
+  "seat": "MUSE",
+  "kind": "chat",
+  "prompt": "System prompt dan permintaan pemilik",
+  "context": {"group": "Musehood", "owner": "Arman", "activeTask": null, "messages": [], "task": "Permintaan pemilik"},
+  "createdAt": "2026-11-21T12:00:00.000Z"
+}
+```
+
+Pekerja bisa menulis `queue/responses/<id>.json` berisi `{ "text": "jawaban model Muse" }`. Gunakan file sementara dan rename atomik. Pekerja juga bisa membaca `GET /api/queue/muse` dan mengirim hasil ke `POST /api/queue/muse/<id>`. Kirim `{ "error": "rincian kegagalan" }` jika model gagal. Untuk gambar, taruh PNG/JPEG/GIF/WebP di direktori `images/` runtime dan kirim `imageUrl` seperti `/images/hasil.png`. URL HTTP(S) atau data URL raster dapat disalin ke penyimpanan gambar lokal.
+
+Backend memeriksa file setiap 750 ms. Selama menunggu, chat menampilkan indikator mengetik. Setelah 10 menit, status berubah menjadi **Muse belum menjawab — antrean masih menunggu**. Respons yang tiba kemudian tetap masuk ke chat. Job yang menunggu Muse memakai ID antrean yang sama setelah restart.
+
+## API
+
+| Metode | Endpoint | Kontrak |
+| --- | --- | --- |
+| GET | `/api/state` | State grup, kursi, pengaturan termask, pesan ruang aktif, kehadiran, jobs, tugas aktif, provider, ruang, preset, statistik, `pendingApprovals` |
+| POST | `/api/message` | `{text}` dan respons 202 `{jobId,status,messages,queue}`; opsional `replyTo`, `imageUrl`, `attachment` |
+| POST | `/api/message/{id}/edit` | Ubah teks pesan |
+| POST | `/api/message/{id}/delete` | Hapus pesan |
+| POST | `/api/message/{id}/react` | Beri reaksi pada pesan |
+| POST | `/api/message/{id}/pin` | Sematkan/lepas sematan pesan |
+| POST | `/api/message/{id}/regenerate` | Jalankan ulang balasan kursi (202 `{jobId}`; pesan pemilik: 403) |
+| GET/POST | `/api/scheduled` | Daftar pesan terjadwal; buat jadwal (sekali/harian/mingguan/interval) |
+| POST/DELETE | `/api/scheduled/{id}` | Ubah/hapus jadwal |
+| GET/POST | `/api/templates` | Daftar template diskusi; buat template `{name,seats,instruction}` |
+| POST/DELETE | `/api/templates/{id}` | Ubah/hapus template |
+| POST | `/api/rooms/{id}/summarize` | Ringkas ruang (202; 409 bila ringkasan sedang berjalan) |
+| POST | `/api/upload-file` | Multipart field `file`, maksimal 10 MB, respons `{url,name,size,mime}` |
+| POST | `/api/upload-image` | Multipart gambar untuk pesan |
+| POST | `/api/seats` | `{name,role,model}` → 201 kursi custom baru |
+| DELETE | `/api/seats/{code}` | Hapus kursi custom → `{ok:true}` (kursi bawaan: 400) |
+| GET/POST | `/api/rooms` | Daftar ruang; buat ruang `{name, seatCodes?}` |
+| POST | `/api/rooms/{id}` | Ubah ruang |
+| DELETE | `/api/rooms/{id}` | Hapus ruang |
+| POST | `/api/rooms/{id}/activate` | Jadikan ruang aktif |
+| GET/POST | `/api/presets` | Daftar preset; simpan preset `{name}` |
+| POST | `/api/presets/{id}/apply` | Terapkan preset |
+| DELETE | `/api/presets/{id}` | Hapus preset |
+| GET/POST | `/api/providers` | Daftar provider (tanpa key); tambah provider |
+| POST/DELETE | `/api/providers/{id}` | Ubah/hapus provider |
+| POST | `/api/providers/{id}/activate` | Jadikan provider aktif |
+| GET | `/api/providers/{id}/models` | Daftar model provider |
+| POST | `/api/providers/{id}/test-models` | Tes sampai 10 model |
+| POST | `/api/approvals/{id}` | `{approved}` untuk persetujuan tool berisiko |
+| POST | `/api/questions/{id}` | `{answer}` untuk menjawab pertanyaan kursi (`ask_question`) |
+| GET/POST | `/api/mcp-servers` | Daftar server MCP (nilai env tidak ditampilkan) / tambah-ubah server |
+| POST | `/api/mcp-servers/{name}/delete` | Hapus server MCP |
+| POST | `/api/vote` | Voting jawaban terbaik diskusi terakhir |
+| GET | `/api/stats` | Statistik pemakaian per kursi/model |
+| GET | `/api/search?q=…` | Pencarian lintas ruang; filter `seat`, `room`, `from`, `to`, `hasImage=1` |
+| GET | `/api/skills` | Daftar skill yang tersedia (nama, deskripsi, sumber: lokal/skills.sh/claude) |
+| GET | `/api/tools` | `{tools, builtin, mcp}` — tool kustom dari folder `tools/`, daftar tool bawaan, dan tool MCP terekspos |
+| GET | `/api/backup` | Unduh cadangan (API key dikosongkan) |
+| POST | `/api/restore` | Pulihkan cadangan (maks 32 MB, key lama dipertahankan) |
+| GET | `/api/export` | Ekspor chat (JSON/HTML, sadar ruang) |
+| POST | `/api/progress` | Respons 202 seperti pesan. HTTP 409 bila belum ada tugas |
+| POST | `/api/settings` | Patch `{owner,group,seats,settings}` dan state terbaru |
+| POST | `/api/test-connection` | `{models,seats,testedAt}` dari gateway tersimpan |
+| POST | `/api/test-model` | Tes satu model pada provider aktif |
+| POST | `/api/clear` | `{ok:true}` |
+| GET | `/api/queue/muse` | `{requests:[…]}` |
+| POST | `/api/queue/muse/:id` | `{text,imageUrl?}` atau `{error}` |
+| POST | `/api/upload-avatar` | Multipart dengan `target` dan `avatar`, raster maksimal 2 MB |
+| POST | `/api/login` / `/api/logout` / `/api/pin` | Login PIN, keluar, atur/ubah PIN |
+| GET | `/api/personas` | Daftar persona preset kursi |
+| POST | `/api/seats/{code}/persona` / `/clone` | Terapkan persona; kloning kursi |
+| POST | `/api/rooms/{id}/archive` | Arsipkan/pulihkan ruang |
+| POST | `/api/message/{id}/rerun` / `/fork` / `/branch` / `/tags` | Ulangi dari pesan pemilik; fork ke ruang baru; cabang; tag pesan |
+| POST | `/api/message/{id}/rate` | Beri rating 👍/👎 pada balasan kursi |
+| POST/DELETE | `/api/rooms/{id}/participants` (+ `/remove`) | Kelola peserta ruang multi-pengguna |
+| POST/GET/DELETE | `/api/rooms/{id}/documents` | Unggah/daftar/hapus dokumen RAG per ruang (multipart, maks 5 MB) |
+| GET | `/api/roles` | Daftar preset peran kursi |
+| POST | `/api/abtest` (+ `/pick`) | Uji A/B dua model/kursi; pilih pemenang |
+| GET/POST/DELETE | `/api/chains` (+ `/run`) | Rantai prompt: daftar/buat/hapus; jalankan rantai |
+| GET/POST | `/api/ollama/detect` / `/api/ollama/add` | Deteksi server Ollama lokal/LAN; tambahkan sebagai provider |
+| POST | `/api/debate` | Debat dua kursi (pro/kontra/rebuttal/kesimpulan) |
+| GET | `/api/export?message=…` | Ekspor satu diskusi (HTML/JSON) |
+| GET | `/api/tool-log` | Log audit pemakaian tool |
+| POST | `/api/skills/install` | Pasang skill dari URL SKILL.md atau repo git |
+| POST | `/api/providers/{id}/health` / `/latency-test` | Cek kesehatan provider; uji latency berperingkat |
+| POST | `/api/external/message` | Pesan masuk via API eksternal (header `Authorization: Bearer <token>`) |
+| POST | `/api/external-token/regenerate` | Buat ulang token API eksternal (tampil sekali) |
+| GET/POST | `/api/update/check` / `/api/update/apply` | Cek rilis GitHub terbaru; terapkan update (dengan `.bak`) |
+| GET | `/exports/<nama>.zip` | Unduh hasil `export_project` |
+
+Browser mengambil hasil job dari `/api/state`. Semua error API memakai `{error}`. Pengaturan mendukung `owner.name`, `group.name`, `seats[].{code,name,role,prompt,provider,model,fallbackModel,fallbackModels,disabledTools,memory,skills}`, dan `settings.{baseUrl,apiKey,clearApiKey,roundRobin,reviewLevel,demoFallback,integratorSeat,toolsEnabled,codeToolEnabled,skillsEnabled,streamingEnabled,theme,fontSize}`; provider mendukung `priceInputPer1M`/`priceOutputPer1M`. `POST /api/message` menerima `templateId` opsional. Avatar dapat diunggah untuk `group`, `owner`, atau kode kursi.

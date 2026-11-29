@@ -1,6 +1,6 @@
 # Panduan Penggunaan Musehood Go
 
-Panduan praktis memakai Musehood Go: grup chat lokal untuk Arman dan tujuh kursi AI (Muse, Opus, Plamo, GLM, Argon, Deepseek, Fable). Rilis terakhir: **v1.12.1** (29 Nov 2026) — [GitHub Releases](https://github.com/afman42/musehood-go/releases/tag/v1.12.1). Lihat juga [README.md](README.md) untuk arsitektur dan [TESTS.md](TESTS.md) untuk cakupan pengujian.
+Panduan praktis memakai Musehood Go: grup chat lokal untuk Arman dan tujuh kursi AI (Muse, Opus, Plamo, GLM, Argon, Deepseek, Fable). Rilis terakhir: **v1.12.1** (29 Nov 2026) — [GitHub Releases](https://github.com/afman42/musehood-go/releases/tag/v1.12.1). Lihat juga [README.md](README.md) untuk ringkasan dan mulai cepat, [docs/configuration.md](docs/configuration.md) untuk kursi + provider gateway, [docs/api.md](docs/api.md) untuk API lengkap, dan [TESTS.md](TESTS.md) untuk cakupan pengujian.
 
 ## 1. Cara dasar
 
@@ -20,7 +20,7 @@ Pola percakapan lain yang berguna:
 
 **Pertanyaan dari kursi**: kursi dapat berhenti dan bertanya kepadamu lewat tool `ask_question` — muncul banner pertanyaan dengan pilihan jawaban (maks 6) plus kolom jawaban bebas. Pekerjaan kursi menunggu jawabanmu (timeout 180 detik, lalu kursi lanjut dengan catatan "tidak menjawab").
 
-**Alamat akses**: selain `http://127.0.0.1:3001` dan URL tunnel, aplikasi bisa dibuka lewat domain+port (`http://contoh.com:3001`) atau IP+port (`http://203.0.113.7:3001`) bila server dijalankan dengan `-host 0.0.0.0` dan host-nya ditambahkan ke `TRUSTED_HOSTS` (mendukung hostname, IP, `*.domain`, dan `*`; port diabaikan). Bila memakai systemd, contoh unit `deploy/musehood-go.service` memuat `TRUSTED_HOSTS` dari `trusted-hosts.env` lewat `EnvironmentFile` — isi file itu satu baris `TRUSTED_HOSTS=...` lalu restart service. Bila dipasang lewat `install.sh`, template `trusted-hosts.env` otomatis dibuat di direktori data bila belum ada (file lama tidak ditimpa) — tinggal isi lalu restart. Detail + catatan keamanan ada di README bagian "Akses via domain/IP + port". PIN login tetap berlaku di semua alamat.
+**Alamat akses**: selain `http://127.0.0.1:3001` dan URL tunnel, aplikasi bisa dibuka lewat domain+port (`http://contoh.com:3001`) atau IP+port (`http://203.0.113.7:3001`) bila server dijalankan dengan `-host 0.0.0.0` dan host-nya ditambahkan ke `TRUSTED_HOSTS` (mendukung hostname, IP, `*.domain`, dan `*`; port diabaikan). Bila memakai systemd, contoh unit `deploy/musehood-go.service` memuat `TRUSTED_HOSTS` dari `trusted-hosts.env` lewat `EnvironmentFile` — isi file itu satu baris `TRUSTED_HOSTS=...` lalu restart service. Bila dipasang lewat `install.sh`, template `trusted-hosts.env` otomatis dibuat di direktori data bila belum ada (file lama tidak ditimpa) — tinggal isi lalu restart. Detail + catatan keamanan ada di [docs/deployment.md](docs/deployment.md) bagian "Akses via domain/IP + port". PIN login tetap berlaku di semua alamat.
 
 **Jalankan manual di lokal** (tanpa systemd — file `trusted-hosts.env` hanya dibaca systemd, binary tidak membacanya sendiri). Linux/macOS (bash/zsh, `chmod +x musehood-go` bila perlu; di macOS bila diblokir Gatekeeper: klik kanan → Open, atau `xattr -d com.apple.quarantine ./musehood-go`):
 
@@ -40,7 +40,7 @@ $env:TRUSTED_HOSTS="contoh.com"; .\musehood-go.exe -host 0.0.0.0 -port 3001   # 
 set TRUSTED_HOSTS=contoh.com && musehood-go.exe -host 0.0.0.0 -port 3001
 ```
 
-Sesudah jalan, buka `http://contoh.com:3001` atau `http://<IP-mesin>:3001` dengan alamat yang persis didaftarkan di `TRUSTED_HOSTS`. Panduan lengkap per OS ada di README bagian "Jalankan manual di lokal (Linux/macOS/Windows)".
+Sesudah jalan, buka `http://contoh.com:3001` atau `http://<IP-mesin>:3001` dengan alamat yang persis didaftarkan di `TRUSTED_HOSTS`. Panduan lengkap per OS ada di [docs/deployment.md](docs/deployment.md) bagian "Jalankan manual di lokal (Linux/macOS/Windows)".
 
 ## 2. Pengaturan yang perlu diisi dulu
 
@@ -327,5 +327,9 @@ Panggil `POST /api/autoresearch` dengan `{"project":"latihan","script":"bench.sh
 ## 9. Tautan
 
 - Rilis terakhir: **v1.12.1** — https://github.com/afman42/musehood-go/releases/tag/v1.12.1
-- [README.md](README.md) — arsitektur, konfigurasi gateway, API lengkap, penyimpanan, Docker
+- [README.md](README.md) — ringkasan, fitur utama, mulai cepat
+- [docs/deployment.md](docs/deployment.md) — instalasi, build, flag CLI, akses domain/IP + port, penyimpanan, Docker
+- [docs/configuration.md](docs/configuration.md) — kursi AI, konfigurasi gateway, statistik pemakaian
+- [docs/features.md](docs/features.md) — fitur percakapan/ruang, referensi lengkap 115 tool
+- [docs/api.md](docs/api.md) — protokol pekerja Muse dan referensi endpoint HTTP
 - [TESTS.md](TESTS.md) — cakupan pengujian (338 fungsi tes Go, termasuk 8 skenario agen gabungan)

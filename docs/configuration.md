@@ -1,0 +1,40 @@
+# Konfigurasi
+
+Bagian dari dokumentasi [Musehood Go](../README.md): kursi AI, provider gateway, dan statistik pemakaian.
+
+## Kursi
+
+| Kode | Nama awal | Peran |
+| --- | --- | --- |
+| MUSE | Muse | Admin dan Integrasi |
+| M10 | Opus | Perencana |
+| M01 | Plamo | Pelaksana |
+| M02 | GLM | Peninjau |
+| M03 | Argon | Visual |
+| M04 | Deepseek | Penasihat |
+| M05 | Fable | Analis Data |
+
+Semua kursi — termasuk MUSE — dapat diubah dari Pengaturan: nama, peran, **prompt kustom peran** (editor system prompt per kursi), provider ("muse" untuk antrean pekerja atau "gateway"), model, **rantai fallback bertingkat** (satu model fallback utama + sampai 5 model cadangan yang dicoba berurutan bila model utama gagal), **tool yang dinonaktifkan** untuk kursi itu (allowlist per kursi), memori per kursi, skill aktif, dan avatar. Pengaturan `integratorSeat` memilih kursi yang menutup pipeline "Tugas:" dan menjawab Tanya Progres (bawaan MUSE).
+
+Selain tujuh kursi bawaan, pemilik dapat menambah kursi AI sendiri dari Pengaturan (bagian "Tambah kursi"): isi nama, peran, dan nama model gateway. Kursi custom mendapat kode otomatis `C01`, `C02`, … dan langsung muncul di daftar kursi, bisa di-mention (`@Nama`), ikut Diskusi Bergilir, serta bisa diganti avatar dan modelnya seperti kursi lain. Kursi custom dapat dihapus dari Pengaturan (kursi bawaan tidak dapat dihapus, dan kursi yang sedang dipakai tugas berjalan tidak dapat dihapus sampai tugas selesai).
+
+**Preset kursi** menyimpan susunan kursi saat ini (nama, peran, provider, model, fallback, memori) sebagai snapshot bernama yang dapat diterapkan kembali atau dihapus.
+
+API: `POST /api/seats` (`{name, role, model}` → 201 kursi baru), `DELETE /api/seats/{code}` (→ `{ok:true}`), `GET/POST /api/presets`, `POST /api/presets/{id}/apply`, `DELETE /api/presets/{id}`. Nama tiap kursi harus unik agar @mention tidak ambigu.
+
+## Konfigurasi gateway
+
+Aplikasi mendukung **banyak provider gateway** sekaligus. Setiap provider punya nama, alias opsional, Base URL, API key, dan protokol (`openai`, `openai-responses`, `anthropic`, `gemini`, `ollama`). Satu provider aktif dipakai sebagai bawaan; Base URL boleh berakhiran `/v1` (dipotong otomatis). API key tidak pernah dikirim ke klien — tampilan hanya memuat `hasApiKey` dan status aktif.
+
+1. Buka ikon gir **Pengaturan grup**, bagian Provider Gateway. Tambah provider, isi Base URL dan API key melalui formulir password.
+2. Klik **Fetch Models** untuk melihat daftar model asli provider, dan **Tes Model** untuk menguji model terpilih (maksimal 10 model sekali tes).
+3. Isi nama model untuk tiap kursi gateway. Model dapat ditulis `alias/model` untuk mengarahkan kursi ke provider beralias itu tanpa mengganti provider aktif (awalan alias dibuang sebelum dikirim).
+4. Klik **Tes Koneksi** untuk menyimpan pengaturan dan melihat status tiap kursi. Input key kosong mempertahankan key yang tersimpan; **Hapus key** menghapusnya.
+
+Gateway memakai `GET /v1/models`, `POST /v1/chat/completions` (atau endpoint sesuai protokol), dan `POST /v1/images/generations`. Balasan kursi gateway **di-streaming** (SSE per protokol: openai, openai-responses, anthropic, gemini, ollama) sehingga teks muncul bertahap; bila streaming gagal atau kosong, otomatis jatuh ke permintaan biasa. Saklarnya ada di Pengaturan (`streamingEnabled`, bawaan aktif). Error provider ditampilkan bersama status HTTP dan isi asli, dengan key disamarkan. Fallback demo dapat diaktifkan dari pengaturan untuk chat gateway dan ditandai **DEMO** pada pesan. Pengaturan awalnya mati. Bila model utama kursi gagal, **rantai fallback per kursi** dicoba berurutan secara otomatis. Tiap provider dapat diisi **harga input/output per 1M token** untuk estimasi biaya di statistik.
+
+API: `GET/POST /api/providers`, `POST/DELETE /api/providers/{id}`, `POST /api/providers/{id}/activate`, `GET /api/providers/{id}/models`, `POST /api/providers/{id}/test-models`, `POST /api/test-model`, `POST /api/test-connection`.
+
+## Statistik pemakaian
+
+`GET /api/stats` mengembalikan pemakaian per kursi dan per model (jumlah request, sukses/gagal, latensi, token) untuk chat dan gambar. Bila harga provider diisi (per 1M token input/output), statistik menyertakan **estimasi biaya** (`estimatedCostUsd`) per model. Tabel statistik tampil di Pengaturan.

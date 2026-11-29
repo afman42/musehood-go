@@ -2,6 +2,34 @@
 
 Terakhir dijalankan 29 November 2026 dengan Go 1.27.4 (`linux/amd64`), Node.js 24.22.1, dan Chromium lokal melalui Playwright 1.65.1. Pengujian memakai gateway mock di loopback dan direktori data sementara.
 
+## Cara menjalankan tes
+
+```sh
+export PATH=/home/hatch/go-toolchain/go/bin:$PATH
+export GOPROXY=off GOFLAGS=-mod=mod GOTOOLCHAIN=local
+./build.sh
+go test ./...
+go test -race ./...
+go test -bench . ./internal/musehood/
+(cd frontend && npm run check)
+node tests/live-e2e.mjs
+node --test tests/binary.test.mjs
+MUSEHOOD_BROWSER=1 node --test tests/binary.test.mjs
+(cd frontend && npm run test:unit && npm run test:component)
+node tests/frontend-e2e.mjs
+node tests/frontend-e2e-settings.mjs
+node tests/frontend-e2e-actions.mjs
+node tests/frontend-a11y.mjs
+node tests/frontend-visual.mjs        # --update untuk memperbarui baseline
+node tests/frontend-perf.mjs
+```
+
+`tests/live-e2e.mjs` menjalankan binary asli terhadap gateway mock dan menguji 49 skenario end-to-end. Uji Chromium menggunakan instalasi Playwright lokal. Isi `PLAYWRIGHT_CHROMIUM_EXECUTABLE_PATH` bila menggunakan executable Chromium dari lokasi lain. Hasil dan cakupan pengujian tercatat di file ini.
+
+Suite backend (`internal/musehood/*_test.go` + `main_test.go`, 460 fungsi tes + 20 benchmark) mencakup: unit (parsing, tool, gambar, ruang), API/endpoint + kontrak respons (status, bentuk JSON, redaksi kredensial, validasi), database/penyimpanan (roundtrip `data.json`, data rusak, migrasi, konkurensi, restore termasuk penolakan file >32MB), keamanan (matriks SSRF, traversal sandbox, zip-slip, pola kode berbahaya, gerbang persetujuan), integrasi/E2E layanan (injeksi skill, fallback model + rantai fallback, persetujuan via API, tool kustom, voting, isolasi ruang, streaming SSE + fallback, regenerate, pesan terjadwal + jadwal berulang, template diskusi, ringkasan + kompaksi konteks, pencarian berfilter, sematan ruang + tema), jalur sukses tool jaringan (`fetch_url`, `web_search`, `http_get` kustom, terjemahan, kurs, QR, RSS, transkrip YouTube, `http_post` berpersetujuan — resolver DNS di-stub ke IP publik dan URL API diganti server lokal dalam tes, penjaga SSRF produksi tidak dilemahkan), pengetesan berat (konkurensi 100 POST bersamaan, fuzz 31 endpoint × 23 payload, 5000 pesan, semua 115 tool bawaan dengan argumen valid + invalid, SQLite 1000 pesan), tool gaya OpenCode (alur tanya-jawab + timeout, spawn/check subagent + penolakan kedalaman 2, Code Mode RPC + batas panggilan, worktree git nyata, degradasi + render Chromium nyata, server MCP palsu stdio + persetujuan + redaksi env), tool gaya omp (ast-grep nyata + pratinjau/apply, LSP gopls nyata + server LSP palsu, kernel eval persisten, DAP delve nyata + server DAP palsu, CDP Chromium nyata, API GitHub palsu lokal, pemindaian keamanan, hub/checkpoint/todo/memori, kebijakan deny/prompt, katalog on-demand) dan **skenario agen gabungan** (8 alur multi-tool lewat dispatch penuh: coding, riset, orkestrasi, Code Mode, plan mode, MCP dalam rantai, eval persisten, kebijakan), dan performa/beban/stres (300 request konkuren, 24 pesan konkuren, state 3.000 pesan, throughput `run_code` — dilewati pada `go test -short`).
+
+Suite frontend mencakup: unit (77 tes: `frontend/tests/unit/`, helper format/API, parser Markdown, lazy-load syntax highlighting + composable `chat.svelte.ts` yang dikompilasi dan dijalankan di Node dengan fetch/document stub, via `node --test`), komponen (43 tes: `frontend/tests/component/`, render SSR komponen Svelte), E2E UI (`tests/frontend-e2e.mjs` 21 + `frontend-e2e-depth.mjs` 23 + `frontend-e2e-depth-settings.mjs` 10: chat, mention + modal info kursi, render Markdown + syntax highlighting, pengaturan, pin, ruang, pencarian, voting, persetujuan tool, alur PIN, debat, fork, rerun, reaksi, arsip, ekspor, urutan kursi, shortcut; `tests/frontend-e2e-settings.mjs` 20: CRUD provider + fetch/test models, toggle, kursi custom, kelola ruang, preset, statistik, backup/restore, ekspor; `tests/frontend-e2e-actions.mjs` 10: edit/hapus pesan, reaksi, balas/kutip, unggah gambar & file), aksesibilitas (`tests/frontend-a11y.mjs` 20 + `frontend-a11y-depth.mjs` 18: audit axe-core mode terang + gelap, nama aksesibel, alt, keyboard/fokus, kontras WCAG, target sentuh), visual regression (`tests/frontend-visual.mjs`: screenshot 12 skenario vs baseline piksel di `tests/visual-baselines/`), cross-browser/performance (`tests/frontend-perf.mjs` 33: viewport 320–1920px, emulasi sentuh iPhone, anggaran timing/bundle/polling — Chromium saja karena unduhan browser lain diblokir di VM pengembangan), pengetesan berat UI (`frontend-e2e-heavy.mjs` 26 + `frontend-heavy-stress.mjs` 16 + `frontend-a11y-heavy.mjs` 16 + `frontend-visual-heavy.mjs` 8 baseline), dan performa tombol (`tests/frontend-buttons-perf.mjs` 10: tema <300 ms tanpa longtask, rating optimistis, spinner dialog malas, prefetch tanpa fetch tool-log, spinner ganti ruang).
+
 ## Loop agen kursi: batas putaran tool bisa diatur (29 Nov 2026)
 
 Perintah Arman 29 Nov 19:36: skenario buat program harus bisa selesai dalam satu balasan. Diagnosis: `maxToolRounds = 3` terpotong alur tulis→jalankan→perbaiki→verifikasi. Perubahan: setting `maxToolRounds` (bawaan **12**, rentang 1–25, 0 = bawaan) berlaku di jalur teks + native; instruksi kursi diubah menjadi "lanjut sampai selesai" + verifikasi wajib untuk tugas kode; pesan lanjutan sesudah hasil tool meminta model menuntaskan tugas (putaran terakhir diberi peringatan); bila batas tercapai selagi model masih ingin memakai tool, server menambahkan catatan jujur ke balasan akhir. **5 fungsi tes Go baru** di `toolrounds_test.go` (455 → **460 fungsi tes** `internal/musehood`, total **465** dengan `main`): getter setting (bawaan/potong/negatif), validasi API (30/-1 ditolak 400), batas jalur teks + catatan jujur, skenario coding 4 putaran dalam satu balasan (write→run→edit→run), dan batas jalur native + catatan jujur. Suite Go penuh hijau, `go vet` bersih, `svelte-check` 0 error. Uji pakai produksi: kursi Deepseek diminta membuat program 10 bilangan prima pertama dalam satu balasan (hasil tercatat di laporan tugas).
