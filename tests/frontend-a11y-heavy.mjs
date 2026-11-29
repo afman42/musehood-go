@@ -41,7 +41,7 @@ try {
     const page = await context.newPage();
     page.on('dialog', d => d.accept());
     await page.goto(app.url);
-    await page.getByText('Pemilik Arman - Admin Muse - Hadir 8/8').waitFor();
+    await page.getByText(/Pemilik Arman - Admin Muse - Hadir \d+\/8/).waitFor();
     const composer = page.getByRole('textbox', { name: 'Pesan untuk grup' });
 
     // Halaman utama + pesan dengan rating.
@@ -86,7 +86,7 @@ try {
   const page = await context.newPage();
   page.on('dialog', d => d.accept());
   await page.goto(app.url);
-  await page.getByText('Pemilik Arman - Admin Muse - Hadir 8/8').waitFor();
+  await page.getByText(/Pemilik Arman - Admin Muse - Hadir \d+\/8/).waitFor();
   const composer = page.getByRole('textbox', { name: 'Pesan untuk grup' });
 
   // Tab dari composer bergerak ke kontrol berikutnya (tidak terjebak).

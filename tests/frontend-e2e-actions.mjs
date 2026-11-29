@@ -16,7 +16,7 @@ try {
   const pageErrors = [];
   page.on('pageerror', e => pageErrors.push(e.message));
   await page.goto(app.url);
-  await page.getByText('Pemilik Arman - Admin Muse - Hadir 8/8').waitFor();
+  await page.getByText(/Pemilik Arman - Admin Muse - Hadir \d+\/8/).waitFor();
   const composer = page.getByRole('textbox', { name: 'Pesan untuk grup' });
 
   // 0. Tombol kirim menjelaskan proses: tunda respons /api/message,

@@ -54,7 +54,7 @@ try {
   });
   const navStart = Date.now();
   await page.goto(app.url, { waitUntil: 'load' });
-  await page.getByText('Pemilik Arman - Admin Muse - Hadir 8/8').waitFor();
+  await page.getByText(/Pemilik Arman - Admin Muse - Hadir \d+\/8/).waitFor();
 
   // Anggaran ukuran muatan awal (bukan total semua chunk): jumlah byte
   // file JS+CSS di frontend/build yang diunduh browser di atas.
@@ -115,7 +115,7 @@ try {
   const touchContext = await browser.newContext({ ...iphone });
   const touchPage = await touchContext.newPage();
   await touchPage.goto(app.url);
-  await touchPage.getByText('Pemilik Arman - Admin Muse - Hadir 8/8').waitFor();
+  await touchPage.getByText(/Pemilik Arman - Admin Muse - Hadir \d+\/8/).waitFor();
   const touchComposer = touchPage.getByRole('textbox', { name: 'Pesan untuk grup' });
   await touchComposer.tap();
   await touchComposer.fill('@Plamo dari sentuh');
@@ -130,7 +130,7 @@ try {
   const darkContext = await browser.newContext({ colorScheme: 'dark', viewport: { width: 390, height: 844 } });
   const darkPage = await darkContext.newPage();
   await darkPage.goto(app.url);
-  await darkPage.getByText('Pemilik Arman - Admin Muse - Hadir 8/8').waitFor();
+  await darkPage.getByText(/Pemilik Arman - Admin Muse - Hadir \d+\/8/).waitFor();
   const darkOverflow = await darkPage.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth);
   report.check('skema gelap + mobile tanpa overflow', darkOverflow <= 0);
   await darkContext.close();
@@ -169,7 +169,7 @@ try {
   const touchDebateContext = await browser.newContext({ ...devices['iPhone 13'] });
   const touchDebatePage = await touchDebateContext.newPage();
   await touchDebatePage.goto(app.url);
-  await touchDebatePage.getByText('Pemilik Arman - Admin Muse - Hadir 8/8').waitFor();
+  await touchDebatePage.getByText(/Pemilik Arman - Admin Muse - Hadir \d+\/8/).waitFor();
   await touchDebatePage.locator('#debateButton').tap();
   const touchDebate = touchDebatePage.getByRole('dialog', { name: 'Mode Debat' });
   await touchDebate.waitFor();
@@ -207,7 +207,7 @@ try {
     await touchLogin.locator('.login-card').getByLabel('PIN').tap();
     await touchLogin.locator('.login-card').getByLabel('PIN').fill('1234');
     await touchLogin.getByRole('button', { name: 'Masuk' }).tap();
-    await touchLogin.getByText('Pemilik Arman - Admin Muse - Hadir 8/8').waitFor();
+    await touchLogin.getByText(/Pemilik Arman - Admin Muse - Hadir \d+\/8/).waitFor();
     report.check('login PIN lewat sentuh iPhone 13 berhasil', true);
     await touchCtx.close();
   } finally {

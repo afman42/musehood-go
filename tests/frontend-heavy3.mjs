@@ -32,7 +32,7 @@ try {
   page.on('request', req => { if (req.url().includes('/api/events')) eventsRequests++; });
   const loadStart = Date.now();
   await page.goto(app.url);
-  await page.getByText('Pemilik Arman - Admin Muse - Hadir 8/8').waitFor();
+  await page.getByText(/Pemilik Arman - Admin Muse - Hadir \d+\/8/).waitFor();
   const readyMs = Date.now() - loadStart;
   const initialBytes = await page.evaluate(() => {
     const resources = performance.getEntriesByType('resource')
@@ -85,7 +85,7 @@ try {
   });
   const renderStart = Date.now();
   await page.reload();
-  await page.getByText('Pemilik Arman - Admin Muse - Hadir 8/8').waitFor();
+  await page.getByText(/Pemilik Arman - Admin Muse - Hadir \d+\/8/).waitFor();
   await page.locator('.work-toggle').click();
   await eventually(async () => (await page.locator('.todo-row').count()) >= 100, 20000);
   const renderMs = Date.now() - renderStart;

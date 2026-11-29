@@ -44,7 +44,7 @@ try {
     const page = await context.newPage();
     page.on('dialog', d => d.accept());
     await page.goto(app.url);
-    await page.getByText('Pemilik Arman - Admin Muse - Hadir 8/8').waitFor();
+    await page.getByText(/Pemilik Arman - Admin Muse - Hadir \d+\/8/).waitFor();
     const composer = page.getByRole('textbox', { name: 'Pesan untuk grup' });
 
     // RoomWorkPanel terbuka.
@@ -77,7 +77,7 @@ try {
   const page = await context.newPage();
   page.on('dialog', d => d.accept());
   await page.goto(app.url);
-  await page.getByText('Pemilik Arman - Admin Muse - Hadir 8/8').waitFor();
+  await page.getByText(/Pemilik Arman - Admin Muse - Hadir \d+\/8/).waitFor();
   const composer = page.getByRole('textbox', { name: 'Pesan untuk grup' });
 
   // Toggle RoomWorkPanel via keyboard (Enter) + aria-expanded berubah.

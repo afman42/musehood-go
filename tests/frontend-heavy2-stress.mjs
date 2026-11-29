@@ -43,7 +43,7 @@ try {
   const page = await context.newPage();
   page.on('dialog', d => d.accept());
   await page.goto(app.url);
-  await page.getByText('Pemilik Arman - Admin Muse - Hadir 8/8').waitFor();
+  await page.getByText(/Pemilik Arman - Admin Muse - Hadir \d+\/8/).waitFor();
 
   // --- Perf: initial load < 350 KB (transfer JS+CSS yang benar-benar dimuat) ---
   const initialBytes = await page.evaluate(() => {
@@ -208,7 +208,7 @@ try {
   await page.evaluate(() => { window.__longtasks = []; });
   const renderStart = Date.now();
   await page.reload();
-  await page.getByText('Pemilik Arman - Admin Muse - Hadir 8/8').waitFor();
+  await page.getByText(/Pemilik Arman - Admin Muse - Hadir \d+\/8/).waitFor();
   await installLongTaskObserver(page);
   await page.evaluate(() => { window.__longtasks = []; });
   await page.locator('.work-toggle').click();

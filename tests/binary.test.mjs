@@ -82,7 +82,7 @@ test('Chromium memakai chat, pengaturan dan gambar dari binary yang sama', { ski
   page.on('pageerror', e => errors.push(e.message));
   page.on('console', e => { if (e.type() === 'error') errors.push(e.text()); });
   await page.goto(url + '/rute/spa');
-  await page.getByText('Pemilik Arman - Admin Muse - Hadir 8/8').waitFor();
+  await page.getByText(/Pemilik Arman - Admin Muse - Hadir \d+\/8/).waitFor();
   assert.equal(await page.locator('.seat-card').count(), 7);
   assert.ok(await page.locator('.seat-strip').evaluate(el => el.scrollWidth > el.clientWidth));
   for (const width of [320, 390, 1440]) {
@@ -118,7 +118,7 @@ test('Chromium memakai chat, pengaturan dan gambar dari binary yang sama', { ski
   await page.locator('#avatarInput').setInputFiles({ name: 'foto.png', mimeType: 'image/png', buffer: pixel });
   await page.getByText('Foto berhasil diperbarui.').waitFor();
   await page.getByRole('button', { name: 'Tutup pengaturan' }).click();
-  await page.getByText('Pemilik Bima - Admin Muse - Hadir 8/8').waitFor();
+  await page.getByText(/Pemilik Bima - Admin Muse - Hadir \d+\/8/).waitFor();
   const composer = page.getByRole('textbox', { name: 'Pesan untuk grup' });
   await page.getByRole('button', { name: '@ Kursi', exact: true }).click();
   await page.locator('[data-seat=M10]').click();

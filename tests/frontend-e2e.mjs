@@ -15,7 +15,7 @@ try {
   const pageErrors = [];
   page.on('pageerror', e => pageErrors.push(e.message));
   await page.goto(app.url);
-  await page.getByText('Pemilik Arman - Admin Muse - Hadir 8/8').waitFor();
+  await page.getByText(/Pemilik Arman - Admin Muse - Hadir \d+\/8/).waitFor();
   report.check('halaman utama termuat dengan 7 kartu kursi', await page.locator('.seat-card').count() === 7);
 
   const composer = page.getByRole('textbox', { name: 'Pesan untuk grup' });

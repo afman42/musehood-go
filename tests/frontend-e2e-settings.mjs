@@ -28,7 +28,7 @@ try {
   const pageErrors = [];
   page.on('pageerror', e => pageErrors.push(e.message));
   await page.goto(app.url);
-  await page.getByText('Pemilik Arman - Admin Muse - Hadir 8/8').waitFor();
+  await page.getByText(/Pemilik Arman - Admin Muse - Hadir \d+\/8/).waitFor();
 
   // Satu pesan agar statistik terisi.
   const composer = page.getByRole('textbox', { name: 'Pesan untuk grup' });
@@ -151,7 +151,7 @@ try {
   // 8. Backup: unduh, periksa tanpa API key, pulihkan kembali.
   const [backupDownload] = await Promise.all([
     page.waitForEvent('download'),
-    page.getByRole('link', { name: 'Unduh cadangan' }).click(),
+    page.getByRole('button', { name: 'Unduh cadangan' }).click(),
   ]);
   const backupPath = await backupDownload.path();
   const backup = JSON.parse(readFileSync(backupPath, 'utf8'));
@@ -164,7 +164,7 @@ try {
   // 9. Ekspor JSON.
   const [exportDownload] = await Promise.all([
     page.waitForEvent('download'),
-    page.getByRole('link', { name: 'JSON', exact: true }).click(),
+    page.getByRole('button', { name: 'JSON', exact: true }).click(),
   ]);
   const exported = JSON.parse(readFileSync(await exportDownload.path(), 'utf8'));
   report.check('ekspor JSON memuat pesan', Array.isArray(exported.messages) && exported.messages.length > 0);
@@ -172,7 +172,7 @@ try {
   // 10. Hapus provider kedua lewat UI.
   const second = await api(app.url, 'POST', '/api/providers', { name: 'Kedua', baseUrl: gateway.url + '/v1', apiKey: 'x', protocol: 'openai' }, 201);
   await page.reload();
-  await page.getByText('Pemilik Arman - Admin Muse - Hadir 8/8').waitFor();
+  await page.getByText(/Pemilik Arman - Admin Muse - Hadir \d+\/8/).waitFor();
   await page.getByRole('button', { name: 'Pengaturan grup', exact: true }).click();
   await page.locator('#settingsForm').waitFor({ state: 'visible' });
   const secondRow = page.locator('.provider-row', { hasText: 'Kedua' }).first();

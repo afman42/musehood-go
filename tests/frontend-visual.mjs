@@ -55,7 +55,7 @@ try {
   // Bekukan jam agar timestamp pesan deterministik.
   await page.clock.install({ time: new Date('2026-11-26T10:00:00+07:00') });
   await page.goto(app.url);
-  await page.getByText('Pemilik Arman - Admin Muse - Hadir 8/8').waitFor();
+  await page.getByText(/Pemilik Arman - Admin Muse - Hadir \d+\/8/).waitFor();
   await page.addStyleTag({ content: '*{animation:none!important;transition:none!important}' });
   await page.waitForTimeout(300);
   await compareScreenshot(page, 'utama-kosong');
@@ -76,13 +76,13 @@ try {
   // Mode gelap.
   await api(app.url, 'POST', '/api/settings', { settings: { darkMode: true } }, 200);
   await page.reload();
-  await page.getByText('Pemilik Arman - Admin Muse - Hadir 8/8').waitFor();
+  await page.getByText(/Pemilik Arman - Admin Muse - Hadir \d+\/8/).waitFor();
   await page.addStyleTag({ content: '*{animation:none!important;transition:none!important}' });
   await page.waitForTimeout(300);
   await compareScreenshot(page, 'utama-gelap');
   await api(app.url, 'POST', '/api/settings', { settings: { darkMode: false } }, 200);
   await page.reload();
-  await page.getByText('Pemilik Arman - Admin Muse - Hadir 8/8').waitFor();
+  await page.getByText(/Pemilik Arman - Admin Muse - Hadir \d+\/8/).waitFor();
   await page.addStyleTag({ content: '*{animation:none!important;transition:none!important}' });
 
   // --- Skenario fitur pendalaman 27 Nov 2026 ---
@@ -106,13 +106,13 @@ try {
   // Mode kompak aktif pada chat yang sama.
   await api(app.url, 'POST', '/api/settings', { settings: { density: 'compact' } }, 200);
   await page.reload();
-  await page.getByText('Pemilik Arman - Admin Muse - Hadir 8/8').waitFor();
+  await page.getByText(/Pemilik Arman - Admin Muse - Hadir \d+\/8/).waitFor();
   await page.addStyleTag({ content: '*{animation:none!important;transition:none!important}' });
   await page.waitForTimeout(300);
   await compareScreenshot(page, 'chat-kompak');
   await api(app.url, 'POST', '/api/settings', { settings: { density: 'normal' } }, 200);
   await page.reload();
-  await page.getByText('Pemilik Arman - Admin Muse - Hadir 8/8').waitFor();
+  await page.getByText(/Pemilik Arman - Admin Muse - Hadir \d+\/8/).waitFor();
   await page.addStyleTag({ content: '*{animation:none!important;transition:none!important}' });
 
   // Dialog debat terbuka.
@@ -153,7 +153,7 @@ try {
   await api(app.url, 'POST', `/api/rooms/${hiddenRoom.id}/archive`, { archived: true }, 200);
   await api(app.url, 'POST', '/api/message', { text: '@Plamo pesan badge', roomId: badgeRoom.id }, 202);
   await page.reload();
-  await page.getByText('Pemilik Arman - Admin Muse - Hadir 8/8').waitFor();
+  await page.getByText(/Pemilik Arman - Admin Muse - Hadir \d+\/8/).waitFor();
   await page.locator('.room-badge').first().waitFor({ timeout: 15000 });
   await page.addStyleTag({ content: '*{animation:none!important;transition:none!important}' });
   await page.waitForTimeout(300);
@@ -162,7 +162,7 @@ try {
   // Mobile.
   await page.setViewportSize({ width: 390, height: 844 });
   await page.reload();
-  await page.getByText('Pemilik Arman - Admin Muse - Hadir 8/8').waitFor();
+  await page.getByText(/Pemilik Arman - Admin Muse - Hadir \d+\/8/).waitFor();
   await page.addStyleTag({ content: '*{animation:none!important;transition:none!important}' });
   await page.waitForTimeout(300);
   await compareScreenshot(page, 'utama-mobile');

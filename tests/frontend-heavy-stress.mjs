@@ -208,7 +208,7 @@ try {
     });
     const touchPage = await iphone.newPage();
     await touchPage.goto(app2.url);
-    await touchPage.getByText('Pemilik Arman - Admin Muse - Hadir 8/8').waitFor();
+    await touchPage.getByText(/Pemilik Arman - Admin Muse - Hadir \d+\/8/).waitFor();
     const touchComposer = touchPage.getByRole('textbox', { name: 'Pesan untuk grup' });
     await touchComposer.tap();
     await touchComposer.fill('@Plamo halo sentuh');

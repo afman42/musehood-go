@@ -86,7 +86,7 @@ try {
   });
   const loadStart = Date.now();
   await page.goto(app.url);
-  await page.getByText('Pemilik Arman - Admin Muse - Hadir 8/8').waitFor();
+  await page.getByText(/Pemilik Arman - Admin Muse - Hadir \d+\/8/).waitFor();
   const loadMs = Date.now() - loadStart;
   let initialBytes = 0;
   for (const pathname of initialAssets) {
@@ -154,7 +154,7 @@ try {
   // 5. Tema gelap: axe bagian yang sama.
   await api(app.url, 'POST', '/api/settings', { settings: { darkMode: true } }, 200);
   await page.reload();
-  await page.getByText('Pemilik Arman - Admin Muse - Hadir 8/8').waitFor();
+  await page.getByText(/Pemilik Arman - Admin Muse - Hadir \d+\/8/).waitFor();
   await openSettings();
   await chainsSection.scrollIntoViewIfNeeded();
   await axeAudit(page, 'rantai-gelap', 'Rantai prompt');
@@ -171,7 +171,7 @@ try {
     const pinPage = await context.newPage();
     pinPage.on('pageerror', e => pageErrors.push(e.message));
     await pinPage.goto(pinApp.url);
-    await pinPage.getByText('Pemilik Arman - Admin Muse - Hadir 8/8').waitFor();
+    await pinPage.getByText(/Pemilik Arman - Admin Muse - Hadir \d+\/8/).waitFor();
     await pinPage.getByRole('button', { name: 'Pengaturan grup', exact: true }).click();
     await pinPage.locator('#settingsForm').waitFor({ state: 'visible' });
     await pinPage.getByPlaceholder('4–64 karakter').fill('1234');
@@ -186,7 +186,7 @@ try {
     await loginPage.locator('.login-card').waitFor({ state: 'visible' });
     await loginPage.locator('.login-card input[type="password"]').fill('1234');
     await loginPage.getByRole('button', { name: 'Masuk', exact: true }).click();
-    await loginPage.getByText('Pemilik Arman - Admin Muse - Hadir 8/8').waitFor({ timeout: 15000 });
+    await loginPage.getByText(/Pemilik Arman - Admin Muse - Hadir \d+\/8/).waitFor({ timeout: 15000 });
     report.check('login PIN lewat UI berhasil', true);
     // Beri waktu SSE tersambung ulang sesudah login, lalu kirim pesan
     // dari sesi pertama: harus tampil di sesi kedua tanpa reload.

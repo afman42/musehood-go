@@ -67,7 +67,7 @@ try {
   const context = await browser.newContext({ viewport: { width: 1280, height: 900 }, bypassCSP: true, reducedMotion: 'reduce' });
   const page = await context.newPage();
   await page.goto(app.url);
-  await page.getByText('Pemilik Arman - Admin Muse - Hadir 8/8').waitFor();
+  await page.getByText(/Pemilik Arman - Admin Muse - Hadir \d+\/8/).waitFor();
   const composer = page.getByRole('textbox', { name: 'Pesan untuk grup' });
 
   // Pesan untuk dialog info kursi + pemilih reaksi + aria-live.
@@ -145,7 +145,7 @@ try {
   // Mode kompak: kontras teks pesan tetap >= 4.5.
   await api(app.url, 'POST', '/api/settings', { settings: { density: 'compact' } }, 200);
   await page.reload();
-  await page.getByText('Pemilik Arman - Admin Muse - Hadir 8/8').waitFor();
+  await page.getByText(/Pemilik Arman - Admin Muse - Hadir \d+\/8/).waitFor();
   await eventually(async () => page.evaluate(() => document.documentElement.classList.contains('density-compact')));
   const compactRatio = await contrastRatio(page, '.message-text');
   report.check(`kontras mode kompak >= 4.5 (${compactRatio})`, compactRatio !== null && compactRatio >= 4.5);

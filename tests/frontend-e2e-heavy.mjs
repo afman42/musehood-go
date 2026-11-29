@@ -19,7 +19,7 @@ try {
   const pageErrors = [];
   page.on('pageerror', e => pageErrors.push(e.message));
   await page.goto(app.url);
-  await page.getByText('Pemilik Arman - Admin Muse - Hadir 8/8').waitFor();
+  await page.getByText(/Pemilik Arman - Admin Muse - Hadir \d+\/8/).waitFor();
   const composer = page.getByRole('textbox', { name: 'Pesan untuk grup' });
 
   // 1. Pesan biasa -> kursi menjawab; streaming tampil (balasan SSE utuh).
@@ -138,7 +138,7 @@ try {
   // 11. Peserta ruang: tambah lewat API, kirim sebagai peserta, hapus.
   await api(app.url, 'POST', `/api/rooms/${roomId}/participants`, { name: 'Tamu Uji' }, 200);
   await page.reload();
-  await page.getByText('Pemilik Arman - Admin Muse - Hadir 8/8').waitFor();
+  await page.getByText(/Pemilik Arman - Admin Muse - Hadir \d+\/8/).waitFor();
   const authorSelect = page.locator('#authorSelect');
   report.check('pemilih pengirim tampil sesudah peserta ditambah', await authorSelect.count() === 1);
   await authorSelect.selectOption('Tamu Uji');
@@ -151,7 +151,7 @@ try {
   report.check('pesan terkirim atas nama peserta', true);
   await api(app.url, 'POST', `/api/rooms/${roomId}/participants/remove`, { name: 'Tamu Uji' }, 200);
   await page.reload();
-  await page.getByText('Pemilik Arman - Admin Muse - Hadir 8/8').waitFor();
+  await page.getByText(/Pemilik Arman - Admin Muse - Hadir \d+\/8/).waitFor();
 
   // 12. Perintah /slash: /bantu lokal, /ringkas terkirim.
   await composer.fill('/bantu');

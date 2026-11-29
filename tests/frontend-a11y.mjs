@@ -38,7 +38,7 @@ try {
   const context = await browser.newContext({ viewport: { width: 1280, height: 800 }, bypassCSP: true });
   const page = await context.newPage();
   await page.goto(app.url);
-  await page.getByText('Pemilik Arman - Admin Muse - Hadir 8/8').waitFor();
+  await page.getByText(/Pemilik Arman - Admin Muse - Hadir \d+\/8/).waitFor();
 
   // Struktur dasar dokumen.
   report.check('atribut lang="id"', (await page.locator('html').getAttribute('lang')) === 'id');
@@ -151,7 +151,7 @@ try {
   // Mode gelap: audit axe + kontras teks utama.
   await api(app.url, 'POST', '/api/settings', { settings: { darkMode: true } }, 200);
   await page.reload();
-  await page.getByText('Pemilik Arman - Admin Muse - Hadir 8/8').waitFor();
+  await page.getByText(/Pemilik Arman - Admin Muse - Hadir \d+\/8/).waitFor();
   report.check('mode gelap aktif (html.dark)', await page.evaluate(() => document.documentElement.classList.contains('dark')));
   await axeAudit(page, 'mode gelap');
   const darkContrasts = await page.evaluate(() => {

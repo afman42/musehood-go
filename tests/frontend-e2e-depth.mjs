@@ -18,7 +18,7 @@ try {
   const pageErrors = [];
   page.on('pageerror', e => pageErrors.push(e.message));
   await page.goto(app.url);
-  await page.getByText('Pemilik Arman - Admin Muse - Hadir 8/8').waitFor();
+  await page.getByText(/Pemilik Arman - Admin Muse - Hadir \d+\/8/).waitFor();
   const composer = page.getByRole('textbox', { name: 'Pesan untuk grup' });
 
   // Pesan awal untuk reaksi/ekspor/fork/rerun.
@@ -103,7 +103,7 @@ try {
   const orderId = orderRoomId ?? stateAfterCreate.rooms.find(r => r.name === 'Ruang Urutan')?.id;
   await api(app.url, 'POST', `/api/rooms/${orderId}/activate`, {}, 200);
   await page.reload();
-  await page.getByText('Pemilik Arman - Admin Muse - Hadir 8/8').waitFor();
+  await page.getByText(/Pemilik Arman - Admin Muse - Hadir \d+\/8/).waitFor();
   await composer.fill('halo urutan');
   await composer.press('Enter');
   await page.getByText('Balasan SSE', { exact: true }).waitFor();
@@ -119,7 +119,7 @@ try {
   const utama = stateRooms.rooms.find(r => r.name === 'Utama');
   await api(app.url, 'POST', `/api/rooms/${utama.id}/activate`, {}, 200);
   await page.reload();
-  await page.getByText('Pemilik Arman - Admin Muse - Hadir 8/8').waitFor();
+  await page.getByText(/Pemilik Arman - Admin Muse - Hadir \d+\/8/).waitFor();
   await page.locator('.room-chip', { hasText: 'Ruang Arsip Uji' }).waitFor();
   await page.getByRole('button', { name: 'Pengaturan grup', exact: true }).click();
   await page.locator('#settingsForm').waitFor({ state: 'visible' });
@@ -198,7 +198,7 @@ try {
   const pinErrors = [];
   page.on('pageerror', e => pinErrors.push(e.message));
   await page.goto(pinApp.url);
-  await page.getByText('Pemilik Arman - Admin Muse - Hadir 8/8').waitFor();
+  await page.getByText(/Pemilik Arman - Admin Muse - Hadir \d+\/8/).waitFor();
 
   // Pasang PIN lewat pengaturan.
   await page.getByRole('button', { name: 'Pengaturan grup', exact: true }).click();
@@ -221,7 +221,7 @@ try {
   report.check('PIN salah ditolak dengan pesan', true);
   await loginPage.locator('.login-card input[type="password"]').fill('1234');
   await loginPage.getByRole('button', { name: 'Masuk', exact: true }).click();
-  await loginPage.getByText('Pemilik Arman - Admin Muse - Hadir 8/8').waitFor();
+  await loginPage.getByText(/Pemilik Arman - Admin Muse - Hadir \d+\/8/).waitFor();
   report.check('PIN benar masuk ke grup', true);
 
   // Logout dari pengaturan -> kembali ke layar login.

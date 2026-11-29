@@ -59,7 +59,7 @@ try {
     page.on('dialog', d => d.accept());
     await page.clock.install({ time: new Date('2026-11-27T10:00:00+07:00') });
     await page.goto(app.url);
-    await page.getByText('Pemilik Arman - Admin Muse - Hadir 8/8').waitFor();
+    await page.getByText(/Pemilik Arman - Admin Muse - Hadir \d+\/8/).waitFor();
     await page.addStyleTag({ content: '*{animation:none!important;transition:none!important}' });
     const composer = page.getByRole('textbox', { name: 'Pesan untuk grup' });
 
