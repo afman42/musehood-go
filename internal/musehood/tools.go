@@ -46,6 +46,16 @@ var toolBlockPatternLoose = regexp.MustCompile(`(?s)<</TOOL:([a-z_]+)>>\s*(.*?)\
 // trim), agar prosa yang menyebut sintaks blok tidak ikut terparse.
 var toolBlockPatternUnclosed = regexp.MustCompile(`(?s)^<<TOOL:([a-z_]+)>>\s*(.*?)\s*$`)
 
+// Varian tanpa penutup di akhir teks: model menulis prosa lalu blok
+// pembuka di awal baris sebagai elemen terakhir balasan, tanpa argumen
+// dan/atau tanpa penutup (teramati di ruang Coding VPS 30 Nov 2026:
+// "...Cek struktur dulu.\n\n<<TOOL:list_tree>>" — blok mentah tampil ke
+// pengguna dan tool tidak pernah dijalankan). Tag wajib di awal baris
+// agar prosa yang menyebut sintaks blok di tengah kalimat tidak ikut
+// terparse; sisa teks sesudah tag adalah argumen (boleh kosong).
+var toolBlockPatternTrailingUnclosed = regexp.MustCompile(`(?m)^<<TOOL:([a-z_]+)>>[ \t]*\n?(?s:(.*?))\s*\z`)
+var toolBlockPatternTrailingUnclosedLoose = regexp.MustCompile(`(?m)^<</TOOL:([a-z_]+)>>[ \t]*\n?(?s:(.*?))\s*\z`)
+
 const toolInstructions = `
 
 Kamu dapat memakai tool berikut. Untuk memakai tool, tulis blok persis seperti ini (satu tool per balasan, tanpa teks lain di luar blok):
@@ -240,6 +250,12 @@ func parseToolBlock(text string) (name, arg string, found bool) {
 		match = toolBlockPatternUnclosed.FindStringSubmatch(strings.TrimSpace(text))
 	}
 	if match == nil {
+		match = toolBlockPatternTrailingUnclosed.FindStringSubmatch(text)
+	}
+	if match == nil {
+		match = toolBlockPatternTrailingUnclosedLoose.FindStringSubmatch(text)
+	}
+	if match == nil {
 		return "", "", false
 	}
 	return match[1], strings.TrimSpace(match[2]), true
@@ -249,6 +265,8 @@ func stripToolBlocks(text string) string {
 	text = toolBlockPattern.ReplaceAllString(text, "")
 	text = toolBlockPatternLoose.ReplaceAllString(text, "")
 	text = toolBlockPatternUnclosed.ReplaceAllString(strings.TrimSpace(text), "")
+	text = toolBlockPatternTrailingUnclosed.ReplaceAllString(text, "")
+	text = toolBlockPatternTrailingUnclosedLoose.ReplaceAllString(text, "")
 	return strings.TrimSpace(text)
 }
 
