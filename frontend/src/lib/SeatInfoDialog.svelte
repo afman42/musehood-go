@@ -1,5 +1,6 @@
 <script lang="ts">
   import { dismissBackdrop } from './api';
+  import { seatHealthState, seatHealthTitle } from './format';
   import type { Seat } from './types';
 
   let { onMention }: {
@@ -29,14 +30,14 @@
   {#if seat}
     <div class="mention-heading"><h2 id="seatInfoTitle">Info kursi</h2><button class="icon-button" type="button" aria-label="Tutup info kursi" onclick={() => dialog.close()}>✕</button></div>
     <div class="seat-info-head">
-      <span class="seat-avatar-wrap"><img src={seat.avatar} alt={seat.name}><span class={['presence-dot', { offline: !seat.present }]} title={seat.present ? 'Hadir' : 'Tidak hadir'}></span></span>
+      <span class="seat-avatar-wrap"><img src={seat.avatar} alt={seat.name}><span class={['presence-dot', { offline: seatHealthState(seat) === 'unknown', bad: seatHealthState(seat) === 'bad' }]} title={seatHealthTitle(seat)}></span></span>
       <div><strong>{seat.name}</strong><small>{seat.code} · {seat.role}</small></div>
     </div>
     <dl class="seat-info-list">
       <div><dt>Provider</dt><dd>{providerLabel(seat)}</dd></div>
       {#if seat.provider === 'gateway'}<div><dt>Model</dt><dd>{seat.model || '—'}</dd></div>{/if}
       {#if seat.fallbackModel || seat.fallbackModels?.length}<div><dt>Rantai fallback</dt><dd>{[seat.fallbackModel, ...(seat.fallbackModels ?? [])].filter(Boolean).join(' → ')}</dd></div>{/if}
-      <div><dt>Status</dt><dd>{seat.present ? 'Hadir' : 'Tidak hadir'}</dd></div>
+      <div><dt>Status</dt><dd>{seatHealthTitle(seat)}</dd></div>
     </dl>
     {#if seat.skills?.length}
       <div class="seat-info-block"><span>Skill aktif</span><div class="seat-info-chips">{#each seat.skills as skill (skill)}<span class="skill-chip-static">{skill}</span>{/each}</div></div>

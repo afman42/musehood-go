@@ -76,7 +76,17 @@ func (a *App) breakerAllow(key string) error {
 }
 
 // breakerRecord mencatat hasil akhir satu panggilan logis (setelah retry).
+// Sesudah kegagalan yang terhitung, status kesehatan provider diperbarui
+// (titik kursi) lewat cek ulang yang dibatasi laju.
 func (a *App) breakerRecord(key string, err error) {
+	if a.breakerRecordLocked(key, err) {
+		a.scheduleHealthRecheck(key)
+	}
+}
+
+// breakerRecordLocked adalah inti breakerRecord; mengembalikan true bila
+// kegagalan terhitung dicatat (sinyal untuk cek kesehatan ulang).
+func (a *App) breakerRecordLocked(key string, err error) bool {
 	a.breakerMu.Lock()
 	defer a.breakerMu.Unlock()
 	if a.breakers == nil {
@@ -91,19 +101,20 @@ func (a *App) breakerRecord(key string, err error) {
 		b.failures = 0
 		b.openUntil = time.Time{}
 		b.halfOpenTrial = false
-		return
+		return false
 	}
 	if !countedGatewayFailure(err) {
 		// Error permintaan (4xx): bukan sinyal kesehatan; lepaskan slot
 		// percobaan half-open agar panggilan berikutnya bisa mencoba.
 		b.halfOpenTrial = false
-		return
+		return false
 	}
 	b.failures++
 	b.halfOpenTrial = false
 	if b.failures >= breakerFailureThreshold {
 		b.openUntil = time.Now().Add(breakerOpenDuration)
 	}
+	return true
 }
 
 // breakerState mengembalikan status breaker untuk satu BaseURL provider:
@@ -166,8 +177,17 @@ func parseRetryAfter(res *http.Response) time.Duration {
 // mencatat hasil akhir.
 func (a *App) runGatewayAttempts(ctx context.Context, target string, attempt func() gatewayAttempt) ([]byte, error) {
 	key := breakerKeyForURL(target)
-	if err := a.breakerAllow(key); err != nil {
-		return nil, err
+	// Cek kesehatan melewati breaker: ping /models bukan sinyal chat.
+	bypassBreaker := ctx.Value(healthCheckCtxKey{}) != nil
+	if !bypassBreaker {
+		if err := a.breakerAllow(key); err != nil {
+			return nil, err
+		}
+	}
+	record := func(err error) {
+		if !bypassBreaker {
+			a.breakerRecord(key, err)
+		}
 	}
 	var last gatewayAttempt
 	for try := 0; try <= len(retryDelays); try++ {
@@ -178,7 +198,7 @@ func (a *App) runGatewayAttempts(ctx context.Context, target string, attempt fun
 			}
 			select {
 			case <-ctx.Done():
-				a.breakerRecord(key, ctx.Err())
+				record(ctx.Err())
 				return nil, ctx.Err()
 			case <-time.After(delay):
 			}
@@ -188,7 +208,7 @@ func (a *App) runGatewayAttempts(ctx context.Context, target string, attempt fun
 			break
 		}
 	}
-	a.breakerRecord(key, last.err)
+	record(last.err)
 	return last.raw, last.err
 }
 

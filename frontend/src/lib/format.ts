@@ -1,5 +1,25 @@
 import type { Attachment, Message, Seat } from './types';
 
+// Status titik kursi dari kesehatan provider+model terakhir (server
+// mengisi seat.health): ok = hijau, bad = merah, unknown = abu (belum dicek).
+export type SeatHealthState = 'ok' | 'bad' | 'unknown';
+
+export function seatHealthState(seat: Seat): SeatHealthState {
+  if (!seat.health) return 'unknown';
+  return seat.health.ok ? 'ok' : 'bad';
+}
+
+export function seatHealthTitle(seat: Seat): string {
+  const state = seatHealthState(seat);
+  if (state === 'unknown') return 'Belum dicek';
+  if (state === 'bad') return `Bermasalah: ${seat.health?.error || 'cek terakhir gagal'}`;
+  const at = seat.health?.checkedAt ? new Date(seat.health.checkedAt) : null;
+  if (!at || Number.isNaN(at.getTime())) return 'Sehat';
+  const hh = String(at.getHours()).padStart(2, '0');
+  const mm = String(at.getMinutes()).padStart(2, '0');
+  return `Sehat — dicek ${hh}:${mm}`;
+}
+
 export function humanSize(size: number): string {
   if (size < 1024) return `${size} B`;
   if (size < 1024 * 1024) return `${(size / 1024).toFixed(1)} KB`;

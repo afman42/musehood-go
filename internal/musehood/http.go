@@ -91,6 +91,11 @@ type App struct {
 	cacheHits     int64
 	healthMu      sync.Mutex
 	health        map[string]providerHealth
+	// workerLastPoll adalah waktu poll terakhir pekerja antrean Muse
+	// (status kursi Muse); healthRecheckAt membatasi cek ulang sesudah
+	// kegagalan gateway. Keduanya dijaga healthMu, hanya di memori.
+	workerLastPoll  time.Time
+	healthRecheckAt map[string]time.Time
 	// budgetNoted menandai catatan budget "sekali per pekerjaan" yang
 	// sudah ditampilkan (fitur 5), kunci "jobID|kodeKursi".
 	budgetNoted map[string]bool
@@ -1037,6 +1042,7 @@ func (a *App) api(w http.ResponseWriter, r *http.Request) (int, json.RawMessage,
 		}
 		return a.respondLocked(200, func() (any, error) { return map[string]bool{"ok": true}, a.clearLocked(body.RoomID) })
 	case "/api/queue/muse":
+		a.noteWorkerPoll()
 		return a.respondLocked(200, func() (any, error) { return map[string]any{"requests": a.pendingLocked()}, nil })
 	case "/api/test-connection":
 		return a.testConnection(r.Context())

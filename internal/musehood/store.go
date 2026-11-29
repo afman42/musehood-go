@@ -34,6 +34,10 @@ type seat struct {
 	Prompt        string  `json:"prompt,omitempty"`
 	DefaultPrompt string  `json:"defaultPrompt,omitempty"`
 	Present       bool    `json:"present"`
+	// Health adalah kesehatan provider+model kursi (titik hijau/merah/abu).
+	// Hanya diisi pada salinan state untuk klien (stateLocked); tidak pernah
+	// disimpan ke data.json. Nil berarti belum pernah dicek.
+	Health *providerHealth `json:"health,omitempty"`
 	// FallbackModel adalah model cadangan (boleh berformat alias/model) yang
 	// dicoba sekali bila panggilan chat model utama gagal. Kosong = tanpa fallback.
 	FallbackModel string `json:"fallbackModel,omitempty"`
@@ -1536,6 +1540,10 @@ func (a *App) stateLocked() any {
 	for i := range d.Seats {
 		d.Seats[i].DefaultPrompt = defaultPromptFor(d.Seats[i])
 	}
+	// Kesehatan kursi diturunkan dari hasil cek provider terakhir agar
+	// titik hijau/merah/abu di UI jujur; Present pada salinan ini berarti
+	// "sehat" (hijau) dan dipakai hitungan Hadir di header.
+	a.overlaySeatHealthLocked(d.Seats)
 	// Salin provider dan kosongkan key-nya: klien hanya menerima tampilan
 	// aman (hasApiKey/active) lewat field Providers di bawah. Tampilan
 	// dihitung SEBELUM key dikosongkan, supaya hasApiKey tetap benar.

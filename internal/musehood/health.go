@@ -24,10 +24,17 @@ type providerHealth struct {
 const healthCheckInterval = 5 * time.Minute
 const healthCheckTimeout = 10 * time.Second
 
+// healthCheckCtxKey menandai konteks cek kesehatan: panggilan gateway di
+// dalamnya melewati circuit breaker (ping /models yang sukses tidak boleh
+// menutup breaker chat, dan kegagalannya tidak dihitung sebagai kegagalan
+// chat).
+type healthCheckCtxKey struct{}
+
 // checkProviderHealth memanggil GET /models pada provider dan mencatat
 // hasilnya ke peta kesehatan in-memory.
 func (a *App) checkProviderHealth(ctx context.Context, p gatewayProvider) providerHealth {
 	cfg := settings{BaseURL: p.BaseURL, APIKey: p.APIKey, ProviderName: p.Name, GatewayProtocol: p.Protocol}
+	ctx = context.WithValue(ctx, healthCheckCtxKey{}, true)
 	ctx, cancel := context.WithTimeout(ctx, healthCheckTimeout)
 	defer cancel()
 	start := time.Now()
@@ -46,22 +53,155 @@ func (a *App) checkProviderHealth(ctx context.Context, p gatewayProvider) provid
 }
 
 // healthLoop memeriksa semua provider setiap 5 menit sampai aplikasi
-// ditutup. Pemeriksaan pertama menunggu satu interval.
+// ditutup. Pemeriksaan pertama jalan segera setelah start (jeda singkat)
+// agar titik kursi tidak abu selama satu interval penuh.
 func (a *App) healthLoop() {
+	checkAll := func() {
+		a.mu.Lock()
+		providers := slices.Clone(a.data.Providers)
+		a.mu.Unlock()
+		for _, p := range providers {
+			a.checkProviderHealth(a.ctx, p)
+		}
+	}
+	first := time.NewTimer(3 * time.Second)
+	defer first.Stop()
 	ticker := time.NewTicker(healthCheckInterval)
 	defer ticker.Stop()
 	for {
 		select {
 		case <-a.ctx.Done():
 			return
+		case <-first.C:
+			checkAll()
 		case <-ticker.C:
-			a.mu.Lock()
-			providers := slices.Clone(a.data.Providers)
-			a.mu.Unlock()
-			for _, p := range providers {
-				a.checkProviderHealth(a.ctx, p)
+			checkAll()
+		}
+	}
+}
+
+// workerPollFreshFor adalah batas kesegaran poll pekerja antrean Muse:
+// hook pekerja mem-poll tiap ~30 detik, jadi 2 menit memberi ruang longgar.
+const workerPollFreshFor = 2 * time.Minute
+
+// noteWorkerPoll mencatat waktu pekerja antrean Muse terakhir terlihat
+// (poll GET /api/queue/muse). Dipakai status kursi Muse.
+func (a *App) noteWorkerPoll() {
+	a.healthMu.Lock()
+	a.workerLastPoll = time.Now()
+	a.healthMu.Unlock()
+}
+
+// museSeatHealth menurunkan kesehatan kursi Muse dari kesegaran poll
+// pekerja antrean: segar = sehat, basi = bermasalah, belum pernah = nil.
+func (a *App) museSeatHealth() *providerHealth {
+	a.healthMu.Lock()
+	last := a.workerLastPoll
+	a.healthMu.Unlock()
+	if last.IsZero() {
+		return nil
+	}
+	h := &providerHealth{CheckedAt: last.UTC().Format("2006-01-02T15:04:05.000Z")}
+	if time.Since(last) <= workerPollFreshFor {
+		h.OK = true
+	} else {
+		h.Error = "Pekerja antrean Muse tidak terlihat sejak " + last.UTC().Format("15:04") + " UTC"
+	}
+	return h
+}
+
+// seatProviderLocked menentukan provider yang melayani kursi gateway:
+// awalan alias pada model (alias/model) menang, selain itu provider aktif.
+// Pemanggil wajib memegang a.mu.
+func (d *data) seatProviderLocked(s seat) *gatewayProvider {
+	model := ""
+	if s.Model != nil {
+		model = *s.Model
+	}
+	if prefix, rest, found := strings.Cut(model, "/"); found && prefix != "" && rest != "" {
+		for i := range d.Providers {
+			if d.Providers[i].Alias != "" && d.Providers[i].Alias == prefix {
+				return &d.Providers[i]
 			}
 		}
+	}
+	if d.Settings.ActiveProviderID != "" {
+		if p := d.findProvider(d.Settings.ActiveProviderID); p != nil {
+			return p
+		}
+	}
+	if len(d.Providers) > 0 {
+		return &d.Providers[0]
+	}
+	return nil
+}
+
+// seatHealthLocked menurunkan kesehatan satu kursi dari hasil cek provider
+// terakhir (atau poll pekerja untuk kursi Muse). Nil = belum pernah dicek.
+// Circuit breaker terbuka diperlakukan sebagai tidak sehat. Pemanggil
+// wajib memegang a.mu.
+func (a *App) seatHealthLocked(s seat) *providerHealth {
+	if s.Provider == "muse" {
+		return a.museSeatHealth()
+	}
+	p := a.data.seatProviderLocked(s)
+	if p == nil {
+		return nil
+	}
+	a.healthMu.Lock()
+	h, ok := a.health[p.ID]
+	a.healthMu.Unlock()
+	if !ok {
+		return nil
+	}
+	h.Circuit = a.breakerState(p.BaseURL)
+	if h.Circuit == "open" && h.OK {
+		h.OK = false
+		if h.Error == "" {
+			h.Error = "Circuit breaker provider terbuka karena kegagalan berurutan"
+		}
+	}
+	return &h
+}
+
+// overlaySeatHealthLocked mengisi Health + Present (hijau) pada salinan
+// kursi untuk state klien. Pemanggil wajib memegang a.mu.
+func (a *App) overlaySeatHealthLocked(seats []seat) {
+	for i := range seats {
+		seats[i].Health = a.seatHealthLocked(seats[i])
+		seats[i].Present = seats[i].Health != nil && seats[i].Health.OK
+	}
+}
+
+// healthRecheckMinGap membatasi cek ulang sesudah kegagalan gateway agar
+// provider yang sedang tumbang tidak dibanjiri permintaan /models.
+const healthRecheckMinGap = 30 * time.Second
+
+// scheduleHealthRecheck menjadwalkan cek kesehatan ulang (async) untuk
+// provider dengan kunci breaker tertentu sesudah kegagalan gateway yang
+// terhitung, maksimal sekali per healthRecheckMinGap per provider.
+func (a *App) scheduleHealthRecheck(breakerKey string) {
+	a.mu.Lock()
+	var targets []gatewayProvider
+	for _, p := range a.data.Providers {
+		if breakerKeyForURL(p.BaseURL) == breakerKey {
+			targets = append(targets, p)
+		}
+	}
+	a.mu.Unlock()
+	for _, p := range targets {
+		a.healthMu.Lock()
+		if a.healthRecheckAt == nil {
+			a.healthRecheckAt = map[string]time.Time{}
+		}
+		last, seen := a.healthRecheckAt[p.ID]
+		if seen && time.Since(last) < healthRecheckMinGap {
+			a.healthMu.Unlock()
+			continue
+		}
+		a.healthRecheckAt[p.ID] = time.Now()
+		a.healthMu.Unlock()
+		a.wg.Go(func() { a.checkProviderHealth(a.ctx, p) })
 	}
 }
 

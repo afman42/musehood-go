@@ -1,5 +1,5 @@
 export type Identity = { name: string; avatar: string };
-export type Seat = Identity & { code: string; role: string; provider: 'muse' | 'gateway'; model?: string; prompt?: string; defaultPrompt?: string; present: boolean; fallbackModel?: string; fallbackModels?: string[]; disabledTools?: string[]; memory?: string; skills?: string[]; autoMemory?: boolean; dailyBudgetUsd?: number; modelChat?: string; modelTools?: string; modelSummary?: string; rolePreset?: string };
+export type Seat = Identity & { code: string; role: string; provider: 'muse' | 'gateway'; model?: string; prompt?: string; defaultPrompt?: string; present: boolean; health?: ProviderHealth; fallbackModel?: string; fallbackModels?: string[]; disabledTools?: string[]; memory?: string; skills?: string[]; autoMemory?: boolean; dailyBudgetUsd?: number; modelChat?: string; modelTools?: string; modelSummary?: string; rolePreset?: string };
 export type ReviewLevel = 'Longgar' | 'Santai' | 'Sedang' | 'Ketat';
 export type GatewayProtocol = 'openai' | 'openai-responses' | 'anthropic' | 'gemini' | 'ollama';
 export type Settings = {
