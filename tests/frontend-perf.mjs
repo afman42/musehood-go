@@ -51,6 +51,14 @@ try {
     new PerformanceObserver(list => {
       for (const entry of list.getEntries()) window.__longTasks.push(entry.duration);
     }).observe({ entryTypes: ['longtask'] });
+    // Halaman mem-prefetch chunk malas (dialog/markdown) saat idle
+    // (requestIdleCallback timeout 5 dtk di +page.svelte). Di VM lambat
+    // prefetch bisa menyala di tengah jendela ukur muatan awal dan
+    // membuat hitungan tidak deterministik (chunk malas ikut terhitung
+    // padahal anggaran hanya untuk muatan boot). Tunda callback idle
+    // jauh melewati pengukuran; pemuatan malas saat dibuka tetap jalan
+    // lewat import dinamis biasa.
+    window.requestIdleCallback = cb => setTimeout(cb, 60000);
   });
   const navStart = Date.now();
   await page.goto(app.url, { waitUntil: 'load' });

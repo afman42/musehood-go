@@ -23,7 +23,10 @@ try {
   page.on('pageerror', e => pageErrors.push(e.message));
   page.on('dialog', d => d.accept());
 
-  // Muatan awal terukur.
+  // Muatan awal terukur. Tunda prefetch idle halaman
+  // (requestIdleCallback di +page.svelte) agar chunk malas tidak ikut
+  // terhitung secara acak di VM lambat — anggaran hanya muatan boot.
+  await page.addInitScript(() => { window.requestIdleCallback = cb => setTimeout(cb, 60000); });
   const initialAssets = new Set();
   let eventsRequests = 0;
   page.on('response', res => {

@@ -79,6 +79,10 @@ try {
   page.on('dialog', d => d.accept());
 
   // Perf: ukur muatan awal JS+CSS yang benar-benar diminta halaman.
+  // Tunda prefetch idle halaman (requestIdleCallback di +page.svelte)
+  // agar chunk malas tidak ikut terhitung secara acak di VM lambat —
+  // anggaran ini hanya untuk muatan boot.
+  await page.addInitScript(() => { window.requestIdleCallback = cb => setTimeout(cb, 60000); });
   const initialAssets = new Set();
   page.on('response', res => {
     const url = res.url();
