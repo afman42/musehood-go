@@ -236,7 +236,7 @@ func (a *App) nativeToolsEnabled() bool {
 	return a.data.Settings.nativeToolsOn()
 }
 
-const nativeToolNote = "\n\nKamu dapat memakai tool yang disediakan lewat mekanisme tool-calling. Gunakan tool hanya bila benar-benar perlu (mis. butuh info terkini dari web atau isi file). Bila tidak perlu, jawab langsung."
+const nativeToolNote = "\n\nKamu dapat memakai tool yang disediakan lewat mekanisme tool-calling. Gunakan tool hanya bila benar-benar perlu (mis. butuh info terkini dari web atau isi file). Bila tidak perlu, jawab langsung. Bila kamu memakai tool untuk sebuah tugas, teruskan memakai tool sampai tugas itu tuntas dalam balasan ini; jangan berhenti sesudah satu hasil tool. Untuk tugas membuat/mengubah program: tulis kodenya, jalankan atau uji hasilnya, perbaiki error, lalu jalankan lagi untuk memastikan outputnya benar sebelum melaporkan selesai. Bila tugas tidak bisa dituntaskan, katakan dengan jujur bagian mana yang belum selesai."
 
 // nativeToolDefinitions membangun daftar tools[] format OpenAI dari
 // instruksi tool teks (satu fungsi per tool, parameter tunggal "arg").
@@ -370,7 +370,8 @@ func (a *App) chatWithNativeTools(ctx context.Context, cfg settings, s seat, his
 	var used []string
 	var calls []toolCallRecord
 	var imageURL string
-	for round := 0; round <= maxToolRounds; round++ {
+	limit := cfg.maxToolRounds()
+	for round := 0; round <= limit; round++ {
 		start := time.Now()
 		raw, err := a.gatewayDo(ctx, http.MethodPost, target, map[string]any{
 			"model": *s.Model, "messages": messages, "tools": defs, "tool_choice": "auto", "stream": false,
@@ -390,7 +391,7 @@ func (a *App) chatWithNativeTools(ctx context.Context, cfg settings, s seat, his
 			// Model menjawab dengan blok tool protokol teks (provider
 			// mengabaikan tools[]): jalankan tool-nya dan lanjutkan
 			// dengan pesan gaya protokol teks.
-			if name, arg, found := parseToolBlock(content); found && round < maxToolRounds {
+			if name, arg, found := parseToolBlock(content); found && round < limit {
 				if onActivity != nil {
 					onActivity(name)
 				}
@@ -407,11 +408,16 @@ func (a *App) chatWithNativeTools(ctx context.Context, cfg settings, s seat, his
 				})
 				messages = append(messages,
 					map[string]any{"role": "assistant", "content": content},
-					map[string]any{"role": "user", "content": fmt.Sprintf("Hasil tool %s:\n%s\n\nLanjutkan jawabanmu untuk pengguna berdasarkan hasil di atas.", name, result)},
+					map[string]any{"role": "user", "content": toolContinuationPrompt(name, result, round == limit-1)},
 				)
 				continue
 			}
 			text := stripToolBlocks(content)
+			if _, _, stillWantsTool := parseToolBlock(content); stillWantsTool && round >= limit {
+				// Batas putaran habis selagi model masih ingin memakai
+				// tool (blok teks): beri catatan jujur.
+				text = strings.TrimSpace(text + "\n\n" + toolLimitNote(limit))
+			}
 			if onDelta != nil && text != "" {
 				onDelta(text)
 			}
@@ -420,8 +426,10 @@ func (a *App) chatWithNativeTools(ctx context.Context, cfg settings, s seat, his
 			}
 			return workerReply{Text: text, ImageURL: imageURL, ToolsUsed: used, ToolCalls: calls}, true, nil
 		}
-		if round == maxToolRounds {
-			text := stripToolBlocks(content)
+		if round == limit {
+			// Batas putaran habis selagi model masih meminta tool:
+			// jangan jalankan tool lagi, beri catatan jujur.
+			text := strings.TrimSpace(stripToolBlocks(content) + "\n\n" + toolLimitNote(limit))
 			if onDelta != nil && text != "" {
 				onDelta(text)
 			}

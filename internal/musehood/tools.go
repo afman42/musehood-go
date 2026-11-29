@@ -23,8 +23,11 @@ import (
 // semua provider/protokol (termasuk jembatan CLI yang hanya mengembalikan
 // teks): model menulis blok <<TOOL:nama>>argumen<</TOOL>>, server
 // menjalankan tool-nya, lalu hasil tool dikirim kembali sebagai pesan
-// lanjutan. Maksimal maxToolRounds putaran per balasan.
-const maxToolRounds = 3
+// lanjutan. Batas putaran tool per balasan bisa diatur lewat
+// Settings.MaxToolRounds; 0/kosong memakai defaultMaxToolRounds dan
+// nilai di atas maxToolRoundsLimit dipotong ke batas aman itu.
+const defaultMaxToolRounds = 12
+const maxToolRoundsLimit = 25
 const maxToolResultChars = 4000
 const maxSandboxFileBytes = 100 * 1024
 
@@ -36,7 +39,13 @@ Kamu dapat memakai tool berikut. Untuk memakai tool, tulis blok persis seperti i
 <<TOOL:nama_tool>>
 argumen
 <</TOOL>>
-Setelah itu kamu akan menerima hasil tool sebagai pesan berikutnya dan dapat melanjutkan jawaban untuk pengguna.
+Setelah itu kamu akan menerima hasil tool sebagai pesan berikutnya.
+
+Cara bekerja dengan tool:
+- Teruskan memakai tool sampai tugas pengguna benar-benar tuntas dalam balasan ini; jangan berhenti hanya karena satu tool selesai. Bila masih ada langkah berikutnya, langsung pakai tool berikutnya.
+- Untuk tugas membuat/mengubah program: tulis kodenya, jalankan atau uji hasilnya, perbaiki error yang muncul, lalu jalankan lagi untuk memastikan outputnya benar sebelum melaporkan selesai.
+- Bila tugas tidak bisa dituntaskan (mis. error berulang atau butuh persetujuan pemilik), katakan dengan jujur bagian mana yang belum selesai; jangan mengklaim beres.
+- Bila permintaan pengguna tidak membutuhkan tool, jawab langsung tanpa tool dan tetap ringkas.
 
 Tool yang tersedia:
 - web_search: cari informasi di web. Argumen: kata kunci pencarian.
@@ -228,8 +237,10 @@ func truncateToolResult(s string) string {
 
 // chatWithTools menjalankan chat gateway dengan loop tool: bila balasan
 // model memuat blok tool, tool dijalankan dan hasilnya dikirim kembali
-// sebagai pesan lanjutan (maksimal maxToolRounds putaran). Bila putaran
-// lanjutan gagal, teks terakhir yang berhasil dipakai.
+// sebagai pesan lanjutan (maksimal cfg.maxToolRounds() putaran). Bila
+// putaran lanjutan gagal, teks terakhir yang berhasil dipakai. Bila
+// batas putaran tercapai selagi model masih ingin memakai tool, balasan
+// akhir diberi catatan jujur bahwa tugas mungkin belum tuntas.
 func truncateRunes(s string, max int) string {
 	runes := []rune(s)
 	if len(runes) > max {
@@ -269,9 +280,12 @@ func (a *App) chatWithTools(ctx context.Context, cfg settings, s seat, history [
 	var used []string
 	var calls []toolCallRecord
 	var imageURL string
-	for round := 0; round < maxToolRounds; round++ {
+	limit := cfg.maxToolRounds()
+	exhausted := true
+	for round := 0; round < limit; round++ {
 		name, arg, found := parseToolBlock(text)
 		if !found {
+			exhausted = false
 			break
 		}
 		if onActivity != nil {
@@ -290,15 +304,40 @@ func (a *App) chatWithTools(ctx context.Context, cfg settings, s seat, history [
 		})
 		history = append(history,
 			gatewayMessage{"assistant", text},
-			gatewayMessage{"user", fmt.Sprintf("Hasil tool %s:\n%s\n\nLanjutkan jawabanmu untuk pengguna berdasarkan hasil di atas.", name, result)},
+			gatewayMessage{"user", toolContinuationPrompt(name, result, round == limit-1)},
 		)
 		next, err := chatFn(ctx, cfg, s, history)
 		if err != nil {
+			exhausted = false
 			break
 		}
 		text = next
 	}
-	return workerReply{Text: stripToolBlocks(text), ImageURL: imageURL, ToolsUsed: used, ToolCalls: calls}, nil
+	finalText := stripToolBlocks(text)
+	if _, _, stillWantsTool := parseToolBlock(text); exhausted && stillWantsTool {
+		// Batas putaran habis selagi model masih ingin memakai tool:
+		// jangan klaim tugas beres, beri catatan jujur.
+		finalText = strings.TrimSpace(finalText + "\n\n" + toolLimitNote(limit))
+	}
+	return workerReply{Text: finalText, ImageURL: imageURL, ToolsUsed: used, ToolCalls: calls}, nil
+}
+
+// toolContinuationPrompt adalah pesan lanjutan sesudah hasil tool:
+// meminta model meneruskan tugas sampai tuntas (bukan sekadar
+// melanjutkan jawaban). Pada putaran terakhir model diberi tahu bahwa
+// tidak ada putaran tool lagi sesudah ini.
+func toolContinuationPrompt(name, result string, lastRound bool) string {
+	prompt := fmt.Sprintf("Hasil tool %s:\n%s\n\nLanjutkan tugasmu sampai selesai berdasarkan hasil di atas. Bila tugas belum tuntas, pakai tool berikutnya. Untuk tugas kode: jalankan/uji hasilnya dan perbaiki error sebelum melapor selesai. Bila sudah tuntas, periksa hasilnya lalu jawab pengguna.", name, result)
+	if lastRound {
+		prompt += " Ini putaran tool terakhir yang tersedia dalam balasan ini: selesaikan sekarang bila bisa; bila belum tuntas, jelaskan dengan jujur bagian yang belum selesai."
+	}
+	return prompt
+}
+
+// toolLimitNote adalah catatan jujur yang ditambahkan server bila batas
+// putaran tool tercapai sebelum model selesai memakai tool.
+func toolLimitNote(limit int) string {
+	return fmt.Sprintf("(Catatan: batas %d putaran tool per balasan tercapai, jadi tugas di atas mungkin belum sepenuhnya tuntas. Balas lagi untuk melanjutkannya, atau naikkan batas putaran tool di Pengaturan.)", limit)
 }
 
 func (a *App) sandboxDir() string {

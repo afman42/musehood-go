@@ -226,6 +226,10 @@ type settings struct {
 	// tool inti + daftar nama tool lain (deskripsi diambil lewat tool
 	// tool_info). Nil berarti MATI.
 	OnDemandTools *bool `json:"onDemandTools,omitempty"`
+	// MaxToolRounds adalah batas putaran tool per balasan kursi
+	// (loop tulis→jalankan→perbaiki→verifikasi). 0/kosong berarti
+	// bawaan defaultMaxToolRounds; rentang aman 1–25.
+	MaxToolRounds int `json:"maxToolRounds,omitempty"`
 }
 
 func (s settings) responseCacheOn() bool {
@@ -278,6 +282,19 @@ func (s settings) memoryOn() bool {
 
 func (s settings) onDemandOn() bool {
 	return s.OnDemandTools != nil && *s.OnDemandTools
+}
+
+// maxToolRounds mengembalikan batas putaran tool per balasan: nilai
+// setting bila 1–25, bawaan defaultMaxToolRounds bila 0/kosong/negatif,
+// dan dipotong ke maxToolRoundsLimit bila di atas rentang aman.
+func (s settings) maxToolRounds() int {
+	if s.MaxToolRounds <= 0 {
+		return defaultMaxToolRounds
+	}
+	if s.MaxToolRounds > maxToolRoundsLimit {
+		return maxToolRoundsLimit
+	}
+	return s.MaxToolRounds
 }
 
 // dailySummaryTime mengembalikan jam ringkasan harian ("21:00" bila kosong).
@@ -1675,6 +1692,7 @@ type settingsUpdate struct {
 		GitHubToken          *string            `json:"githubToken"`
 		MemoryEnabled        *bool              `json:"memoryEnabled"`
 		OnDemandTools        *bool              `json:"onDemandTools"`
+		MaxToolRounds        *int               `json:"maxToolRounds"`
 		ToolPolicies         *map[string]string `json:"toolPolicies"`
 		LSPServers           *map[string]string `json:"lspServers"`
 		ClearAPIKey          bool               `json:"clearApiKey"`
@@ -2024,6 +2042,13 @@ func (a *App) updateSettingsLocked(input settingsUpdate) error {
 		if patch.OnDemandTools != nil {
 			enabled := *patch.OnDemandTools
 			next.Settings.OnDemandTools = &enabled
+		}
+		if patch.MaxToolRounds != nil {
+			rounds := *patch.MaxToolRounds
+			if rounds < 0 || rounds > maxToolRoundsLimit {
+				return problem(400, "Putaran tool maksimum harus 0 (bawaan) atau 1–25.")
+			}
+			next.Settings.MaxToolRounds = rounds
 		}
 		if patch.ToolPolicies != nil {
 			if len(*patch.ToolPolicies) > 200 {

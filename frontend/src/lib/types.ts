@@ -33,6 +33,7 @@ export type Settings = {
   memoryEnabled?: boolean;
   toolPolicies?: Record<string, string>;
   onDemandTools?: boolean;
+  maxToolRounds?: number;
 };
 export type SkillDef = { name: string; description: string; source?: string; usage?: number };
 export type Reaction = { emoji: string; count: number; byOwner: boolean };

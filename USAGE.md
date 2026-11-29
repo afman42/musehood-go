@@ -7,7 +7,7 @@ Panduan praktis memakai Musehood Go: grup chat lokal untuk Arman dan tujuh kursi
 Kamu tidak perlu memanggil tool satu per satu. Alurnya selalu sama:
 
 1. **Sebut kursi** dengan `@Nama` atau kode, misalnya `@Plamo` atau `@M01`. Gunakan tombol **@ Kursi** atau tekan avatar kursi untuk menyisipkan mention. Beberapa mention ditangani sesuai urutan kursi.
-2. **Beri tugas** dalam bahasa biasa. Kursi gateway memilih sendiri tool yang dipakai (maksimal 3 putaran tool per balasan) dan menjalankannya di server.
+2. **Beri tugas** dalam bahasa biasa. Kursi gateway memilih sendiri tool yang dipakai dan menjalankannya di server, meneruskan sampai tugas tuntas dalam satu balasan (bawaan maksimal 12 putaran tool per balasan; bisa diubah di Pengaturan → "Putaran tool maksimum per balasan", rentang 1–25). Untuk tugas membuat program, kursi menulis kode, menjalankannya, memperbaiki error, dan memverifikasi output sebelum melapor; bila batas putaran habis sebelum tuntas, kursi menyatakannya dengan jujur di balasan akhir.
 3. **Pantau aktivitas**: selama tool berjalan, status mengetik menampilkan aktivitasnya, misalnya "Plamo menjalankan web_search…". Hasil tiap tool tampil sebagai **kartu tool** di bawah balasan — klik untuk melihat argumen dan hasil lengkapnya.
 
 Pola percakapan lain yang berguna:
