@@ -17,6 +17,7 @@ import (
 	"path/filepath"
 	"regexp"
 	"slices"
+	"strconv"
 	"strings"
 	"time"
 )
@@ -58,15 +59,17 @@ Cara bekerja dengan tool:
 - Untuk tugas membuat/mengubah program: tulis kodenya, jalankan atau uji hasilnya, perbaiki error yang muncul, lalu jalankan lagi untuk memastikan outputnya benar sebelum melaporkan selesai.
 - Bila tugas tidak bisa dituntaskan (mis. error berulang atau butuh persetujuan pemilik), katakan dengan jujur bagian mana yang belum selesai; jangan mengklaim beres.
 - Bila permintaan pengguna tidak membutuhkan tool, jawab langsung tanpa tool dan tetap ringkas.
+- Untuk tool koding, argumen boleh ditulis sebagai JSON objek dengan nama field standar (path, content, oldString, newString, replaceAll, offset, limit, pattern, include, command, language, code, project) — format ini paling tidak rawan salah. Contoh: <<TOOL:edit_file>>{"path":"main.py","oldString":"teks lama","newString":"teks baru"}<</TOOL>>. Bila hasil tool berisi "Error: ... Contoh benar: ...", perbaiki panggilanmu persis seperti contoh itu lalu coba lagi.
+- Selalu baca file (read_file) sebelum mengeditnya; oldString harus cocok tepat satu kali — tambahkan konteks unik bila ambigu, atau pakai replaceAll:true untuk mengganti semua kemunculan.
 
 Tool yang tersedia:
 - web_search: cari informasi di web. Argumen: kata kunci pencarian.
 - fetch_url: ambil isi teks halaman web. Argumen: URL lengkap (http/https).
 - list_files: daftar file di folder kerja bersama. Argumen: kosongkan.
-- read_file: baca isi file di folder kerja. Argumen: nama file.
-- write_file: tulis file ke folder kerja. Baris pertama argumen: nama file; baris berikutnya: isi file.
-- append_file: tambahkan teks ke akhir file di folder kerja (dibuat bila belum ada). Baris pertama argumen: nama file; baris berikutnya: teks tambahan.
-- edit_file: ganti sebagian isi file. Format argumen: baris pertama nama file, lalu baris <<<OLD>>>, teks lama, baris <<<NEW>>>, teks baru.
+- read_file: baca isi file. JSON: {"path":"main.py"} untuk folder kerja; {"project":"default","path":"src/main.py","offset":1,"limit":100} untuk file proyek (hasil bernomor baris). Bentuk lama: nama file saja.
+- write_file: tulis file (buat/timpa). JSON: {"path":"main.py","content":"isi file"}; tambahkan "project":"<nama>" untuk file proyek (path boleh mengandung "/"). Bentuk lama: baris pertama nama file, baris berikutnya isi file.
+- append_file: tambahkan teks ke akhir file (dibuat bila belum ada). JSON: {"path":"catatan.txt","content":"teks tambahan"} (boleh "project"). Bentuk lama: baris pertama nama file, baris berikutnya teks tambahan.
+- edit_file: ganti teks persis di file (baca file dulu; oldString harus unik kecuali replaceAll). JSON: {"path":"main.py","oldString":"teks lama","newString":"teks baru","replaceAll":false} (boleh "project"). Bentuk lama: baris pertama nama file, lalu <<<OLD>>>, teks lama, <<<NEW>>>, teks baru.
 - delete_file: hapus file di folder kerja. Argumen: nama file. Memerlukan persetujuan pemilik.
 - download_file: unduh file dari URL ke folder kerja (maks 10 MB). Baris pertama argumen: URL; baris kedua (opsional): nama file tujuan.
 - zip_files: kompres file ke zip. Baris pertama argumen: nama zip keluaran; baris berikutnya: nama file yang dimasukkan.
@@ -103,15 +106,15 @@ Tool yang tersedia:
 
 Tool proyek coding bekerja pada proyek bernama. Awali argumen dengan baris "project:<nama>" untuk memilih proyek (tanpa itu dipakai proyek "default"). Path selalu relatif terhadap folder proyek.
 - create_project: buat proyek baru. Baris 1: nama proyek; baris 2: template (go, node, python, web).
-- list_tree: pohon folder proyek (kedalaman maks 6). Argumen: kosongkan.
-- read_file_lines: baca rentang baris file. Baris 1: path; baris 2: baris awal; baris 3: baris akhir (maks 500 baris).
-- move_file: pindah/ganti nama file (tidak menimpa). Baris 1: path sumber; baris 2: path tujuan.
-- copy_file: salin file (tidak menimpa). Baris 1: path sumber; baris 2: path tujuan.
-- mkdir: buat folder. Argumen: path folder.
-- search_code: cari regex (RE2) lintas proyek dengan 2 baris konteks. Argumen: pola regex.
-- find_files: cari file dengan pola glob, mis. "**/*.go". Argumen: pola glob.
-- apply_patch: terapkan unified diff format git (snapshot otomatis dibuat dulu; gagal = tidak ada file berubah). Argumen: isi diff.
-- edit_many: banyak edit sekaligus. Blok per file diawali "file:<path>", lalu pasangan <<<OLD>>>/<<<NEW>>> (snapshot otomatis dulu).
+- list_tree: pohon folder proyek (kedalaman maks 6). JSON: {"project":"default"} atau {"path":"src"} untuk subfolder. Bentuk lama: kosongkan.
+- read_file_lines: baca rentang baris file proyek (hasil bernomor baris, maks 500 baris). JSON: {"path":"main.py","offset":1,"limit":100}. Bentuk lama: baris 1 path, baris 2 (opsional) baris awal, baris 3 (opsional) baris akhir.
+- move_file: pindah/ganti nama file (tidak menimpa). JSON: {"source":"lama.py","destination":"baru.py"}. Bentuk lama: baris 1 path sumber, baris 2 path tujuan.
+- copy_file: salin file (tidak menimpa). JSON: {"source":"a.py","destination":"b.py"}. Bentuk lama: baris 1 path sumber, baris 2 path tujuan.
+- mkdir: buat folder proyek. JSON: {"path":"src/lib"}. Bentuk lama: path folder.
+- search_code: cari regex (RE2) lintas proyek dengan 2 baris konteks. JSON: {"pattern":"func main","include":"**/*.go","limit":50} (opsional: "path", "literal":true, "caseSensitive":false). Bentuk lama: pola regex saja.
+- find_files: cari file dengan pola glob. JSON: {"pattern":"**/*.go","limit":100}. Bentuk lama: pola glob saja.
+- apply_patch: terapkan unified diff format git (snapshot otomatis dibuat dulu; gagal = tidak ada file berubah). JSON: {"patchText":"--- a/main.py\n+++ b/main.py\n@@ ... @@\n..."}. Bentuk lama: isi diff.
+- edit_many: banyak edit sekaligus (snapshot otomatis dulu). JSON: {"path":"main.py","edits":[{"oldString":"a","newString":"b"}]}. Bentuk lama: blok per file diawali "file:<path>", lalu pasangan <<<OLD>>>/<<<NEW>>>.
 - project_snapshot: kelola snapshot proyek. Argumen: "create [label]", "list", "restore <id>" (persetujuan pemilik), atau "delete <id>".
 - git_commit: commit semua perubahan proyek. Argumen: pesan commit. Memerlukan persetujuan pemilik.
 - git_branch: kelola branch proyek. Argumen: "list", "create <nama>", atau "checkout <nama>".
@@ -165,16 +168,16 @@ Tool proyek coding bekerja pada proyek bernama. Awali argumen dengan baris "proj
 Gunakan tool hanya bila benar-benar perlu (mis. butuh info terkini dari web atau isi file). Bila tidak perlu, jawab langsung tanpa blok tool.`
 
 const codeToolInstruction = `
-- run_code: jalankan kode di sandbox terisolasi (tanpa jaringan, maks 10 detik). Baris pertama argumen: bahasa (python atau javascript); baris berikutnya: kode. Hasil stdout/stderr dikembalikan kepadamu. Kode yang terdeteksi berbahaya memerlukan persetujuan pemilik sebelum dijalankan.
-- run_shell: jalankan perintah shell sederhana di sandbox yang sama (mis. ls, cat, grep). Argumen: perintah shell. Selalu memerlukan persetujuan pemilik.
+- run_code: jalankan kode di sandbox terisolasi (tanpa jaringan, maks 10 detik). JSON: {"language":"python","code":"print(1+1)"}. Bentuk lama: baris pertama bahasa (python/javascript), baris berikutnya kode. Hasil stdout/stderr dikembalikan kepadamu. Kode yang terdeteksi berbahaya memerlukan persetujuan pemilik sebelum dijalankan.
+- run_shell: jalankan perintah shell sederhana di sandbox yang sama (mis. ls, cat, grep). JSON: {"command":"ls -la","description":"daftar file"}. Bentuk lama: perintah shell saja. Selalu memerlukan persetujuan pemilik.
 - run_build: build proyek di sandbox (go build / npm run build / compileall Python, maks 120 detik). Argumen: kosongkan (atau awalan project:<nama>).
 - run_tests: jalankan tes proyek di sandbox (go test / npm test / pytest, maks 180 detik). Argumen: kosongkan (atau awalan project:<nama>).
 - run_lint: lint proyek (go vet + gofmt -l, py_compile + ruff, eslint bila terpasang). Argumen: kosongkan (atau awalan project:<nama>).
 - format_code: format kode proyek (gofmt, black/prettier bila tersedia). Argumen: kosongkan (atau awalan project:<nama>).
 - run_server: jalankan dev server proyek sebagai proses latar di 127.0.0.1. Argumen: perintah server (mis. "go run .", "npm start", "python3 -m http.server"), atau "status"/"stop". Satu server per proyek.
-- allowlist_shell: jalankan perintah aman tanpa persetujuan (ls, cat, head, tail, wc, pwd, echo, grep, find tanpa -exec, du, df, go/node/python3 --version, git status/log/diff) di folder proyek. Tanpa metakarakter shell.
-- execute: jalankan JavaScript di sandbox yang sama (maks 30 detik) dengan fungsi tool(nama, argumen) untuk memanggil tool lain dari dalam kode (maks 20 panggilan; setiap panggilan melewati cek izin/persetujuan yang sama). Argumen: kode JavaScript; gunakan await tool("web_search", "...") dan console.log/return untuk hasil. Kode berbahaya memerlukan persetujuan pemilik.
-- eval: kernel persisten Python/JavaScript di sandbox (state bertahan antar-panggilan untuk ruang+kursi+bahasa yang sama, maks 30 detik per panggilan). Baris pertama argumen: bahasa (python atau javascript); baris berikutnya: kode. Argumen khusus "reset" (setelah baris bahasa) mengosongkan state. Kode berbahaya memerlukan persetujuan pemilik.
+- allowlist_shell: jalankan perintah aman tanpa persetujuan (ls, cat, head, tail, wc, pwd, echo, grep, find tanpa -exec, du, df, go/node/python3 --version, git status/log/diff) di folder proyek. Tanpa metakarakter shell. JSON: {"command":"ls -la"}.
+- execute: jalankan JavaScript di sandbox yang sama (maks 30 detik) dengan fungsi tool(nama, argumen) untuk memanggil tool lain dari dalam kode (maks 20 panggilan; setiap panggilan melewati cek izin/persetujuan yang sama). JSON: {"code":"console.log(await tool('current_time',''))"}. Bentuk lama: kode JavaScript saja; gunakan await tool("web_search", "...") dan console.log/return untuk hasil. Kode berbahaya memerlukan persetujuan pemilik.
+- eval: kernel persisten Python/JavaScript di sandbox (state bertahan antar-panggilan untuk ruang+kursi+bahasa yang sama, maks 30 detik per panggilan). JSON: {"language":"python","code":"print(1+1)"}. Bentuk lama: baris pertama bahasa, baris berikutnya kode; kode khusus "reset" mengosongkan state. Kode berbahaya memerlukan persetujuan pemilik.
 - debug_launch: mulai sesi debug DAP (delve) untuk proyek Go. Baris 1: path program (mis. "." atau "./cmd/app"); baris 2 (opsional): argumen program.
 - debug_breakpoint: pasang breakpoint pada sesi debug aktif. Baris 1: path file; baris 2: nomor baris; baris 3 (opsional): kondisi "if <ekspresi>".
 - debug_step: lanjutkan eksekusi debug. Argumen: "continue", "next", "stepIn", atau "stepOut".
@@ -375,12 +378,12 @@ func (a *App) sandboxDir() string {
 func (a *App) sandboxPath(name string) (string, error) {
 	name = strings.TrimSpace(name)
 	if name == "" || strings.Contains(name, "/") || strings.Contains(name, "\\") || strings.Contains(name, "..") {
-		return "", fmt.Errorf("nama file tidak valid")
+		return "", fmt.Errorf("nama file tidak valid: folder kerja hanya menerima nama file tanpa path; untuk file di subfolder proyek gunakan awalan project:<nama> lalu path relatif, mis. {\"project\":\"default\",\"path\":\"src/main.py\"}")
 	}
 	dir := a.sandboxDir()
 	full := filepath.Join(dir, name)
 	if filepath.Dir(full) != dir {
-		return "", fmt.Errorf("nama file tidak valid")
+		return "", fmt.Errorf("nama file tidak valid: folder kerja hanya menerima nama file tanpa path; untuk file di subfolder proyek gunakan awalan project:<nama> lalu path relatif")
 	}
 	return full, nil
 }
@@ -414,6 +417,15 @@ func (a *App) recordToolLog(s seat, name, arg, result string, duration time.Dura
 }
 
 func (a *App) runToolInner(ctx context.Context, cfg settings, s seat, name, arg string, code bool) (string, string) {
+	// Normalisasi pola OpenCode/oh-my-pi: alias nama tool + argumen
+	// JSON terstruktur diterjemahkan ke format posisional lama.
+	// Argumen JSON yang tidak lengkap mengembalikan pesan error yang
+	// mengarahkan model memperbaikinya sendiri.
+	var normErr string
+	name, arg, normErr = normalizeToolCall(name, arg)
+	if normErr != "" {
+		return normErr, ""
+	}
 	if s.toolDisabled(name) {
 		return fmt.Sprintf("Tool %s dinonaktifkan untuk kursi ini oleh pemilik.", name), ""
 	}
@@ -748,20 +760,104 @@ func (a *App) toolListFiles() string {
 	return truncateToolResult(strings.Join(lines, "\n"))
 }
 
-func (a *App) toolReadFile(name string) string {
-	full, err := a.sandboxPath(name)
+// fileToolTarget menentukan apakah argumen file tool menunjuk file
+// proyek (awalan "project:<nama>" atau path mengandung "/") atau file
+// folder kerja (nama file saja, perilaku lama).
+func fileToolTarget(arg string) (project string, isProject bool, rest string) {
+	project, rest = parseProjectArg(arg)
+	if strings.HasPrefix(strings.TrimSpace(arg), "project:") {
+		return project, true, rest
+	}
+	first, _, _ := strings.Cut(rest, "\n")
+	if strings.Contains(strings.TrimSpace(first), "/") {
+		return project, true, rest
+	}
+	return project, false, rest
+}
+
+func (a *App) toolReadFile(arg string) string {
+	project, isProject, rest := fileToolTarget(arg)
+	lines := splitArgLines(rest)
+	if len(lines) == 0 {
+		return "Error: path file kosong. Contoh benar: {\"path\":\"main.py\"} atau nama file saja untuk folder kerja."
+	}
+	if !isProject {
+		full, err := a.sandboxPath(lines[0])
+		if err != nil {
+			return "Error: " + err.Error()
+		}
+		raw, err := os.ReadFile(full)
+		if err != nil {
+			return fmt.Sprintf("Error: file %q tidak ditemukan di folder kerja. Daftar isi folder dengan list_files, atau baca file proyek dengan awalan project:<nama>.", lines[0])
+		}
+		return truncateToolResult(string(raw))
+	}
+	// Mode proyek: keluaran bernomor baris dengan offset/limit
+	// (pola read OpenCode/oh-my-pi), maks 500 baris per panggilan.
+	full, err := a.projectPath(project, lines[0])
 	if err != nil {
 		return "Error: " + err.Error()
 	}
+	start, end := 1, 500
+	if len(lines) >= 2 {
+		if n, err := strconv.Atoi(lines[1]); err == nil && n >= 1 {
+			start = n
+		}
+	}
+	if len(lines) >= 3 {
+		if n, err := strconv.Atoi(lines[2]); err == nil && n >= start {
+			end = n
+		}
+	}
+	if end-start+1 > 500 {
+		end = start + 499
+	}
 	raw, err := os.ReadFile(full)
 	if err != nil {
-		return "Error: file tidak ditemukan."
+		return fmt.Sprintf("Error: file %q tidak ditemukan di proyek %q. Lihat pohon proyek dengan list_tree atau cari file dengan find_files.", lines[0], project)
 	}
-	return truncateToolResult(string(raw))
+	if isBinaryContent(raw) {
+		return fmt.Sprintf("Error: file %q biner; read_file hanya untuk teks.", lines[0])
+	}
+	all := strings.Split(string(raw), "\n")
+	if start > len(all) {
+		return fmt.Sprintf("Error: offset %d melebihi jumlah baris file (%d).", start, len(all))
+	}
+	if end > len(all) {
+		end = len(all)
+	}
+	var out []string
+	for i := start; i <= end; i++ {
+		out = append(out, fmt.Sprintf("%d: %s", i, all[i-1]))
+	}
+	header := fmt.Sprintf("File %s (proyek %q) baris %d-%d dari %d:", lines[0], project, start, end, len(all))
+	result := header + "\n" + strings.Join(out, "\n")
+	if end < len(all) {
+		result += fmt.Sprintf("\n…(lanjutkan dengan offset=%d untuk baris berikutnya)", end+1)
+	}
+	return truncateToolResult(result)
 }
 
 func (a *App) toolWriteFile(arg string) string {
-	name, content, _ := strings.Cut(arg, "\n")
+	project, isProject, rest := fileToolTarget(arg)
+	name, content, _ := strings.Cut(rest, "\n")
+	name = strings.TrimSpace(name)
+	if isProject {
+		if len(content) > maxProjectFileBytes {
+			return "Error: isi file terlalu besar (maks 1 MB per file proyek)."
+		}
+		full, err := a.projectPath(project, name)
+		if err != nil {
+			return "Error: " + err.Error()
+		}
+		if _, err := a.ensureProject(project); err != nil {
+			return "Error: " + err.Error()
+		}
+		if err := writeProjectFile(full, []byte(content)); err != nil {
+			return "Error: gagal menulis file proyek."
+		}
+		return fmt.Sprintf("File %s tersimpan di proyek %q (%d byte).", name, project, len(content))
+	}
 	full, err := a.sandboxPath(name)
 	if err != nil {
 		return "Error: " + err.Error()
@@ -1230,7 +1326,26 @@ func (a *App) executeCodeStdin(ctx context.Context, interpreter, ext, code, stdi
 // --- Tool tambahan: edit/append/delete/download file, shell, gambar, memori ---
 
 func (a *App) toolAppendFile(arg string) string {
-	name, content, _ := strings.Cut(arg, "\n")
+	project, isProject, rest := fileToolTarget(arg)
+	name, content, _ := strings.Cut(rest, "\n")
+	name = strings.TrimSpace(name)
+	if isProject {
+		full, err := a.projectPath(project, name)
+		if err != nil {
+			return "Error: " + err.Error()
+		}
+		if _, err := a.ensureProject(project); err != nil {
+			return "Error: " + err.Error()
+		}
+		existing, _ := os.ReadFile(full)
+		if len(existing)+len(content) > maxProjectFileBytes {
+			return "Error: isi file akan melebihi batas 1 MB per file proyek."
+		}
+		if err := writeProjectFile(full, append(existing, content...)); err != nil {
+			return "Error: gagal menulis file proyek."
+		}
+		return fmt.Sprintf("Teks ditambahkan ke %s di proyek %q (sekarang %d byte).", name, project, len(existing)+len(content))
+	}
 	full, err := a.sandboxPath(name)
 	if err != nil {
 		return "Error: " + err.Error()
@@ -1253,41 +1368,138 @@ func (a *App) toolAppendFile(arg string) string {
 	return fmt.Sprintf("Teks ditambahkan ke %s (sekarang %d byte).", filepath.Base(full), len(existing)+len(content))
 }
 
+// normalizeEditLine menormalkan satu baris untuk pencocokan fuzzy edit:
+// spasi akhir baris dibuang, tanda kutip melengkung dan dash Unicode
+// disamakan dengan ASCII (pola Pi/oh-my-pi).
+func normalizeEditLine(line string) string {
+	line = strings.TrimRight(line, " \t\r")
+	replacer := strings.NewReplacer(
+		"“", "\"", "”", "\"", "‘", "'", "’", "'",
+		"–", "-", "—", "-", "−", "-",
+		"\u00a0", " ", "\u2009", " ", "\u202f", " ",
+	)
+	return replacer.Replace(line)
+}
+
+// applyTextEdit mengganti oldText dengan newText di content mengikuti
+// pola edit OpenCode/Pi: cocok persis lebih dulu; bila tidak ada, coba
+// pencocokan per baris yang dinormalkan; oldText harus unik kecuali
+// replaceAll. Mengembalikan isi baru, jumlah penggantian, dan pesan
+// error yang mengarahkan perbaikan (kosong = sukses).
+func applyTextEdit(content, oldText, newText string, replaceAll bool) (string, int, string) {
+	if oldText == "" {
+		return "", 0, "teks lama (oldString) kosong"
+	}
+	if oldText == newText {
+		return "", 0, "oldString dan newString sama; tidak ada perubahan"
+	}
+	count := strings.Count(content, oldText)
+	if count > 0 {
+		if count > 1 && !replaceAll {
+			return "", 0, fmt.Sprintf("oldString ditemukan %d kali sehingga ambigu; tambahkan konteks unik di sekitarnya agar cocok tepat satu kali, atau kirim replaceAll:true untuk mengganti semuanya", count)
+		}
+		if replaceAll {
+			return strings.ReplaceAll(content, oldText, newText), count, ""
+		}
+		return strings.Replace(content, oldText, newText, 1), 1, ""
+	}
+	// Pencocokan fuzzy per baris.
+	contentLines := strings.Split(content, "\n")
+	oldLines := strings.Split(strings.Trim(oldText, "\n"), "\n")
+	normOld := make([]string, len(oldLines))
+	for i, l := range oldLines {
+		normOld[i] = normalizeEditLine(l)
+	}
+	var starts []int
+	for i := 0; i+len(normOld) <= len(contentLines); i++ {
+		match := true
+		for j := range normOld {
+			if normalizeEditLine(contentLines[i+j]) != normOld[j] {
+				match = false
+				break
+			}
+		}
+		if match {
+			starts = append(starts, i)
+		}
+	}
+	if len(starts) == 0 {
+		return "", 0, "oldString tidak ditemukan di file; baca dulu isi file dengan read_file lalu salin teks persisnya (termasuk indentasi) sebagai oldString"
+	}
+	if len(starts) > 1 && !replaceAll {
+		return "", 0, fmt.Sprintf("oldString cocok di %d tempat (sesudah normalisasi spasi/kutip) sehingga ambigu; tambahkan konteks unik atau kirim replaceAll:true", len(starts))
+	}
+	newLines := strings.Split(newText, "\n")
+	// Terapkan dari belakang agar indeks awal tidak bergeser.
+	for k := len(starts) - 1; k >= 0; k-- {
+		s := starts[k]
+		merged := make([]string, 0, len(contentLines)-len(normOld)+len(newLines))
+		merged = append(merged, contentLines[:s]...)
+		merged = append(merged, newLines...)
+		merged = append(merged, contentLines[s+len(normOld):]...)
+		contentLines = merged
+	}
+	return strings.Join(contentLines, "\n"), len(starts), ""
+}
+
 func (a *App) toolEditFile(arg string) string {
-	name, rest, found := strings.Cut(arg, "\n")
+	project, isProject, rest := fileToolTarget(arg)
+	name, body, found := strings.Cut(rest, "\n")
 	if !found {
-		return "Error: format edit_file adalah baris pertama nama file, lalu <<<OLD>>>, teks lama, <<<NEW>>>, teks baru."
+		return "Error: format edit_file tidak lengkap. Contoh benar (JSON): {\"path\":\"main.py\",\"oldString\":\"teks lama\",\"newString\":\"teks baru\"}. Bentuk posisional: baris pertama path, lalu <<<OLD>>>, teks lama, <<<NEW>>>, teks baru."
 	}
-	full, err := a.sandboxPath(name)
-	if err != nil {
-		return "Error: " + err.Error()
+	name = strings.TrimSpace(name)
+	replaceAll := false
+	if strings.HasPrefix(strings.TrimSpace(body), "<<<REPLACE_ALL>>>") {
+		replaceAll = true
+		body = strings.TrimSpace(strings.TrimPrefix(strings.TrimSpace(body), "<<<REPLACE_ALL>>>"))
 	}
-	oldPart, newPart, found := strings.Cut(rest, "<<<NEW>>>")
+	oldPart, newPart, found := strings.Cut(body, "<<<NEW>>>")
 	if !found {
-		return "Error: penanda <<<NEW>>> tidak ditemukan."
+		return "Error: penanda <<<NEW>>> tidak ditemukan. Contoh benar (JSON): {\"path\":\"main.py\",\"oldString\":\"teks lama\",\"newString\":\"teks baru\"}."
 	}
 	oldText := strings.TrimPrefix(strings.TrimSpace(oldPart), "<<<OLD>>>")
 	oldText = strings.Trim(oldText, "\n")
 	newText := strings.Trim(newPart, "\n")
 	if oldText == "" {
-		return "Error: teks lama kosong."
+		return "Error: teks lama (oldString) kosong. Contoh benar (JSON): {\"path\":\"main.py\",\"oldString\":\"teks lama\",\"newString\":\"teks baru\"}."
+	}
+	var full string
+	var err error
+	limit := maxSandboxFileBytes
+	if isProject {
+		full, err = a.projectPath(project, name)
+		limit = maxProjectFileBytes
+	} else {
+		full, err = a.sandboxPath(name)
+	}
+	if err != nil {
+		return "Error: " + err.Error()
 	}
 	raw, err := os.ReadFile(full)
 	if err != nil {
-		return "Error: file tidak ditemukan."
+		if isProject {
+			return fmt.Sprintf("Error: file %q tidak ditemukan di proyek %q. Lihat pohon proyek dengan list_tree.", name, project)
+		}
+		return fmt.Sprintf("Error: file %q tidak ditemukan di folder kerja. Daftar isi folder dengan list_files.", name)
 	}
-	content := string(raw)
-	if !strings.Contains(content, oldText) {
-		return "Error: teks lama tidak ditemukan di file; baca dulu isi file dengan read_file."
+	updated, count, errMsg := applyTextEdit(string(raw), oldText, newText, replaceAll)
+	if errMsg != "" {
+		return "Error: " + errMsg + "."
 	}
-	updated := strings.Replace(content, oldText, newText, 1)
-	if len(updated) > maxSandboxFileBytes {
-		return "Error: isi file akan melebihi batas 100 KB."
+	if len(updated) > limit {
+		return fmt.Sprintf("Error: isi file akan melebihi batas %d KB.", limit/1024)
+	}
+	if isProject {
+		if err := writeProjectFile(full, []byte(updated)); err != nil {
+			return "Error: gagal menulis file proyek."
+		}
+		return fmt.Sprintf("File %s di proyek %q diubah (%d penggantian, sekarang %d byte).", name, project, count, len(updated))
 	}
 	if err := os.WriteFile(full, []byte(updated), 0o644); err != nil {
 		return "Error: gagal menulis file."
 	}
-	return fmt.Sprintf("File %s diubah (%d byte).", filepath.Base(full), len(updated))
+	return fmt.Sprintf("File %s diubah (%d penggantian, sekarang %d byte).", filepath.Base(full), count, len(updated))
 }
 
 func (a *App) toolDeleteFile(ctx context.Context, s seat, arg string) string {

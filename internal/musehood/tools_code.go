@@ -200,16 +200,31 @@ func (a *App) toolCreateProject(arg string) string {
 }
 
 func (a *App) toolListTree(arg string) string {
-	project, _ := parseProjectArg(arg)
+	project, rest := parseProjectArg(arg)
 	dir, err := a.ensureProject(project)
 	if err != nil {
 		return "Error: " + err.Error()
+	}
+	// Baris opsional sesudah awalan proyek: subpath, lalu "limit:<n>".
+	maxEntries := 500
+	for _, line := range splitArgLines(rest) {
+		if strings.HasPrefix(line, "limit:") {
+			if n, err := strconv.Atoi(strings.TrimSpace(strings.TrimPrefix(line, "limit:"))); err == nil && n > 0 {
+				maxEntries = n
+			}
+			continue
+		}
+		sub, err := a.projectPath(project, line)
+		if err != nil {
+			return "Error: " + err.Error()
+		}
+		dir = sub
 	}
 	var lines []string
 	count := 0
 	var walk func(path string, depth int)
 	walk = func(path string, depth int) {
-		if depth > 6 || count >= 500 {
+		if depth > 6 || count >= maxEntries {
 			return
 		}
 		entries, err := os.ReadDir(path)
@@ -218,7 +233,7 @@ func (a *App) toolListTree(arg string) string {
 		}
 		slices.SortFunc(entries, func(a, b os.DirEntry) int { return cmp.Compare(a.Name(), b.Name()) })
 		for _, entry := range entries {
-			if count >= 500 {
+			if count >= maxEntries {
 				return
 			}
 			count++
@@ -251,24 +266,38 @@ func (a *App) toolListTree(arg string) string {
 func (a *App) toolReadFileLines(arg string) string {
 	project, rest := parseProjectArg(arg)
 	lines := splitArgLines(rest)
-	if len(lines) < 3 {
-		return "Error: format read_file_lines — baris pertama path, baris kedua baris awal, baris ketiga baris akhir (1-based)."
+	if len(lines) < 1 {
+		return "Error: path file kosong. Contoh benar (JSON): {\"path\":\"main.py\",\"offset\":1,\"limit\":100}. Bentuk posisional: baris pertama path, baris kedua (opsional) baris awal, baris ketiga (opsional) baris akhir."
 	}
 	full, err := a.projectPath(project, lines[0])
 	if err != nil {
 		return "Error: " + err.Error()
 	}
-	start, err1 := strconv.Atoi(lines[1])
-	end, err2 := strconv.Atoi(lines[2])
-	if err1 != nil || err2 != nil || start < 1 || end < start {
-		return "Error: rentang baris tidak valid."
+	start, end := 1, 500
+	if len(lines) >= 2 {
+		n, err := strconv.Atoi(lines[1])
+		if err != nil || n < 1 {
+			return fmt.Sprintf("Error: baris awal %q tidak valid; gunakan angka >= 1, mis. {\"path\":\"main.py\",\"offset\":1,\"limit\":100}.", lines[1])
+		}
+		start = n
+		end = start + 499
+	}
+	if len(lines) >= 3 {
+		n, err := strconv.Atoi(lines[2])
+		if err != nil || n < start {
+			return fmt.Sprintf("Error: baris akhir %q tidak valid; harus angka >= baris awal (%d).", lines[2], start)
+		}
+		end = n
 	}
 	if end-start+1 > 500 {
 		end = start + 499
 	}
 	raw, err := os.ReadFile(full)
 	if err != nil {
-		return "Error: file tidak ditemukan."
+		return fmt.Sprintf("Error: file %q tidak ditemukan di proyek %q. Lihat pohon proyek dengan list_tree atau cari file dengan find_files.", lines[0], project)
+	}
+	if isBinaryContent(raw) {
+		return fmt.Sprintf("Error: file %q biner; read_file_lines hanya untuk teks.", lines[0])
 	}
 	all := strings.Split(string(raw), "\n")
 	if start > len(all) {
@@ -281,7 +310,12 @@ func (a *App) toolReadFileLines(arg string) string {
 	for i := start; i <= end; i++ {
 		out = append(out, fmt.Sprintf("%d: %s", i, all[i-1]))
 	}
-	return truncateToolResult(strings.Join(out, "\n"))
+	header := fmt.Sprintf("File %s (proyek %q) baris %d-%d dari %d:", lines[0], project, start, end, len(all))
+	result := header + "\n" + strings.Join(out, "\n")
+	if end < len(all) {
+		result += fmt.Sprintf("\n…(lanjutkan dengan offset=%d untuk baris berikutnya)", end+1)
+	}
+	return truncateToolResult(result)
 }
 
 func (a *App) toolMoveFile(arg string) string {
@@ -362,15 +396,55 @@ func (a *App) toolMkdir(arg string) string {
 	return fmt.Sprintf("Folder %s dibuat di proyek %q.", lines[0], project)
 }
 
+// parseSearchDirectives memisahkan pola pencarian (baris pertama) dari
+// baris direktif opsional gaya OpenCode: "path:", "include:",
+// "literal:true", "caseSensitive:false", "limit:<n>".
+func parseSearchDirectives(rest string) (pattern, pathFilter, include string, literal, caseInsensitive bool, limit int) {
+	limit = 100
+	lines := strings.Split(rest, "\n")
+	if len(lines) == 0 {
+		return "", "", "", false, false, limit
+	}
+	pattern = strings.TrimSpace(lines[0])
+	for _, line := range lines[1:] {
+		line = strings.TrimSpace(line)
+		switch {
+		case strings.HasPrefix(line, "path:"):
+			pathFilter = strings.TrimSpace(strings.TrimPrefix(line, "path:"))
+		case strings.HasPrefix(line, "include:"):
+			include = strings.TrimSpace(strings.TrimPrefix(line, "include:"))
+		case line == "literal:true":
+			literal = true
+		case line == "caseSensitive:false":
+			caseInsensitive = true
+		case strings.HasPrefix(line, "limit:"):
+			if n, err := strconv.Atoi(strings.TrimSpace(strings.TrimPrefix(line, "limit:"))); err == nil && n > 0 {
+				limit = n
+			}
+		}
+	}
+	if limit > 500 {
+		limit = 500
+	}
+	return pattern, pathFilter, include, literal, caseInsensitive, limit
+}
+
 func (a *App) toolSearchCode(arg string) string {
 	project, rest := parseProjectArg(arg)
-	pattern := strings.TrimSpace(rest)
+	pattern, pathFilter, include, literal, caseInsensitive, limit := parseSearchDirectives(rest)
 	if pattern == "" {
-		return "Error: pola pencarian kosong."
+		return "Error: pola pencarian kosong. Contoh benar (JSON): {\"pattern\":\"func main\",\"include\":\"**/*.go\"}."
 	}
-	re, err := regexp.Compile(pattern)
+	expr := pattern
+	if literal {
+		expr = regexp.QuoteMeta(pattern)
+	}
+	if caseInsensitive {
+		expr = "(?i)" + expr
+	}
+	re, err := regexp.Compile(expr)
 	if err != nil {
-		return "Error: pola regex tidak valid: " + err.Error()
+		return fmt.Sprintf("Error: pola regex %q tidak valid: %s. Perbaiki polanya, atau kirim literal:true untuk pencarian teks persis.", pattern, err.Error())
 	}
 	dir, err := a.ensureProject(project)
 	if err != nil {
@@ -379,8 +453,14 @@ func (a *App) toolSearchCode(arg string) string {
 	var out []string
 	matches := 0
 	walkProject(dir, 5000, func(rel, full string, info os.FileInfo) bool {
-		if matches >= 100 {
+		if matches >= limit {
 			return false
+		}
+		if pathFilter != "" && rel != pathFilter && !strings.HasPrefix(rel, strings.TrimSuffix(pathFilter, "/")+"/") {
+			return true
+		}
+		if include != "" && !matchGlob(include, rel) {
+			return true
 		}
 		if info.Size() > maxProjectFileBytes {
 			return true
@@ -391,7 +471,7 @@ func (a *App) toolSearchCode(arg string) string {
 		}
 		lines := strings.Split(string(raw), "\n")
 		for i, line := range lines {
-			if matches >= 100 {
+			if matches >= limit {
 				break
 			}
 			if !re.MatchString(line) {
@@ -413,7 +493,7 @@ func (a *App) toolSearchCode(arg string) string {
 		return true
 	})
 	if matches == 0 {
-		return fmt.Sprintf("Tidak ada hasil untuk %q di proyek %q.", pattern, project)
+		return fmt.Sprintf("Tidak ada hasil untuk %q di proyek %q. Coba pola yang lebih longgar, literal:true untuk teks persis, atau periksa daftar file dengan find_files.", pattern, project)
 	}
 	return truncateToolResult(fmt.Sprintf("%d hasil untuk %q di proyek %q:\n%s", matches, pattern, project, strings.Join(out, "\n")))
 }
@@ -453,9 +533,30 @@ func matchGlob(pattern, name string) bool {
 
 func (a *App) toolFindFiles(arg string) string {
 	project, rest := parseProjectArg(arg)
-	pattern := strings.TrimSpace(rest)
+	// Baris pertama pola glob; baris direktif opsional "path:"/"limit:".
+	lines := strings.Split(rest, "\n")
+	pattern := ""
+	if len(lines) > 0 {
+		pattern = strings.TrimSpace(lines[0])
+	}
 	if pattern == "" {
-		return "Error: pola glob kosong."
+		return "Error: pola glob kosong. Contoh benar (JSON): {\"pattern\":\"**/*.py\"}."
+	}
+	pathFilter := ""
+	limit := 200
+	for _, line := range lines[1:] {
+		line = strings.TrimSpace(line)
+		switch {
+		case strings.HasPrefix(line, "path:"):
+			pathFilter = strings.TrimSpace(strings.TrimPrefix(line, "path:"))
+		case strings.HasPrefix(line, "limit:"):
+			if n, err := strconv.Atoi(strings.TrimSpace(strings.TrimPrefix(line, "limit:"))); err == nil && n > 0 {
+				limit = n
+			}
+		}
+	}
+	if limit > 1000 {
+		limit = 1000
 	}
 	dir, err := a.ensureProject(project)
 	if err != nil {
@@ -463,13 +564,16 @@ func (a *App) toolFindFiles(arg string) string {
 	}
 	var found []string
 	walkProject(dir, 5000, func(rel, full string, info os.FileInfo) bool {
+		if pathFilter != "" && !strings.HasPrefix(rel, strings.TrimSuffix(pathFilter, "/")+"/") {
+			return true
+		}
 		if matchGlob(pattern, rel) {
 			found = append(found, rel)
 		}
-		return len(found) < 200
+		return len(found) < limit
 	})
 	if len(found) == 0 {
-		return fmt.Sprintf("Tidak ada file cocok dengan %q di proyek %q.", pattern, project)
+		return fmt.Sprintf("Tidak ada file cocok dengan %q di proyek %q. Coba pola lebih longgar, mis. \"**/*\", atau lihat list_tree.", pattern, project)
 	}
 	slices.Sort(found)
 	return truncateToolResult(fmt.Sprintf("%d file cocok dengan %q di proyek %q:\n%s", len(found), pattern, project, strings.Join(found, "\n")))

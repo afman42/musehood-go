@@ -239,7 +239,9 @@ func (a *App) nativeToolsEnabled() bool {
 const nativeToolNote = "\n\nKamu dapat memakai tool yang disediakan lewat mekanisme tool-calling. Gunakan tool hanya bila benar-benar perlu (mis. butuh info terkini dari web atau isi file). Bila tidak perlu, jawab langsung. Bila kamu memakai tool untuk sebuah tugas, teruskan memakai tool sampai tugas itu tuntas dalam balasan ini; jangan berhenti sesudah satu hasil tool. Untuk tugas membuat/mengubah program: tulis kodenya, jalankan atau uji hasilnya, perbaiki error, lalu jalankan lagi untuk memastikan outputnya benar sebelum melaporkan selesai. Bila tugas tidak bisa dituntaskan, katakan dengan jujur bagian mana yang belum selesai."
 
 // nativeToolDefinitions membangun daftar tools[] format OpenAI dari
-// instruksi tool teks (satu fungsi per tool, parameter tunggal "arg").
+// instruksi tool teks. Tool koding memakai skema JSON terstruktur
+// (pola OpenCode/oh-my-pi: path, content, oldString, pattern, …);
+// tool lain memakai parameter tunggal "arg".
 func nativeToolDefinitions(instructions string) []map[string]any {
 	defs := []map[string]any{}
 	for _, line := range strings.Split(instructions, "\n") {
@@ -250,18 +252,22 @@ func nativeToolDefinitions(instructions string) []map[string]any {
 		if !found || !customToolNamePattern.MatchString(name) {
 			continue
 		}
+		params, ok := codingToolSchemas[name]
+		if !ok {
+			params = map[string]any{
+				"type": "object",
+				"properties": map[string]any{
+					"arg": map[string]any{"type": "string", "description": "Argumen tool sesuai deskripsi."},
+				},
+				"required": []string{"arg"},
+			}
+		}
 		defs = append(defs, map[string]any{
 			"type": "function",
 			"function": map[string]any{
 				"name":        name,
 				"description": strings.TrimSpace(rest),
-				"parameters": map[string]any{
-					"type": "object",
-					"properties": map[string]any{
-						"arg": map[string]any{"type": "string", "description": "Argumen tool sesuai deskripsi."},
-					},
-					"required": []string{"arg"},
-				},
+				"parameters":  params,
 			},
 		})
 	}
@@ -438,9 +444,13 @@ func (a *App) chatWithNativeTools(ctx context.Context, cfg settings, s seat, his
 		}
 		assistantCalls := make([]map[string]any, 0, len(toolCalls))
 		for _, call := range toolCalls {
+			arguments := call.arg
+			if !strings.HasPrefix(strings.TrimSpace(arguments), "{") {
+				arguments = fmt.Sprintf(`{"arg":%s}`, strconv.Quote(call.arg))
+			}
 			assistantCalls = append(assistantCalls, map[string]any{
 				"id": call.id, "type": "function",
-				"function": map[string]any{"name": call.name, "arguments": fmt.Sprintf(`{"arg":%s}`, strconv.Quote(call.arg))},
+				"function": map[string]any{"name": call.name, "arguments": arguments},
 			})
 		}
 		messages = append(messages, map[string]any{"role": "assistant", "content": content, "tool_calls": assistantCalls})

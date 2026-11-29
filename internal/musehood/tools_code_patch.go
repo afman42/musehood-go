@@ -463,11 +463,12 @@ func (a *App) toolEditMany(arg string) string {
 		for _, pair := range f.pairs {
 			oldText := strings.Trim(pair[0], "\n")
 			newText := strings.Trim(pair[1], "\n")
-			if oldText == "" || !strings.Contains(content, oldText) {
-				failed = "teks lama tidak ditemukan"
+			updated, _, errMsg := applyTextEdit(content, oldText, newText, false)
+			if errMsg != "" {
+				failed = errMsg
 				break
 			}
-			content = strings.Replace(content, oldText, newText, 1)
+			content = updated
 		}
 		if failed != "" {
 			results = append(results, result{path: f.path, err: failed})
