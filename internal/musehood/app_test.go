@@ -200,7 +200,9 @@ func (f fixture) pending(kind string) object {
 func TestConnectionAndSafeSettings(t *testing.T) {
 	f := setup(t, nil)
 	s := f.state()
-	if !reflect.DeepEqual(s["presence"], object{"present": float64(8), "total": float64(8)}) {
+	// Hadir kini jujur: pemilik + kursi yang cek kesehatan terakhirnya OK.
+	// Saat baru start belum ada cek, jadi hanya pemilik yang hadir.
+	if !reflect.DeepEqual(s["presence"], object{"present": float64(1), "total": float64(8)}) {
 		t.Fatal(s)
 	}
 	if settings := s["settings"].(object); settings["apiKey"] != "••••••••1234" || settings["reviewLevel"] != "Sedang" || settings["demoFallback"] != false || settings["roundRobin"] != true {
