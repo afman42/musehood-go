@@ -7,6 +7,13 @@
 #   4. Sesuaikan User, WorkingDirectory, dan ExecStart di bawah bila perlu.
 #   5. sudo systemctl daemon-reload && sudo systemctl enable --now musehood-go
 #
+# Akses via domain/IP + port (selain 127.0.0.1): buat file
+# /opt/musehood-go/trusted-hosts.env berisi satu baris, mis.:
+#   TRUSTED_HOSTS=contoh.com,*.contoh.com,203.0.113.7
+# (hostname, IP, *.domain, atau * untuk semua host; port diabaikan).
+# File itu dimuat lewat EnvironmentFile di bawah; sesudah mengubahnya
+# jalankan: sudo systemctl restart musehood-go
+#
 # Alternatif otomatis: ./install.sh --service memasang unit berpengerasan
 # dari packaging/systemd/musehood-go.service (lihat README).
 
@@ -21,6 +28,11 @@ Type=simple
 User=musehood
 Group=musehood
 WorkingDirectory=/opt/musehood-go
+# TRUSTED_HOSTS dari file env (tanda "-" = tidak gagal bila file belum ada).
+# Isi file: TRUSTED_HOSTS=domain,*.domain,IP atau * (port diabaikan).
+EnvironmentFile=-/opt/musehood-go/trusted-hosts.env
+# Alternatif tanpa file env: tambahkan flag -trusted-hosts ke ExecStart, mis.
+#   ExecStart=/opt/musehood-go/musehood-go -host 0.0.0.0 -port 3001 -data-dir /opt/musehood-go -trusted-hosts contoh.com,203.0.113.7
 ExecStart=/opt/musehood-go/musehood-go -host 127.0.0.1 -port 3001 -data-dir /opt/musehood-go
 Restart=always
 RestartSec=3

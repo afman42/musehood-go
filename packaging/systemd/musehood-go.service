@@ -8,6 +8,10 @@ Wants=network-online.target
 Type=simple
 User=@USER@
 Group=@USER@
+# TRUSTED_HOSTS dari file env (tanda "-" = tidak gagal bila file belum ada).
+# Isi @DATA_DIR@/trusted-hosts.env, mis.: TRUSTED_HOSTS=contoh.com,*.contoh.com,203.0.113.7
+# (hostname, IP, *.domain, atau *; port diabaikan). Alternatif: flag -trusted-hosts.
+EnvironmentFile=-@DATA_DIR@/trusted-hosts.env
 ExecStart=@BIN@ -host @HOST@ -port @PORT@ -data-dir @DATA_DIR@
 WorkingDirectory=@DATA_DIR@
 Restart=on-failure

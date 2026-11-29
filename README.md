@@ -32,7 +32,7 @@ Buka **http://127.0.0.1:3001**. Data persisten di volume `musehood-data`. Tool k
 
 ### systemd (Linux)
 
-Contoh unit generik siap salin: [`deploy/musehood-go.service`](deploy/musehood-go.service) — sesuaikan `User`, `WorkingDirectory`, dan `ExecStart`, lalu `systemctl enable --now musehood-go`. Alternatif otomatis: `./install.sh --service` (lihat [Instalasi sebagai service](#instalasi-sebagai-service-opsional)).
+Contoh unit generik siap salin: [`deploy/musehood-go.service`](deploy/musehood-go.service) — sesuaikan `User`, `WorkingDirectory`, dan `ExecStart`, lalu `systemctl enable --now musehood-go`. Unit contoh memuat `TRUSTED_HOSTS` dari file env lewat `EnvironmentFile=-/opt/musehood-go/trusted-hosts.env` (tanda `-` = tidak gagal bila file belum ada); isi file itu satu baris, mis. `TRUSTED_HOSTS=contoh.com,*.contoh.com,203.0.113.7` — lihat [Akses via domain/IP + port](#akses-via-domainip--port). Alternatif otomatis: `./install.sh --service` (lihat [Instalasi sebagai service](#instalasi-sebagai-service-opsional)).
 
 ## Mulai
 
@@ -79,6 +79,8 @@ Selain loopback dan hostname tunnel, aplikasi bisa dipakai langsung lewat **doma
    | `*` | host apa pun — paling longgar, pakai hanya bila perlu |
 
    Contoh: `TRUSTED_HOSTS=contoh.com,203.0.113.7` atau `-trusted-hosts "*.contoh.com"`.
+
+   Bila memakai systemd, contoh unit [`deploy/musehood-go.service`](deploy/musehood-go.service) memuat variabel itu dari file env lewat `EnvironmentFile=-/opt/musehood-go/trusted-hosts.env` — buat file tersebut berisi satu baris `TRUSTED_HOSTS=...`, lalu `systemctl restart musehood-go`. Binary sendiri tidak membaca file env; tanpa systemd, set variabelnya saat menjalankan (`TRUSTED_HOSTS=contoh.com ./musehood-go -host 0.0.0.0 -port 3001`) atau pakai flag `-trusted-hosts`.
 
 Frontend memakai URL relatif (`/api/...`), jadi API dan SSE otomatis mengikuti host+port yang dipakai browser. Catatan keamanan: `*` menerima Host apa pun (cek Origin tetap ketat — Origin harus sama dengan Host), dan PIN login tetap melindungi aplikasi; untuk pemakaian publik tetap disarankan PIN aktif dan, bila bisa, reverse proxy HTTPS di depannya.
 
