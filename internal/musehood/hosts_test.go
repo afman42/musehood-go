@@ -48,6 +48,11 @@ func TestTrustedHostPatterns(t *testing.T) {
 		{"203.0.113.7", "203.0.113.8:3001", false},
 		{"2001:db8::1", "[2001:db8::1]:3001", true},
 		{"[2001:db8::1]", "[2001:db8::1]:8080", true},
+		// FQDN dengan titik di akhir adalah host yang sama.
+		{"contoh.com", "contoh.com.:3001", true},
+		{"203.0.113.7", "203.0.113.7.:3001", true},
+		{"*.contoh.com", "chat.contoh.com.:3001", true},
+		{"contoh.com.", "contoh.com:3001", true}, // titik di entri juga dinormalkan
 		// Pola subdomain.
 		{"*.contoh.com", "chat.contoh.com:3001", true},
 		{"*.contoh.com", "a.b.contoh.com:3001", true},

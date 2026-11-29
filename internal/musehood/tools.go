@@ -7,6 +7,7 @@ import (
 	"fmt"
 	"html"
 	"io"
+	"log"
 	"net"
 	"net/http"
 	"net/url"
@@ -245,12 +246,8 @@ func truncateToolResult(s string) string {
 	return s
 }
 
-// chatWithTools menjalankan chat gateway dengan loop tool: bila balasan
-// model memuat blok tool, tool dijalankan dan hasilnya dikirim kembali
-// sebagai pesan lanjutan (maksimal cfg.maxToolRounds() putaran). Bila
-// putaran lanjutan gagal, teks terakhir yang berhasil dipakai. Bila
-// batas putaran tercapai selagi model masih ingin memakai tool, balasan
-// akhir diberi catatan jujur bahwa tugas mungkin belum tuntas.
+// truncateRunes memotong s ke maksimal max rune (aman UTF-8),
+// menambahkan "…" bila terpotong.
 func truncateRunes(s string, max int) string {
 	runes := []rune(s)
 	if len(runes) > max {
@@ -264,6 +261,13 @@ func toolResultOK(result string) bool {
 		!strings.Contains(result, "dinonaktifkan untuk kursi ini")
 }
 
+// chatWithTools menjalankan chat gateway dengan loop tool: bila balasan
+// model memuat blok tool, tool dijalankan dan hasilnya dikirim kembali
+// sebagai pesan lanjutan (maksimal cfg.maxToolRounds() putaran). Bila
+// putaran lanjutan gagal, teks terakhir yang berhasil dipakai (error
+// dicatat ke log). Bila batas putaran tercapai selagi model masih ingin
+// memakai tool, balasan akhir diberi catatan jujur bahwa tugas mungkin
+// belum tuntas.
 func (a *App) chatWithTools(ctx context.Context, cfg settings, s seat, history []gatewayMessage, tools, code, stream bool, onActivity func(toolName string), onDelta func(partial string)) (workerReply, error) {
 	// Tool-calling native (fitur 10): untuk protokol openai, kirim
 	// tools[] dan parse tool_calls. Bila provider menolak, jatuh ke
@@ -318,6 +322,9 @@ func (a *App) chatWithTools(ctx context.Context, cfg settings, s seat, history [
 		)
 		next, err := chatFn(ctx, cfg, s, history)
 		if err != nil {
+			// Degradasi anggun: pakai teks terakhir yang berhasil,
+			// tapi jangan telan errornya diam-diam.
+			log.Printf("putaran lanjutan tool kursi %s gagal: %v", s.Code, err)
 			exhausted = false
 			break
 		}
@@ -910,7 +917,9 @@ func parseBingResults(body string) string {
 		href := html.UnescapeString(m[1])
 		if parsed, err := url.Parse(href); err == nil {
 			if u := parsed.Query().Get("u"); strings.HasPrefix(u, "a1") {
-				if decoded, err := base64.RawURLEncoding.DecodeString(u[2:]); err == nil {
+				// u="a1" tanpa muatan ter-decode menjadi string kosong;
+				// jangan hapus href asli dalam kasus itu.
+				if decoded, err := base64.RawURLEncoding.DecodeString(u[2:]); err == nil && len(decoded) > 0 {
 					href = string(decoded)
 				}
 			}

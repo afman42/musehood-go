@@ -47,14 +47,14 @@ type Options struct {
 // App adalah instance Musehood Go yang berjalan: state, mesin
 // pekerjaan, dan handler HTTP. Buat dengan New, hentikan dengan Close.
 type App struct {
-	dir             string
-	frontend        fs.FS
-	index           []byte
-	csp             string
-	hosts           map[string]bool
+	dir      string
+	frontend fs.FS
+	index    []byte
+	csp      string
+	hosts    map[string]bool
 	// hostPatterns adalah pola wildcard TRUSTED_HOSTS: "*" berarti
 	// host apa pun, "*.contoh.com" berarti subdomain dari contoh.com.
-	hostPatterns []string
+	hostPatterns    []string
 	client          *http.Client
 	ctx             context.Context
 	stop            context.CancelFunc
@@ -323,16 +323,18 @@ func hostName(host string) string {
 		return strings.ToLower(host)
 	}
 	if h, _, err := net.SplitHostPort(host); err == nil {
-		return strings.ToLower(h)
-	}
-	if strings.HasPrefix(host, "[") && strings.HasSuffix(host, "]") {
-		return strings.ToLower(host[1 : len(host)-1])
-	}
-	if strings.ContainsAny(host, ":[]") {
+		host = h
+	} else if strings.HasPrefix(host, "[") && strings.HasSuffix(host, "]") {
+		host = host[1 : len(host)-1]
+	} else if strings.ContainsAny(host, ":[]") {
 		return ""
 	}
-	return strings.ToLower(host)
+	// FQDN dengan titik di akhir ("contoh.com.") adalah nama yang sama
+	// dengan tanpa titik; buang satu titik akhir agar cocok dengan
+	// daftar host tepercaya maupun pola wildcard.
+	return strings.ToLower(strings.TrimSuffix(host, "."))
 }
+
 // hostTrusted melaporkan apakah hostname (tanpa port) boleh mengakses
 // aplikasi: cocok persis dengan daftar host, atau cocok dengan pola
 // wildcard TRUSTED_HOSTS ("*" = host apa pun, ".contoh.com" dari

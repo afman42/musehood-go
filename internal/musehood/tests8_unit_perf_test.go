@@ -222,11 +222,9 @@ func TestStressSSEManySubscribers(t *testing.T) {
 	f := setup(t, nil)
 	const n = 40
 	readers := make([]*bufio.Reader, 0, n)
-	cancels := make([]func(), 0, n)
 	for i := 0; i < n; i++ {
 		r, cancel := sseConnect(t, f)
 		readers = append(readers, r)
-		cancels = append(cancels, cancel)
 		defer cancel()
 	}
 	if got := f.app.sseSubscriberCount(); got != n {

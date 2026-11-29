@@ -89,6 +89,11 @@ func TestParseBingResults(t *testing.T) {
 	if got := parseBingResults("<html><body>tanpa hasil</body></html>"); got != "" {
 		t.Fatalf("tanpa blok b_algo harus kosong: %q", got)
 	}
+	// u=a1 tanpa muatan: href asli dipertahankan, bukan dikosongkan.
+	kosong := `<li class="b_algo"><h2><a href="https://www.bing.com/ck/a?u=a1">Judul</a></h2><p>Cuplikan.</p></li>`
+	if got := parseBingResults(kosong); !strings.Contains(got, "https://www.bing.com/ck/a?u=a1") {
+		t.Fatalf("href u=a1 kosong harus dipertahankan: %q", got)
+	}
 }
 
 func TestParseDDGResultsFallback(t *testing.T) {

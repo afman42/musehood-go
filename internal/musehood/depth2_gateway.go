@@ -391,7 +391,8 @@ func (a *App) chatWithNativeTools(ctx context.Context, cfg settings, s seat, his
 			// Model menjawab dengan blok tool protokol teks (provider
 			// mengabaikan tools[]): jalankan tool-nya dan lanjutkan
 			// dengan pesan gaya protokol teks.
-			if name, arg, found := parseToolBlock(content); found && round < limit {
+			name, arg, found := parseToolBlock(content)
+			if found && round < limit {
 				if onActivity != nil {
 					onActivity(name)
 				}
@@ -413,7 +414,7 @@ func (a *App) chatWithNativeTools(ctx context.Context, cfg settings, s seat, his
 				continue
 			}
 			text := stripToolBlocks(content)
-			if _, _, stillWantsTool := parseToolBlock(content); stillWantsTool && round >= limit {
+			if found && round >= limit {
 				// Batas putaran habis selagi model masih ingin memakai
 				// tool (blok teks): beri catatan jujur.
 				text = strings.TrimSpace(text + "\n\n" + toolLimitNote(limit))
