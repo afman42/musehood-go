@@ -1540,7 +1540,7 @@ func (a *App) fetchProviderModels(ctx context.Context, id string) (int, json.Raw
 		a.mu.Unlock()
 		return 0, nil, problem(404, "Provider tidak ditemukan.")
 	}
-	cfg := a.data.providerConfig(*p)
+	cfg := a.data.providerConfig(a.data.Settings, *p)
 	active := p.ID == a.data.Settings.ActiveProviderID
 	a.mu.Unlock()
 	models, err := a.models(ctx, cfg)
@@ -1582,7 +1582,7 @@ func (a *App) testProviderModels(ctx context.Context, id string, models []string
 		a.mu.Unlock()
 		return 0, nil, problem(404, "Provider tidak ditemukan.")
 	}
-	cfg := a.data.providerConfig(*p)
+	cfg := a.data.providerConfig(a.data.Settings, *p)
 	a.mu.Unlock()
 	ctx, cancel := context.WithTimeout(ctx, 180*time.Second)
 	defer cancel()

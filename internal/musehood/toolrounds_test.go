@@ -106,6 +106,35 @@ func TestChatWithToolsRoundLimitHonestNote(t *testing.T) {
 	}
 }
 
+// Regresi heavy test 4: kursi beralias ("rsx/toolbot") diarahkan lewat
+// providerConfig — batas putaran dari setting harus tetap berlaku, bukan
+// jatuh ke bawaan 12 karena struct setting kosong.
+func TestChatWithToolsRoundLimitAliasSeat(t *testing.T) {
+	handler := func(w http.ResponseWriter, r *http.Request) {
+		if r.URL.Path == "/v1/models" {
+			io.WriteString(w, `{"data":[{"id":"toolbot"}]}`)
+			return
+		}
+		io.WriteString(w, `{"choices":[{"message":{"content":"<<TOOL:current_time>><</TOOL>>"}}]}`)
+	}
+	f := setup(t, handler)
+	provs := asObjects(f.state()["providers"])
+	baseURL := provs[0]["baseUrl"].(string)
+	f.api("POST", "/api/providers", object{"name": "AliasUji", "alias": "rsx", "baseUrl": baseURL, "apiKey": secret, "protocol": "openai"}, 201)
+	f.api("POST", "/api/settings", object{"settings": object{"nativeToolsEnabled": false, "maxToolRounds": 2}, "seats": []object{{"code": "M01", "model": "rsx/toolbot"}}}, 200)
+	f.api("POST", "/api/message", object{"text": "@Plamo cek waktu terus"}, 202)
+	msgs := f.finish(2)
+	reply := msgs[1]
+	tools, _ := reply["toolsUsed"].([]any)
+	if len(tools) != 2 {
+		t.Fatalf("kursi beralias: toolsUsed = %v, mau tepat 2 eksekusi (batas setting)", reply["toolsUsed"])
+	}
+	text := reply["text"].(string)
+	if !strings.Contains(text, "batas 2 putaran tool") || !strings.Contains(text, "belum sepenuhnya tuntas") {
+		t.Fatalf("kursi beralias: balasan harus memuat catatan jujur batas putaran: %q", text)
+	}
+}
+
 // Skenario buat program dalam satu balasan (jalur teks): tulis file,
 // jalankan (hasil salah), perbaiki, jalankan lagi (benar), lalu lapor.
 // Butuh 4 putaran tool — lebih dari batas lama 3 — dan harus tuntas

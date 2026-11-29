@@ -38,4 +38,12 @@ func TestResolveModelProviderAlias(t *testing.T) {
 	if model != "rs/" || cfg.ProviderName != "cm-cli" {
 		t.Fatalf("sisa kosong: model=%q provider=%q", model, cfg.ProviderName)
 	}
+	// Setting non-koneksi harus ikut terbawa saat diarahkan ke provider
+	// lain (regresi heavy test 4: MaxToolRounds hilang -> selalu bawaan).
+	withRounds := active
+	withRounds.MaxToolRounds = 3
+	cfg, _ = d.resolveModelProviderLocked(withRounds, "rs/qwen3.8-omni-flash")
+	if cfg.MaxToolRounds != 3 || cfg.maxToolRounds() != 3 {
+		t.Fatalf("MaxToolRounds hilang saat routing alias: %d", cfg.MaxToolRounds)
+	}
 }

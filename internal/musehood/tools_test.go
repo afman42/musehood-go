@@ -31,6 +31,18 @@ func TestParseToolBlock(t *testing.T) {
 	if got := stripToolBlocks("x <</TOOL:web_search>>q<</TOOL>> y"); got != "x  y" {
 		t.Fatalf("strip longgar = %q", got)
 	}
+	// Varian tanpa penutup: seluruh teks adalah blok (heavy test 4).
+	name, arg, found = parseToolBlock("<<TOOL:web_search>>\ngunung tertinggi di Indonesia Puncak Jaya ketinggian meter")
+	if !found || name != "web_search" || arg != "gunung tertinggi di Indonesia Puncak Jaya ketinggian meter" {
+		t.Fatalf("parse tanpa penutup = %q %q %v", name, arg, found)
+	}
+	if got := stripToolBlocks("<<TOOL:web_search>>\narg tanpa penutup"); got != "" {
+		t.Fatalf("strip tanpa penutup = %q", got)
+	}
+	// Prosa yang menyebut sintaks blok tidak boleh terparse sebagai tool.
+	if _, _, found := parseToolBlock("Formatnya <<TOOL:nama>>argumen tanpa penutup di tengah kalimat."); found {
+		t.Fatal("prosa sintaks tidak boleh terdeteksi sebagai blok tool")
+	}
 }
 
 func TestSandboxTools(t *testing.T) {

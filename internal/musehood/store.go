@@ -1031,8 +1031,16 @@ func (d *data) syncSettingsFromProvider(p gatewayProvider) {
 }
 
 // providerConfig membangun settings untuk panggilan gateway ke satu provider.
-func (d *data) providerConfig(p gatewayProvider) settings {
-	return settings{BaseURL: p.BaseURL, APIKey: p.APIKey, ProviderName: p.Name, GatewayProtocol: p.Protocol}
+// providerConfig menyalin setting dasar lalu menimpa field koneksi dari
+// provider p. Setting lain (MaxToolRounds, MCPServers, dsb.) HARUS ikut
+// terbawa — sebelumnya struct kosong membuat kursi beralias selalu
+// memakai bawaan (heavy test 4: batas putaran 1 tidak pernah berlaku).
+func (d *data) providerConfig(base settings, p gatewayProvider) settings {
+	base.BaseURL = p.BaseURL
+	base.APIKey = p.APIKey
+	base.ProviderName = p.Name
+	base.GatewayProtocol = p.Protocol
+	return base
 }
 
 // resolveModelProviderLocked memeriksa awalan "alias/" pada nama model kursi.
@@ -1049,7 +1057,7 @@ func (d *data) resolveModelProviderLocked(cfg settings, model string) (settings,
 	}
 	for i := range d.Providers {
 		if d.Providers[i].Alias != "" && d.Providers[i].Alias == prefix {
-			return d.providerConfig(d.Providers[i]), rest
+			return d.providerConfig(cfg, d.Providers[i]), rest
 		}
 	}
 	return cfg, model

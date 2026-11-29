@@ -133,7 +133,7 @@ func (a *App) advanceParallelLocked(j *job) {
 				lbMember := member
 				model := *member.Model
 				lbMember.Model = &model
-				lbAttempts = append(lbAttempts, fallbackAttempt{a.data.providerConfig(p), lbMember})
+				lbAttempts = append(lbAttempts, fallbackAttempt{a.data.providerConfig(a.data.Settings, p), lbMember})
 			}
 		}
 		runnable = append(runnable, parallelStep{s, member, m, cfg, history, fallbacks, lbAttempts})

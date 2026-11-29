@@ -39,6 +39,12 @@ var toolBlockPattern = regexp.MustCompile(`(?s)<<TOOL:([a-z_]+)>>\s*(.*?)\s*<</T
 // menulis pembuka bergaya penutup "<</TOOL:nama>>arg<</TOOL>>".
 var toolBlockPatternLoose = regexp.MustCompile(`(?s)<</TOOL:([a-z_]+)>>\s*(.*?)\s*<</TOOL>>`)
 
+// Varian tanpa penutup: model kadang hanya menulis pembuka + argumen
+// tanpa "<</TOOL>>" (teramati pada Deepseek via cmc, heavy test 4).
+// Hanya diterima bila seluruh teks adalah blok itu sendiri (sesudah
+// trim), agar prosa yang menyebut sintaks blok tidak ikut terparse.
+var toolBlockPatternUnclosed = regexp.MustCompile(`(?s)^<<TOOL:([a-z_]+)>>\s*(.*?)\s*$`)
+
 const toolInstructions = `
 
 Kamu dapat memakai tool berikut. Untuk memakai tool, tulis blok persis seperti ini (satu tool per balasan, tanpa teks lain di luar blok):
@@ -228,6 +234,9 @@ func parseToolBlock(text string) (name, arg string, found bool) {
 		match = toolBlockPatternLoose.FindStringSubmatch(text)
 	}
 	if match == nil {
+		match = toolBlockPatternUnclosed.FindStringSubmatch(strings.TrimSpace(text))
+	}
+	if match == nil {
 		return "", "", false
 	}
 	return match[1], strings.TrimSpace(match[2]), true
@@ -236,6 +245,7 @@ func parseToolBlock(text string) (name, arg string, found bool) {
 func stripToolBlocks(text string) string {
 	text = toolBlockPattern.ReplaceAllString(text, "")
 	text = toolBlockPatternLoose.ReplaceAllString(text, "")
+	text = toolBlockPatternUnclosed.ReplaceAllString(strings.TrimSpace(text), "")
 	return strings.TrimSpace(text)
 }
 

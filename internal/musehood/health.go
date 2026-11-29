@@ -90,7 +90,7 @@ func (a *App) latencyTest(ctx context.Context, id string) (int, json.RawMessage,
 		a.mu.Unlock()
 		return 0, nil, problem(404, "Provider tidak ditemukan.")
 	}
-	cfg := a.data.providerConfig(*p)
+	cfg := a.data.providerConfig(a.data.Settings, *p)
 	a.mu.Unlock()
 	ctx, cancel := context.WithTimeout(ctx, 180*time.Second)
 	defer cancel()

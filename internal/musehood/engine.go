@@ -726,7 +726,7 @@ func (a *App) advanceLocked(j *job) {
 					lbMember := member
 					model := *member.Model
 					lbMember.Model = &model
-					lbAttempts = append(lbAttempts, fallbackAttempt{a.data.providerConfig(p), lbMember})
+					lbAttempts = append(lbAttempts, fallbackAttempt{a.data.providerConfig(a.data.Settings, p), lbMember})
 				}
 			}
 			tools := a.data.Settings.toolsOn()
