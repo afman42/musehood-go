@@ -1,6 +1,6 @@
 # Panduan Penggunaan Musehood Go
 
-Panduan praktis memakai Musehood Go: grup chat lokal untuk Arman dan tujuh kursi AI (Muse, Opus, Plamo, GLM, Argon, Deepseek, Fable). Rilis terakhir: **v1.12.2** (29 Nov 2026) — [GitHub Releases](https://github.com/afman42/musehood-go/releases/tag/v1.12.2). Lihat juga [README.md](README.md) untuk ringkasan dan mulai cepat, [docs/configuration.md](docs/configuration.md) untuk kursi + provider gateway, [docs/api.md](docs/api.md) untuk API lengkap, dan [TESTS.md](TESTS.md) untuk cakupan pengujian.
+Panduan praktis memakai Musehood Go: grup chat lokal untuk Arman dan tujuh kursi AI (Muse, Opus, Plamo, GLM, Argon, Deepseek, Fable). Rilis terakhir: **v1.12.3** (29 Nov 2026) — [GitHub Releases](https://github.com/afman42/musehood-go/releases/tag/v1.12.3). Lihat juga [README.md](README.md) untuk ringkasan dan mulai cepat, [docs/configuration.md](docs/configuration.md) untuk kursi + provider gateway, [docs/api.md](docs/api.md) untuk API lengkap, dan [TESTS.md](TESTS.md) untuk cakupan pengujian.
 
 ## 1. Cara dasar
 
@@ -328,7 +328,7 @@ Panggil `POST /api/autoresearch` dengan `{"project":"latihan","script":"bench.sh
 
 ## 9. Tautan
 
-- Rilis terakhir: **v1.12.2** — https://github.com/afman42/musehood-go/releases/tag/v1.12.2
+- Rilis terakhir: **v1.12.3** — https://github.com/afman42/musehood-go/releases/tag/v1.12.3
 - [README.md](README.md) — ringkasan, fitur utama, mulai cepat
 - [docs/deployment.md](docs/deployment.md) — instalasi, build, flag CLI, akses domain/IP + port, penyimpanan, Docker
 - [docs/configuration.md](docs/configuration.md) — kursi AI, konfigurasi gateway, statistik pemakaian
