@@ -294,6 +294,15 @@ Rilis v1.12.2 (29 Nov 2026) menuntaskan skenario agen dalam satu balasan dan mem
 - **TRUSTED_HOSTS titik akhir**: FQDN dengan titik di akhir (`contoh.com.`) kini setara dengan `contoh.com` untuk entri maupun header Host.
 - **install.sh**: template `trusted-hosts.env` dibuat otomatis di direktori data bila belum ada (tidak menimpa yang sudah ada).
 
+### Mode cadangan sandbox (v1.12.3)
+
+Rilis v1.12.3 (29 Nov 2026) membuat eksekusi kode tetap jalan di server tanpa user namespace (mis. VPS/container LXC yang mengunci kernel host):
+
+- **Deteksi otomatis**: ketersediaan bubblewrap diuji sekali (`bwrap --unshare-user --ro-bind / / true`, timeout 5 dtk) dan hasilnya di-cache; status tampil di `GET /api/tools` → field `sandbox` (`available`, `mode: bubblewrap|fallback`, `reason`). Env `MUSEHOOD_NO_BWRAP=1` memaksa mode cadangan.
+- **Mode cadangan**: `run_code`, `run_shell`, `eval`, `execute`, dan tool proyek (`run_build`, `run_tests`, `run_lint`, `format_code`, `allowlist_shell`, `run_server`, workflow) berjalan langsung tanpa bwrap — direktori kerja, env minimal (tanpa env sensitif server), dan timeout sama; batas cgroup `systemd-run --scope` tetap dipakai bila tersedia. Hasil tool menyertakan catatan bahwa sandbox tidak tersedia.
+- **Persetujuan diperketat**: dalam mode cadangan, `run_code`/`eval`/`execute`/`run_server` selalu memerlukan persetujuan pemilik untuk semua eksekusi (kode berjalan sebagai user server tanpa isolasi). Tool proyek ber-argv tetap dan `allowlist_shell` tidak berubah; persetujuan yang sudah ada tidak dilemahkan.
+- Cara mengaktifkan sandbox penuh di VPS Ubuntu (sysctl user namespace; pada LXC/OpenVZ kernel dikunci host): lihat [deployment.md](deployment.md#sandbox-kode-bubblewrap--mode-cadangan).
+
 ## PWA, tema, dan bahasa
 
 - **PWA**: aplikasi dapat di-install (manifest + ikon 192/512 + service worker `musehood-v2`). Service worker meng-cache shell aplikasi, menyimpan snapshot `/api/state` untuk mode offline, dan memakai network-first untuk `/api/` sehingga data selalu segar; pesan yang ditulis saat offline masuk antrean lokal dan terkirim saat koneksi kembali.

@@ -63,7 +63,7 @@ Backend memeriksa file setiap 750 ms. Selama menunggu, chat menampilkan indikato
 | GET | `/api/stats` | Statistik pemakaian per kursi/model |
 | GET | `/api/search?q=…` | Pencarian lintas ruang; filter `seat`, `room`, `from`, `to`, `hasImage=1` |
 | GET | `/api/skills` | Daftar skill yang tersedia (nama, deskripsi, sumber: lokal/skills.sh/claude) |
-| GET | `/api/tools` | `{tools, builtin, mcp}` — tool kustom dari folder `tools/`, daftar tool bawaan, dan tool MCP terekspos |
+| GET | `/api/tools` | `{tools, builtin, mcp, sandbox}` — tool kustom dari folder `tools/`, daftar tool bawaan, tool MCP terekspos, dan status sandbox eksekusi kode (`sandbox.available`, `sandbox.mode`: `bubblewrap` atau `fallback`, `sandbox.reason`) |
 | GET | `/api/backup` | Unduh cadangan (API key dikosongkan) |
 | POST | `/api/restore` | Pulihkan cadangan (maks 32 MB, key lama dipertahankan) |
 | GET | `/api/export` | Ekspor chat (JSON/HTML, sadar ruang) |
