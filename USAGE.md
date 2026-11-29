@@ -20,6 +20,8 @@ Pola percakapan lain yang berguna:
 
 **Pertanyaan dari kursi**: kursi dapat berhenti dan bertanya kepadamu lewat tool `ask_question` — muncul banner pertanyaan dengan pilihan jawaban (maks 6) plus kolom jawaban bebas. Pekerjaan kursi menunggu jawabanmu (timeout 180 detik, lalu kursi lanjut dengan catatan "tidak menjawab").
 
+**Alamat akses**: selain `http://127.0.0.1:3001` dan URL tunnel, aplikasi bisa dibuka lewat domain+port (`http://contoh.com:3001`) atau IP+port (`http://203.0.113.7:3001`) bila server dijalankan dengan `-host 0.0.0.0` dan host-nya ditambahkan ke `TRUSTED_HOSTS` (mendukung hostname, IP, `*.domain`, dan `*`; port diabaikan). Detail + catatan keamanan ada di README bagian "Akses via domain/IP + port". PIN login tetap berlaku di semua alamat.
+
 ## 2. Pengaturan yang perlu diisi dulu
 
 Semua ada di **Pengaturan grup** (ikon gir). Panel Pengaturan dimuat saat pertama dibuka; spinner "Memuat…" muncul bila butuh >150 ms.

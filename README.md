@@ -59,10 +59,28 @@ Buka **http://127.0.0.1:3001**. Skrip memasang dependensi npm, membuat `frontend
 | `-host` | `127.0.0.1` | `HOST` | Host untuk mendengarkan; kosongkan (`-host ""`) untuk semua antarmuka |
 | `-port` | `3001` | `PORT` | Port untuk mendengarkan (1–65535) |
 | `-data-dir` | direktori kerja | `DATA_DIR` | Direktori data runtime |
-| `-trusted-hosts` | — | `TRUSTED_HOSTS` | Host tambahan yang dipercaya, dipisahkan koma |
+| `-trusted-hosts` | — | `TRUSTED_HOSTS` | Host tambahan yang dipercaya, dipisahkan koma (hostname, IP, `*.domain`, atau `*`; port diabaikan) |
 | `-version` | — | — | Tampilkan versi lalu keluar |
 
 Flag mengalahkan env, env mengalahkan bawaan. Proxy lokal perlu meneruskan Host yang sama dengan host pada Origin browser. Host dan Origin diperiksa pada request, termasuk endpoint pekerja.
+
+### Akses via domain/IP + port
+
+Selain loopback dan hostname tunnel, aplikasi bisa dipakai langsung lewat **domain + port** (mis. `http://contoh.com:3001`) atau **IP + port** (mis. `http://203.0.113.7:3001`). Dua hal yang perlu diatur:
+
+1. **Bind ke antarmuka publik** — bawaan hanya `127.0.0.1`. Untuk akses dari mesin lain jalankan dengan `-host 0.0.0.0` (semua antarmuka) atau IP antarmuka tertentu, dan buka port-nya di firewall/router bila perlu.
+2. **Tambahkan host ke `TRUSTED_HOSTS`** — tanpa ini permintaan ditolak 403. Format daftar dipisah koma; port pada entri maupun permintaan diabaikan, jadi satu entri berlaku untuk port berapa pun:
+
+   | Entri | Arti |
+   | --- | --- |
+   | `contoh.com` | domain itu saja |
+   | `203.0.113.7` / `[2001:db8::1]` | IP literal itu saja |
+   | `*.contoh.com` | subdomain mana pun dari `contoh.com` (domain telanjang tidak ikut) |
+   | `*` | host apa pun — paling longgar, pakai hanya bila perlu |
+
+   Contoh: `TRUSTED_HOSTS=contoh.com,203.0.113.7` atau `-trusted-hosts "*.contoh.com"`.
+
+Frontend memakai URL relatif (`/api/...`), jadi API dan SSE otomatis mengikuti host+port yang dipakai browser. Catatan keamanan: `*` menerima Host apa pun (cek Origin tetap ketat — Origin harus sama dengan Host), dan PIN login tetap melindungi aplikasi; untuk pemakaian publik tetap disarankan PIN aktif dan, bila bisa, reverse proxy HTTPS di depannya.
 
 ### Instalasi sebagai service (opsional)
 

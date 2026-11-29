@@ -30,7 +30,10 @@ import (
 
 // Options adalah konfigurasi konstruktor App. Nilai kosong memakai
 // bawaan: DataDir direktori kerja, PollInterval/MuseWait bawaan
-// internal, TrustedHosts hanya host loopback.
+// internal, TrustedHosts hanya host loopback. TrustedHosts menerima
+// daftar dipisah koma berisi hostname, IP literal, pola "*.domain"
+// (subdomain mana pun), atau "*" (host apa pun); port pada entri
+// maupun permintaan diabaikan.
 type Options struct {
 	DataDir      string
 	Frontend     fs.FS
@@ -49,6 +52,9 @@ type App struct {
 	index           []byte
 	csp             string
 	hosts           map[string]bool
+	// hostPatterns adalah pola wildcard TRUSTED_HOSTS: "*" berarti
+	// host apa pun, "*.contoh.com" berarti subdomain dari contoh.com.
+	hostPatterns []string
 	client          *http.Client
 	ctx             context.Context
 	stop            context.CancelFunc
@@ -195,8 +201,18 @@ func New(opts Options) (*App, error) {
 		}},
 	}
 	for _, host := range strings.Split(opts.TrustedHosts, ",") {
-		if host = hostName(strings.TrimSpace(host)); host != "" {
-			a.hosts[host] = true
+		host = strings.TrimSpace(host)
+		switch {
+		case host == "*":
+			a.hostPatterns = append(a.hostPatterns, "*")
+		case strings.HasPrefix(host, "*."):
+			if suffix := hostName(host[2:]); suffix != "" {
+				a.hostPatterns = append(a.hostPatterns, "."+suffix)
+			}
+		default:
+			if host = hostName(host); host != "" {
+				a.hosts[host] = true
+			}
 		}
 	}
 	if opts.Frontend != nil {
@@ -317,9 +333,27 @@ func hostName(host string) string {
 	}
 	return strings.ToLower(host)
 }
+// hostTrusted melaporkan apakah hostname (tanpa port) boleh mengakses
+// aplikasi: cocok persis dengan daftar host, atau cocok dengan pola
+// wildcard TRUSTED_HOSTS ("*" = host apa pun, ".contoh.com" dari
+// "*.contoh.com" = subdomain mana pun dari contoh.com; domain
+// telanjang contoh.com TIDAK ikut cocok — tambahkan entri tersendiri
+// bila perlu). Port tidak ikut diperiksa, jadi domain/IP yang
+// dipercaya berlaku di port berapa pun.
+func (a *App) hostTrusted(host string) bool {
+	if a.hosts[host] {
+		return true
+	}
+	for _, pattern := range a.hostPatterns {
+		if pattern == "*" || strings.HasSuffix(host, pattern) {
+			return true
+		}
+	}
+	return false
+}
 func (a *App) validateHost(r *http.Request) error {
-	if !a.hosts[hostName(r.Host)] {
-		return problem(403, "Host tidak diizinkan. Gunakan alamat localhost.")
+	if !a.hostTrusted(hostName(r.Host)) {
+		return problem(403, "Host tidak diizinkan. Gunakan alamat localhost atau tambahkan host ini ke TRUSTED_HOSTS.")
 	}
 	if strings.EqualFold(r.Header.Get("Sec-Fetch-Site"), "cross-site") {
 		// Navigasi GET tingkat atas dari situs lain (mis. setelah klik

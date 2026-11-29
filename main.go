@@ -55,7 +55,7 @@ func parseConfig(args []string, getenv func(string) string) (config, error) {
 	host := flags.String("host", envOr("HOST", "127.0.0.1"), "host untuk mendengarkan (kosongkan untuk semua antarmuka)")
 	port := flags.Int("port", defaultPort, "port untuk mendengarkan")
 	dataDir := flags.String("data-dir", getenv("DATA_DIR"), "direktori data runtime (bawaan: direktori kerja)")
-	trustedHosts := flags.String("trusted-hosts", getenv("TRUSTED_HOSTS"), "host tambahan yang dipercaya, dipisahkan koma")
+	trustedHosts := flags.String("trusted-hosts", getenv("TRUSTED_HOSTS"), "host tambahan yang dipercaya, dipisahkan koma (hostname, IP, *.domain, atau * untuk semua host; port diabaikan)")
 	showVersion := flags.Bool("version", false, "tampilkan versi lalu keluar")
 	if err := flags.Parse(args); err != nil {
 		return config{}, err
