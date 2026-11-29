@@ -78,7 +78,7 @@ Aksi yang meminta persetujuan:
 
 | Aksi | Kind | Catatan |
 | --- | --- | --- |
-| `run_code` / `eval` dengan pola berbahaya terdeteksi (`os.system`, subprocess, akses jaringan, baca path absolut, `rm -rf`, loop tak berujung, dll.) | `code` | Deteksi berbasis pola, bukan jaminan. Kode yang tidak terdeteksi pola berjalan langsung di sandbox. |
+| `run_code` / `eval` dengan pola berbahaya terdeteksi (`os.system`, subprocess, akses jaringan, baca path absolut, `rm -rf`, loop tak berujung, dll.) | `code` | Deteksi berbasis pola, bukan jaminan. Kode yang tidak terdeteksi pola berjalan langsung di sandbox. Dalam mode cadangan (bubblewrap tidak tersedia), **semua** `run_code`/`eval`/`execute`/`run_server` meminta persetujuan. |
 | Semua `run_shell` | `shell` | Selalu persetujuan, di sandbox yang sama dengan `run_code`. |
 | `delete_file`, `worktree_remove` dengan `force`, restore snapshot proyek | `delete` | |
 | `http_post` (tool bawaan maupun tool kustom tipe `http_post`) | `http` | URL + isi JSON ditampilkan pada banner. |
@@ -90,6 +90,8 @@ Aksi yang meminta persetujuan:
 | Tool kustom tipe `shell` dan `javascript` | `shell`/`code` | Mengikuti aturan sandbox yang sama. |
 
 Sandbox kode: `run_code`, `run_shell`, `eval`, dan `execute` berjalan di bubblewrap sebagai user `nobody` — filesystem di luar folder `sandbox/` tidak terlihat, tanpa jaringan, batas CPU/memori/proses via cgroup, timeout 10 detik untuk `run_code`/`run_shell` (30 detik untuk `eval`/`execute`), output dibatasi 4.000 karakter.
+
+**Mode cadangan (tanpa bubblewrap):** bila server tidak bisa membuat user namespace (mis. sebagian VPS/container), Musehood Go mendeteksinya otomatis dan menjalankan kode langsung tanpa isolasi bubblewrap — batas waktu/direktori/env tetap sama, tetapi `run_code`/`eval`/`execute`/`run_server` **selalu meminta persetujuanmu** dan hasil tool diberi catatan bahwa sandbox tidak tersedia. Statusnya terlihat di `GET /api/tools` (field `sandbox`). Cara mengaktifkan sandbox penuh di VPS: lihat [docs/deployment.md](docs/deployment.md#sandbox-kode-bubblewrap--mode-cadangan).
 
 ## 5. Katalog tool (115 tool bawaan)
 

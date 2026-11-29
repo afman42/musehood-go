@@ -163,6 +163,8 @@ Beberapa tool memakai binary sistem bila tersedia dan gagal dengan pesan jelas b
 
 `run_code` dan `run_shell` berjalan di sandbox bubblewrap sebagai user `nobody`: filesystem di luar folder `sandbox/` tidak terlihat sama sekali, tanpa jaringan, dengan batas CPU/memori/proses (cgroup lewat `systemd-run --scope`), timeout 10 detik, dan output dibatasi 4.000 karakter. Keduanya dikendalikan toggle terpisah **"Tool coding (run_code & run_shell)"** (bawaan aktif).
 
+Bila bubblewrap tidak bisa jalan di server (user namespace dimatikan host, mis. sebagian VPS/container), Musehood Go mendeteksinya otomatis dan beralih ke **mode cadangan**: eksekusi berjalan langsung tanpa bwrap dengan batas waktu/direktori/env yang sama, `run_code`/`eval`/`execute`/`run_server` selalu memerlukan persetujuan pemilik, dan hasil tool diberi catatan bahwa sandbox tidak tersedia (status di `GET /api/tools` → `sandbox`; paksa dengan env `MUSEHOOD_NO_BWRAP=1`). Cara mengaktifkan user namespace di VPS: lihat [deployment.md](deployment.md#sandbox-kode-bubblewrap--mode-cadangan).
+
 Seperti mode approval pada agent terminal (mis. Hermes), tindakan berisiko menunggu persetujuan pemilik lewat banner **Setujui / Tolak** di chat (timeout 180 detik, lalu otomatis ditolak):
 
 - Kode yang terdeteksi pola berbahaya (`os.system`, subprocess, akses jaringan, baca path absolut, `rm -rf`, loop tak berujung, dll.) — deteksi berbasis pola, bukan jaminan.

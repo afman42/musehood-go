@@ -163,6 +163,31 @@ cd ~/workspace/musehood-go
 
 Yang wajib berhasil: `linux/amd64`, `linux/arm64`, `darwin/amd64`, `darwin/arm64`, `windows/amd64`, `windows/arm64`. Platform yang gagal (Android 32-bit/amd64 dan iOS — butuh external linking cgo) dan yang bukan executable mandiri (`js/wasm`, `wasip1/wasm`) dilewati dan dicatat di `dist/build-release.log`. Direktori `dist/` tidak masuk git (lihat `.gitignore`); binary release diunggah sebagai asset GitHub Release (tag `v1.1.0` ke atas). Lihat hasil build tiap platform di [TESTS.md](../TESTS.md).
 
+## Sandbox kode (bubblewrap) & mode cadangan
+
+Tool eksekusi kode (`run_code`, `run_shell`, `eval`, `execute`, tool proyek seperti `run_build`/`run_tests`/`run_server`) berjalan di sandbox **bubblewrap** sebagai user `nobody`: filesystem di luar folder kerja tidak terlihat, tanpa jaringan, dengan batas CPU/memori/proses. Bubblewrap memerlukan **user namespace tak-privilege** di kernel host (`--unshare-user`). Di sebagian VPS/container user namespace dimatikan host sehingga bwrap gagal dengan `creating new namespace failed: Permission denied`.
+
+Musehood Go mendeteksi ketersediaan bwrap sekali saat pertama dibutuhkan (hasilnya terlihat di `GET /api/tools` → field `sandbox`). Bila tidak tersedia, eksekusi otomatis jatuh ke **mode cadangan**:
+
+- Perintah dijalankan langsung tanpa bwrap, dengan direktori kerja, env minimal (tanpa env sensitif server), dan batas waktu yang sama; batas cgroup lewat `systemd-run --scope` tetap dipakai bila tersedia.
+- `run_code`, `eval`, `execute`, dan `run_server` **selalu memerlukan persetujuan pemilik** dalam mode cadangan (kode berjalan sebagai user server tanpa isolasi filesystem/jaringan).
+- Hasil tool menyertakan catatan bahwa sandbox tidak tersedia.
+- Env `MUSEHOOD_NO_BWRAP=1` memaksa mode cadangan (mis. untuk tes).
+
+Untuk mengaktifkan sandbox penuh di VPS Ubuntu, aktifkan user namespace (perlu root; pada container LXC/OpenVZ kernel dikunci host — minta provider mengaktifkannya):
+
+```sh
+sudo sysctl -w kernel.unprivileged_userns_clone=1
+echo "kernel.unprivileged_userns_clone=1" | sudo tee -a /etc/sysctl.conf
+# Ubuntu 24.04 juga membatasi lewat AppArmor:
+sudo sysctl -w kernel.apparmor_restrict_unprivileged_userns=0
+echo "kernel.apparmor_restrict_unprivileged_userns=0" | sudo tee -a /etc/sysctl.conf
+# Tes:
+bwrap --unshare-user --ro-bind / / true && echo OK
+```
+
+Restart Musehood Go sesudah mengubah sysctl agar deteksi dijalankan ulang.
+
 ## Penyimpanan
 
 `DATA_DIR` memakai direktori kerja sebagai default. Isinya `data.json` dengan skema Musehood versi 1 (atau `data.db` bila backend SQLite diaktifkan via env `MUSEHOOD_STORAGE=sqlite` — migrasi otomatis dari `data.json`, JSON dipertahankan sebagai cadangan), folder `queue/`, `avatars/` untuk unggahan, `images/` untuk gambar, `uploads/` untuk lampiran file, `sandbox/` sebagai folder kerja tool kursi, `projects/` untuk proyek coding bernama, `exports/` untuk zip hasil ekspor proyek, `snapshots/` untuk snapshot proyek, `skills/` untuk skill lokal per kursi, dan `tools/` untuk definisi tool kustom JSON. `data.json` ditulis atomik dengan izin `0600` dan memuat key gateway konfigurasi. Untuk memindahkan data Node, salin `data.json`, `queue/`, isi unggahan dari `public/avatars/`, serta `public/images/` ke struktur runtime Go. Jalankan satu proses per `DATA_DIR`.
