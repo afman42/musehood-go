@@ -512,6 +512,106 @@ func (w *wsConn) close() {
 
 const cdpMissingError = "Error: Chromium tidak ditemukan di server, browser interaktif (CDP) tidak bisa dipakai. Atur env MUSEHOOD_CHROMIUM ke binary Chromium untuk mengaktifkannya."
 
+// captureScreenshot mengambil PNG tab lewat Page.captureScreenshot.
+// fullPage=true mengambil seluruh halaman (captureBeyondViewport).
+// Mengembalikan byte PNG (vision-ready: pemanggil menyimpan sebagai
+// gambar terlampir lewat saveImage).
+func (b *cdpBrowser) captureScreenshot(target cdpTarget, navigateTo string, fullPage bool) ([]byte, error) {
+	raw, err := b.captureScreenshotOnce(target, navigateTo, fullPage)
+	if err == nil {
+		return raw, nil
+	}
+	if !strings.Contains(err.Error(), "handshake WebSocket gagal") && !strings.Contains(err.Error(), "EOF") {
+		return nil, err
+	}
+	fresh, resolveErr := b.resolveTarget(target)
+	if resolveErr != nil {
+		return nil, err
+	}
+	return b.captureScreenshotOnce(fresh, navigateTo, fullPage)
+}
+
+func (b *cdpBrowser) captureScreenshotOnce(target cdpTarget, navigateTo string, fullPage bool) ([]byte, error) {
+	conn, err := wsDial(target.WebSocketDebuggerURL)
+	if err != nil {
+		return nil, err
+	}
+	defer conn.close()
+	client := &cdpClient{conn: conn}
+	if _, err := client.call("Page.enable", nil); err != nil {
+		return nil, err
+	}
+	if navigateTo != "" && target.URL != navigateTo {
+		if _, err := client.call("Page.navigate", map[string]any{"url": navigateTo}); err != nil {
+			return nil, err
+		}
+		client.waitEvent("Page.loadEventFired", 15*time.Second)
+	}
+	params := map[string]any{"format": "png", "captureBeyondViewport": fullPage}
+	result, err := client.call("Page.captureScreenshot", params)
+	if err != nil {
+		return nil, err
+	}
+	data, _ := result["data"].(string)
+	if data == "" {
+		return nil, fmt.Errorf("CDP tidak mengembalikan data screenshot")
+	}
+	raw, err := base64.StdEncoding.DecodeString(data)
+	if err != nil {
+		return nil, fmt.Errorf("data screenshot tidak valid: %v", err)
+	}
+	return raw, nil
+}
+
+// toolBrowserCapture mengambil screenshot PNG tab CDP aktif (atau URL
+// yang diberikan) lewat Page.captureScreenshot. Gambar disimpan lewat
+// saveImage sehingga terlampir pada balasan kursi (vision-ready).
+// Argumen: baris pertama URL (opsional; kosong = tab aktif), baris
+// kedua "full" untuk seluruh halaman.
+func (a *App) toolBrowserCapture(ctx context.Context, arg string) (string, string) {
+	lines := strings.Split(arg, "\n")
+	rawURL := ""
+	fullPage := false
+	if len(lines) > 0 {
+		rawURL = strings.TrimSpace(lines[0])
+	}
+	if len(lines) > 1 {
+		flag := strings.ToLower(strings.TrimSpace(lines[1]))
+		fullPage = flag == "full" || flag == "penuh" || flag == "fullpage"
+	}
+	if rawURL != "" {
+		if err := checkPublicURL(ctx, rawURL); err != nil {
+			return "Error: " + err.Error(), ""
+		}
+	}
+	browser, err := startCDPBrowser()
+	if err != nil {
+		return cdpMissingError, ""
+	}
+	var target cdpTarget
+	if rawURL != "" {
+		target, err = browser.tabForURL(rawURL)
+	} else {
+		target, err = browser.activeTarget()
+	}
+	if err != nil {
+		return "Error: " + err.Error(), ""
+	}
+	rawImage, err := browser.captureScreenshot(target, rawURL, fullPage)
+	if err != nil {
+		return "Error: screenshot CDP gagal: " + err.Error(), ""
+	}
+	imageURL, err := a.saveImage(rawImage, "images")
+	if err != nil {
+		return "Error: " + err.Error(), ""
+	}
+	scope := "viewport"
+	if fullPage {
+		scope = "seluruh halaman"
+	}
+	return fmt.Sprintf("Screenshot CDP (%s, %d byte PNG) tab %q terlampir pada balasan.", scope, len(rawImage), target.URL), imageURL
+}
+
 func (a *App) toolBrowserClick(ctx context.Context, arg string) string {
 	lines := strings.Split(arg, "\n")
 	if len(lines) < 2 {

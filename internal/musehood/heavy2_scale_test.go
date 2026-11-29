@@ -46,15 +46,30 @@ func TestHeavy2MemoryFIFO500(t *testing.T) {
 
 	f.app.mu.Lock()
 	count := len(f.app.data.Memories)
-	first := f.app.data.Memories[0].Text
 	last := f.app.data.Memories[count-1].Text
-	f.app.mu.Unlock()
-	if count != maxDurableMemories {
-		t.Fatalf("jumlah memori = %d, mau %d", count, maxDurableMemories)
+	summaries := 0
+	oldestGone := true
+	for _, m := range f.app.data.Memories {
+		if m.ID == "mem-0000" {
+			oldestGone = false
+		}
+		for _, tag := range m.Tags {
+			if tag == "ringkasan" {
+				summaries++
+			}
+		}
 	}
-	// 495 + 10 = 505 -> 5 tertua (token0000..token0004) terbuang.
-	if !strings.Contains(first, "token0005") {
-		t.Fatalf("memori pertama sesudah FIFO = %q, mau token0005", first)
+	f.app.mu.Unlock()
+	// Ringkasan otomatis mengompresi memori lama sebelum FIFO 500:
+	// total jauh di bawah 500 dan tertua terganti entri ringkasan.
+	if count > maxDurableMemories {
+		t.Fatalf("jumlah memori = %d, mau <= %d", count, maxDurableMemories)
+	}
+	if summaries == 0 {
+		t.Fatal("tidak ada entri ringkasan sesudah 505 retain")
+	}
+	if !oldestGone {
+		t.Fatal("memori tertua mem-0000 masih ada sebagai entri asli")
 	}
 	if !strings.Contains(last, "tokentool09") {
 		t.Fatalf("memori terakhir = %q, mau tokentool09", last)
@@ -66,11 +81,7 @@ func TestHeavy2MemoryFIFO500(t *testing.T) {
 	if !strings.Contains(out, "token0494") {
 		t.Fatalf("memory_recall pada 500 memori = %q", out)
 	}
-	t.Logf("memory_recall atas 500 memori: %v", recallDur)
-	out = ompRun(t, f, ctx, "memory_recall", "token0000")
-	if strings.Contains(out, "token0000") {
-		t.Fatalf("memori terbuang FIFO masih ditemukan: %q", out)
-	}
+	t.Logf("memory_recall atas %d memori: %v", count, recallDur)
 	// Edit pada skala: hapus satu, ubah satu.
 	f.app.mu.Lock()
 	victimID := f.app.data.Memories[10].ID
@@ -85,10 +96,10 @@ func TestHeavy2MemoryFIFO500(t *testing.T) {
 		t.Fatalf("memory_edit update = %q", out)
 	}
 	f.app.mu.Lock()
-	count = len(f.app.data.Memories)
+	countAfter := len(f.app.data.Memories)
 	f.app.mu.Unlock()
-	if count != maxDurableMemories-1 {
-		t.Fatalf("jumlah memori sesudah delete = %d, mau %d", count, maxDurableMemories-1)
+	if countAfter != count-1 {
+		t.Fatalf("jumlah memori sesudah delete = %d, mau %d", countAfter, count-1)
 	}
 }
 
@@ -489,7 +500,7 @@ func BenchmarkHeavy2MemoryRecall500(b *testing.B) {
 	cfg := settings{}
 	b.ReportAllocs()
 	for i := 0; i < b.N; i++ {
-		out := app.toolMemoryRecall(cfg, "token0250")
+		out := app.toolMemoryRecall(cfg, seat{Code: "M01"}, "token0250")
 		if !strings.Contains(out, "token0250") {
 			b.Fatalf("recall = %q", out)
 		}

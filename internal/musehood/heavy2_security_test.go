@@ -34,8 +34,8 @@ func TestHeavy2PlanModeSweepAllTools(t *testing.T) {
 	ctx := ompRoomCtx()
 	f.api("POST", "/api/rooms/"+defaultRoomID, map[string]any{"planMode": true}, 200)
 
-	if len(builtinToolNames) != 111 {
-		t.Fatalf("jumlah tool bawaan = %d, mau 111", len(builtinToolNames))
+	if len(builtinToolNames) != 115 {
+		t.Fatalf("jumlah tool bawaan = %d, mau 115", len(builtinToolNames))
 	}
 	for name := range builtinToolNames {
 		blocked := f.app.enforcePlanMode(ctx, name, "argumen")

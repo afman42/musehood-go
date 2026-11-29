@@ -42,6 +42,10 @@ try {
     const url = res.url();
     if (/\.(js|css)(\?|$)/.test(url)) initialAssets.add(new URL(url).pathname);
   });
+  // Hitung request SSE sejak navigasi pertama (listener harus
+  // terpasang sebelum goto agar koneksi awal tidak terlewat).
+  let eventsRequests = 0;
+  page.on('request', req => { if (req.url().includes('/api/events')) eventsRequests++; });
   await page.addInitScript(() => {
     window.__longTasks = [];
     new PerformanceObserver(list => {
@@ -77,11 +81,14 @@ try {
   const longTotal = Math.round(timing.longTasks.reduce((a, b) => a + b, 0));
   report.check(`total long task ${longTotal} ms < 500 ms`, longTotal < 500);
 
-  // Kadens polling /api/state (~700 ms saat terlihat).
+  // Kadens polling /api/state: sejak SSE (29 Nov), polling melambat
+  // ke 5 dtk saat SSE sehat (~700 ms hanya sebagai fallback), jadi
+  // dalam 3,5 dtk boleh 0-7 request; yang wajib: SSE tersambung.
   let stateRequests = 0;
   page.on('request', req => { if (req.url().includes('/api/state')) stateRequests++; });
   await page.waitForTimeout(3500);
-  report.check(`polling /api/state ${stateRequests}x dalam 3,5 dtk (3-7)`, stateRequests >= 3 && stateRequests <= 7);
+  report.check(`polling /api/state ${stateRequests}x dalam 3,5 dtk (0-7, SSE sehat melambatkan)`, stateRequests <= 7);
+  report.check(`SSE /api/events tersambung (${eventsRequests}x)`, eventsRequests >= 1);
 
   // Render banyak pesan setelah reload.
   for (let i = 0; i < 10; i++) {

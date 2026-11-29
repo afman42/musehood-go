@@ -29,14 +29,14 @@ var readOnlyTools = map[string]bool{
 	"file_hash": true, "image_info": true, "pdf_text": true, "current_time": true,
 	"git": true, "summarize_url": true, "rss_feed": true, "youtube_transcript": true,
 	"currency_convert": true, "password_gen": true, "check_subagent": true,
-	"browser_open": true, "browser_links": true, "browser_snapshot": true,
+	"browser_open": true, "browser_links": true, "browser_snapshot": true, "browser_capture": true,
 	"list_tree": true, "read_file_lines": true, "search_code": true, "find_files": true,
 	"outline": true, "find_references": true, "dependency_graph": true,
 	"todo_scan": true, "complexity_report": true, "env_file": true,
 	"worktree_list": true, "ast_grep": true,
 	"lsp_definition": true, "lsp_references": true, "lsp_diagnostics": true,
 	"github_read": true, "github_search": true, "github_actions": true,
-	"hub_processes": true, "memory_recall": true, "memory_reflect": true,
+	"hub_processes": true, "hub_inbox": true, "hub_delegation": true, "memory_recall": true, "memory_reflect": true,
 	"todo_list": true, "tool_info": true,
 	// env_file bisa "set"/"delete"; ia tetap kelas Read di sini karena
 	// argumen baca adalah pemakaian utamanya, tetapi plan mode tetap

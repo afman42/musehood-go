@@ -116,18 +116,22 @@ Tool proyek coding bekerja pada proyek bernama. Awali argumen dengan baris "proj
 - browser_click: klik elemen halaman di browser interaktif (CDP). Baris 1: URL (buka tab baru bila belum ada); baris 2: selector CSS elemen.
 - browser_type: ketik teks ke elemen halaman di browser interaktif. Baris 1: URL; baris 2: selector CSS; baris 3: teks yang diketik.
 - browser_snapshot: ringkasan teks/DOM halaman aktif di browser interaktif. Argumen: URL (atau kosongkan untuk tab aktif).
+- browser_capture: screenshot PNG tab browser interaktif (CDP); gambar terlampir pada balasanmu. Argumen: baris pertama URL (opsional; kosong = tab aktif), baris kedua "full" untuk seluruh halaman.
 - browser_tabs: kelola tab browser interaktif. Argumen: "list", "open <url>", "close <id>", atau "activate <id>".
-- github_read: baca repo/file/issue/PR/diff GitHub. Argumen: "repo <owner>/<repo>", "file <owner>/<repo> <path> [ref]", "issue <owner>/<repo> <nomor>", "pr <owner>/<repo> <nomor>", atau "diff <owner>/<repo> <nomor-pr>".
+- github_read: baca repo/file/issue/PR/diff GitHub. Argumen: "repo <owner>/<repo>", "file <owner>/<repo> <path> [ref]", "issue <owner>/<repo> <nomor>", "pr <owner>/<repo> <nomor>", "issues <owner>/<repo> [open|closed|all]", "prs <owner>/<repo> [open|closed|all]", atau "diff <owner>/<repo> <nomor-pr>".
 - github_search: cari di GitHub. Baris 1: jenis (repos, code, issues); baris 2: kata kunci.
 - github_actions: status GitHub Actions. Argumen: "runs <owner>/<repo>" atau "run <owner>/<repo> <id>".
 - github_push: push proyek lokal ke remote GitHub-nya. Argumen: kosongkan (atau awalan project:<nama>). Memerlukan persetujuan pemilik dan token GitHub di Pengaturan.
-- hub_message: kirim pesan ke kursi lain (sebagai pesan sistem di ruang ini). Baris 1: kode kursi tujuan; baris berikutnya: isi pesan.
+- hub_message: kirim pesan ke kursi lain (sebagai pesan sistem di ruang ini; juga masuk antrean persisten hub_inbox). Baris 1: kode kursi tujuan; baris berikutnya: isi pesan.
+- hub_inbox: baca pesan hub yang ditujukan ke kursimu (ditandai terkirim). Argumen: kosong (atau "all" untuk semua).
+- hub_delegate: delegasikan sub-tugas ke kursi lain secara asinkron; hasilnya diposting ke ruang. Baris 1: kode kursi tujuan; baris berikutnya: tugas.
+- hub_delegation: cek status delegasi. Argumen: id delegasi (atau kosong untuk 10 terakhir).
 - hub_processes: daftar proses latar yang hidup (dev server, sesi eval, sesi debug, browser). Argumen: kosongkan.
 - hub_stop: hentikan proses latar. Argumen: id proses dari hub_processes (mis. "server:<proyek>", "eval:<kunci>", "debug:<id>", "browser").
 - checkpoint: tandai titik balik percakapan ruang ini. Argumen (opsional): label checkpoint.
 - rewind: kembali ke checkpoint (memotong pesan sesudahnya). Argumen: id atau label checkpoint. Memerlukan persetujuan pemilik.
-- memory_recall: cari memori durable bersama. Argumen: kata kunci.
-- memory_retain: simpan fakta/pelajaran ke memori durable bersama. Baris 1: teks; baris 2 (opsional): tag dipisah koma.
+- memory_recall: cari memori durable (semantik + kata kunci; hanya memori bersama + memori pribadimu). Argumen: kata kunci atau kalimat.
+- memory_retain: simpan fakta/pelajaran ke memori durable. Baris 1: teks (awalan "pribadi:" = hanya untuk kursimu); baris 2 (opsional): tag dipisah koma.
 - memory_reflect: ambil memori terkait untuk kamu sintesis. Argumen: topik.
 - memory_edit: ubah/hapus memori durable. Argumen: "delete <id>" atau "update <id>\n<teks baru>".
 - learn: simpan pelajaran reusable; opsional jadikan skill. Baris 1: judul pelajaran; baris berikutnya: isi; awali baris pertama dengan "skill:<nama>" untuk juga membuat skill terkelola.
@@ -151,7 +155,7 @@ const codeToolInstruction = `
 - execute: jalankan JavaScript di sandbox yang sama (maks 30 detik) dengan fungsi tool(nama, argumen) untuk memanggil tool lain dari dalam kode (maks 20 panggilan; setiap panggilan melewati cek izin/persetujuan yang sama). Argumen: kode JavaScript; gunakan await tool("web_search", "...") dan console.log/return untuk hasil. Kode berbahaya memerlukan persetujuan pemilik.
 - eval: kernel persisten Python/JavaScript di sandbox (state bertahan antar-panggilan untuk ruang+kursi+bahasa yang sama, maks 30 detik per panggilan). Baris pertama argumen: bahasa (python atau javascript); baris berikutnya: kode. Argumen khusus "reset" (setelah baris bahasa) mengosongkan state. Kode berbahaya memerlukan persetujuan pemilik.
 - debug_launch: mulai sesi debug DAP (delve) untuk proyek Go. Baris 1: path program (mis. "." atau "./cmd/app"); baris 2 (opsional): argumen program.
-- debug_breakpoint: pasang breakpoint pada sesi debug aktif. Baris 1: path file; baris 2: nomor baris.
+- debug_breakpoint: pasang breakpoint pada sesi debug aktif. Baris 1: path file; baris 2: nomor baris; baris 3 (opsional): kondisi "if <ekspresi>".
 - debug_step: lanjutkan eksekusi debug. Argumen: "continue", "next", "stepIn", atau "stepOut".
 - debug_inspect: periksa stack trace + variabel sesi debug saat berhenti. Argumen: kosongkan.
 - debug_stop: hentikan sesi debug aktif. Argumen: kosongkan.
@@ -585,6 +589,8 @@ func (a *App) runToolInner(ctx context.Context, cfg settings, s seat, name, arg 
 		return a.toolBrowserSnapshot(ctx, arg), ""
 	case "browser_tabs":
 		return a.toolBrowserTabs(ctx, arg), ""
+	case "browser_capture":
+		return a.toolBrowserCapture(ctx, arg)
 	case "github_read":
 		return a.toolGitHubRead(ctx, cfg, arg), ""
 	case "github_search":
@@ -600,6 +606,12 @@ func (a *App) runToolInner(ctx context.Context, cfg settings, s seat, name, arg 
 		return a.toolSecurityScan(ctx, arg), ""
 	case "hub_message":
 		return a.toolHubMessage(ctx, s, arg), ""
+	case "hub_inbox":
+		return a.toolHubInbox(s), ""
+	case "hub_delegate":
+		return a.toolHubDelegate(ctx, s, arg), ""
+	case "hub_delegation":
+		return a.toolHubDelegation(arg), ""
 	case "hub_processes":
 		return a.toolHubProcesses(), ""
 	case "hub_stop":
@@ -609,11 +621,11 @@ func (a *App) runToolInner(ctx context.Context, cfg settings, s seat, name, arg 
 	case "rewind":
 		return a.toolRewind(ctx, s, arg), ""
 	case "memory_recall":
-		return a.toolMemoryRecall(cfg, arg), ""
+		return a.toolMemoryRecall(cfg, s, arg), ""
 	case "memory_retain":
 		return a.toolMemoryRetain(cfg, s, arg), ""
 	case "memory_reflect":
-		return a.toolMemoryReflect(cfg, arg), ""
+		return a.toolMemoryReflect(cfg, s, arg), ""
 	case "memory_edit":
 		return a.toolMemoryEdit(cfg, arg), ""
 	case "learn":

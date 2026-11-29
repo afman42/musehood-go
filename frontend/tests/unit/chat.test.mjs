@@ -211,6 +211,180 @@ test('polling saat tab tersembunyi memakai interval lambat', async () => {
   }
 });
 
+test('SSE: event state memicu refresh; error SSE jatuh kembali ke polling cepat', async () => {
+  stubFetch();
+  const instances = [];
+  class FakeEventSource {
+    constructor(url) {
+      this.url = url;
+      this.listeners = {};
+      this.closed = false;
+      instances.push(this);
+    }
+    addEventListener(type, fn) { this.listeners[type] = fn; }
+    close() { this.closed = true; }
+  }
+  globalThis.EventSource = FakeEventSource;
+  let stop;
+  try {
+    const chat = createChat({});
+    stop = chat.startPolling();
+    assert.equal(instances.length, 1);
+    assert.equal(instances[0].url, '/api/events');
+    // Koneksi SSE sehat: polling melambat, jadi sesudah polling awal
+    // tidak ada fetch state berikutnya dalam 900 ms…
+    instances[0].onopen();
+    await wait(900);
+    const afterOpen = calls.filter(c => c.url === '/api/state').length;
+    // …tetapi event 'state' dari server memicu refresh (debounce 150 ms).
+    instances[0].listeners.state();
+    await wait(400);
+    const afterEvent = calls.filter(c => c.url === '/api/state').length;
+    assert.ok(afterEvent > afterOpen, `event SSE tidak memicu refresh (${afterOpen} -> ${afterEvent})`);
+    // SSE putus: polling kembali cepat (700 ms) sebagai fallback.
+    instances[0].onerror();
+    const beforeFallback = calls.filter(c => c.url === '/api/state').length;
+    await wait(1600);
+    const afterFallback = calls.filter(c => c.url === '/api/state').length;
+    assert.ok(afterFallback >= beforeFallback + 2, `fallback polling lambat (${beforeFallback} -> ${afterFallback})`);
+    stop();
+    stop = undefined;
+    assert.equal(instances[0].closed, true);
+  } finally {
+    stop?.();
+    delete globalThis.EventSource;
+  }
+});
+
+test('SSE: koneksi ditutup permanen (401 PIN) disambung ulang sesudah login', async () => {
+  stubFetch();
+  // /api/state menolak dengan 401 selama PIN belum login.
+  let pinBlocked = true;
+  globalThis.fetch = async (url, init = {}) => {
+    const body = typeof init.body === 'string' ? JSON.parse(init.body) : init.body;
+    calls.push({ url: String(url), method: init.method || 'GET', body });
+    if (String(url) === '/api/state') {
+      if (pinBlocked) return { ok: false, status: 401, json: async () => ({ error: 'PIN diperlukan' }) };
+      return { ok: true, status: 200, json: async () => structuredClone(stateBody) };
+    }
+    return { ok: true, status: 200, json: async () => ({}) };
+  };
+  const instances = [];
+  class FakeEventSource {
+    constructor(url) {
+      this.url = url;
+      this.listeners = {};
+      this.closed = false;
+      this.readyState = 0;
+      instances.push(this);
+    }
+    addEventListener(type, fn) { this.listeners[type] = fn; }
+    close() { this.closed = true; this.readyState = 2; }
+  }
+  globalThis.EventSource = FakeEventSource;
+  let stop;
+  try {
+    const chat = createChat({});
+    stop = chat.startPolling();
+    assert.equal(instances.length, 1);
+    // Browser menutup EventSource permanen sesudah respons 401.
+    instances[0].readyState = 2;
+    instances[0].onerror();
+    // Selama PIN masih diperlukan, polling tidak menyambung ulang.
+    await wait(1800);
+    assert.equal(chat.pinRequired, true);
+    assert.equal(instances.length, 1, 'SSE disambung ulang padahal PIN masih diperlukan');
+    // Sesudah login (state bisa dimuat), polling menyambung ulang SSE.
+    pinBlocked = false;
+    await wait(1800);
+    assert.equal(chat.pinRequired, false);
+    assert.equal(instances.length, 2, 'SSE tidak disambung ulang sesudah login');
+    stop();
+    stop = undefined;
+    assert.equal(instances[1].closed, true);
+  } finally {
+    stop?.();
+    delete globalThis.EventSource;
+  }
+});
+
+test('SSE: pelanggan penuh (503/CLOSED) disambung ulang sekali, throttle 5 dtk menahan berikutnya', async () => {
+  stubFetch();
+  const instances = [];
+  class FakeEventSource {
+    constructor(url) {
+      this.url = url;
+      this.listeners = {};
+      this.closed = false;
+      this.readyState = 0;
+      instances.push(this);
+    }
+    addEventListener(type, fn) { this.listeners[type] = fn; }
+    close() { this.closed = true; this.readyState = 2; }
+  }
+  globalThis.EventSource = FakeEventSource;
+  let stop;
+  try {
+    const chat = createChat({});
+    stop = chat.startPolling();
+    assert.equal(instances.length, 1);
+    // Server menolak 503 (pelanggan penuh): browser menutup permanen.
+    instances[0].readyState = 2;
+    instances[0].onerror();
+    // Polling berikutnya (tanpa PIN) menyambung ulang tepat sekali.
+    await wait(1600);
+    assert.equal(instances.length, 2, 'SSE tidak disambung ulang sesudah CLOSED');
+    // Koneksi baru juga ditutup server: throttle 5 dtk menahan
+    // sambung-ulang berikutnya walau polling terus berjalan.
+    instances[1].readyState = 2;
+    instances[1].onerror();
+    await wait(2200);
+    assert.equal(instances.length, 2, 'throttle 5 dtk tidak menahan sambung-ulang');
+    stop();
+    stop = undefined;
+    assert.equal(instances[1].closed, true);
+  } finally {
+    stop?.();
+    delete globalThis.EventSource;
+  }
+});
+
+test('SSE: error saat CONNECTING/OPEN tidak memicu sambung-ulang manual', async () => {
+  stubFetch();
+  const instances = [];
+  class FakeEventSource {
+    constructor(url) {
+      this.url = url;
+      this.listeners = {};
+      this.closed = false;
+      this.readyState = 0; // CONNECTING: browser mencoba ulang sendiri
+      instances.push(this);
+    }
+    addEventListener(type, fn) { this.listeners[type] = fn; }
+    close() { this.closed = true; this.readyState = 2; }
+  }
+  globalThis.EventSource = FakeEventSource;
+  let stop;
+  try {
+    const chat = createChat({});
+    stop = chat.startPolling();
+    assert.equal(instances.length, 1);
+    instances[0].onerror(); // error transien, readyState tetap 0
+    await wait(1600);
+    assert.equal(instances.length, 1, 'sambung-ulang manual padahal browser masih mencoba');
+    // OPEN (1) pun tidak disambung ulang manual.
+    instances[0].readyState = 1;
+    instances[0].onerror();
+    await wait(1600);
+    assert.equal(instances.length, 1, 'sambung-ulang manual saat OPEN');
+    stop();
+    stop = undefined;
+  } finally {
+    stop?.();
+    delete globalThis.EventSource;
+  }
+});
+
 function stubNotifyEnv({ permission = 'granted', enabled = true } = {}) {
   const shown = [];
   globalThis.Notification = class {

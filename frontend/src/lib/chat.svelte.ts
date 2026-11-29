@@ -296,17 +296,69 @@ export function createChat(hooks: ChatHooks = {}) {
     let stopped = false;
     let pollTimer: ReturnType<typeof setTimeout>;
     let pollError = false;
+    // SSE (/api/events): server menyiarkan event kecil tiap state
+    // berubah; frontend me-refetch state. Selama SSE sehat polling
+    // melambat (5 dtk); bila SSE putus/gagal, polling kembali 700 ms
+    // sebagai fallback (EventSource menyambung ulang sendiri).
+    let sseHealthy = false;
+    let sse: EventSource | undefined;
+    let sseRefreshTimer: ReturnType<typeof setTimeout>;
+    let pollInFlight = false;
+    // EventSource yang menerima respons bukan 200 (401 saat PIN belum
+    // login, 503 saat pelanggan SSE penuh) ditutup PERMANEN oleh
+    // browser — tidak ada sambung-ulang otomatis. Polling memeriksa
+    // keadaan CLOSED ini dan menyambung ulang paling cepat tiap 5 dtk,
+    // dan hanya sesudah sesi masuk (pinRequired false) agar tidak
+    // menghantam 401 berulang selama layar login tampil.
+    let sseRetryAt = 0;
+    function armPollTimer() {
+      clearTimeout(pollTimer);
+      pollTimer = setTimeout(poll, document.hidden ? 3000 : (sseHealthy ? 5000 : 700));
+    }
+    function connectSSE() {
+      if (typeof EventSource === 'undefined') return;
+      try {
+        sse?.close();
+        sse = new EventSource('/api/events');
+        sse.onopen = () => { sseHealthy = true; };
+        sse.addEventListener('state', () => {
+          sseHealthy = true;
+          clearTimeout(sseRefreshTimer);
+          sseRefreshTimer = setTimeout(() => { void refresh().catch(() => { /* polling fallback menyusul */ }); }, 150);
+        });
+        sse.onerror = () => {
+          sseHealthy = false;
+          // Kembali ke polling cepat segera (jangan menunggu timer
+          // lambat yang sudah terpasang); bila polling sedang jalan,
+          // arm berikutnya otomatis memakai interval cepat.
+          if (!stopped && !pollInFlight) armPollTimer();
+        };
+      } catch { sse = undefined; }
+    }
+    function maybeReconnectSSE() {
+      if (stopped || pinRequired) return;
+      if (sse && sse.readyState !== 2) return; // 2 = CLOSED
+      const now = Date.now();
+      if (now < sseRetryAt) return;
+      sseRetryAt = now + 5000;
+      connectSSE();
+    }
+    connectSSE();
     async function poll() {
+      pollInFlight = true;
       try { await refresh(); pollError = false; }
       catch (error) {
         if (!stopped && !pollError) notify(`Koneksi server terputus: ${errorText(error)}`, true);
         pollError = true;
-      }
-      if (!stopped) pollTimer = setTimeout(poll, document.hidden ? 3000 : 700);
+      } finally { pollInFlight = false; }
+      maybeReconnectSSE();
+      if (!stopped) armPollTimer();
     }
     void poll();
     return () => {
       stopped = true;
+      sse?.close();
+      clearTimeout(sseRefreshTimer);
       clearTimeout(pollTimer);
       clearTimeout(timer);
       clearTimeout(searchTimer);

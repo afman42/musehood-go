@@ -2,7 +2,10 @@ module musehood-go
 
 go 1.27
 
-require modernc.org/sqlite v1.63.0
+require (
+	github.com/andybalholm/brotli v1.3.0
+	modernc.org/sqlite v1.63.0
+)
 
 require (
 	github.com/dustin/go-humanize v1.1.0 // indirect

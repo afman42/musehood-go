@@ -30,10 +30,31 @@ const (
 	evalMaxSessions = 8
 	evalIdleLimit   = 10 * time.Minute
 	evalCallTimeout = 30 * time.Second
+	// evalPartialLimit membatasi akumulasi keluaran parsial streaming
+	// agar kernel yang mencetak tanpa henti tidak menghabiskan memori
+	// server; potongan sesudah batas tetap diteruskan ke onPartial
+	// tetapi tidak lagi diakumulasi.
+	evalPartialLimit = 1 << 20
 )
 
-const evalPythonKernel = `import sys, json, io, contextlib
+const evalPythonKernel = `import sys, json, contextlib
 ns = {"__name__": "__main__"}
+class StreamWriter:
+    # Menulis potongan keluaran sebagai baris {"partial": ...} ke
+    # stdout asli SEGERA saat ditulis (streaming), sambil mengumpulkan
+    # teks lengkap untuk baris final.
+    def __init__(self):
+        self.parts = []
+    def write(self, s):
+        if s:
+            self.parts.append(s)
+            sys.__stdout__.write(json.dumps({"partial": s}) + "\n")
+            sys.__stdout__.flush()
+        return len(s)
+    def flush(self):
+        pass
+    def getvalue(self):
+        return "".join(self.parts)
 for line in sys.stdin:
     line = line.strip()
     if not line:
@@ -42,7 +63,7 @@ for line in sys.stdin:
         req = json.loads(line)
     except Exception:
         continue
-    buf = io.StringIO()
+    buf = StreamWriter()
     err = ""
     try:
         with contextlib.redirect_stdout(buf), contextlib.redirect_stderr(buf):
@@ -69,7 +90,12 @@ rl.on("line", (line) => {
   try { req = JSON.parse(line); } catch { return; }
   let out = [];
   const origLog = console.log, origError = console.error, origWarn = console.warn;
-  const cap = (...a) => out.push(a.map(String).join(" "));
+  const cap = (...a) => {
+    const text = a.map(String).join(" ");
+    out.push(text);
+    // Streaming: kirim potongan segera sebagai baris {"partial": ...}.
+    process.stdout.write(JSON.stringify({ partial: text + "\n" }) + "\n");
+  };
   console.log = cap; console.error = cap; console.warn = cap;
   let err = "";
   try {
@@ -241,6 +267,15 @@ func (s *evalSession) stderrTail() string {
 
 // evalCall mengirim satu potong kode ke kernel dan menunggu respons.
 func (s *evalSession) evalCall(ctx context.Context, code string) (string, string) {
+	return s.evalCallStream(ctx, code, nil)
+}
+
+// evalCallStream mengirim kode dan membaca respons baris demi baris:
+// baris {"partial": ...} diteruskan ke onPartial SEGERA saat tiba
+// (streaming), baris final {"output","error"} mengakhiri panggilan.
+// Bila timeout/mati di tengah, keluaran parsial yang sudah terkumpul
+// tetap dikembalikan (tidak hilang).
+func (s *evalSession) evalCallStream(ctx context.Context, code string, onPartial func(string)) (string, string) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	s.lastUsed.Store(time.Now().UnixNano())
@@ -248,33 +283,50 @@ func (s *evalSession) evalCall(ctx context.Context, code string) (string, string
 	if _, err := s.stdin.Write(append(req, '\n')); err != nil {
 		return "", "kernel eval tidak merespons (proses mati); panggil lagi untuk sesi baru. " + s.stderrTail()
 	}
-	type result struct {
-		line string
-		err  error
-	}
-	done := make(chan result, 1)
-	go func() {
-		line, err := s.reader.ReadString('\n')
-		done <- result{line, err}
-	}()
 	callCtx, cancel := context.WithTimeout(ctx, evalCallTimeout)
 	defer cancel()
-	select {
-	case <-callCtx.Done():
-		s.stop()
-		return "", "eval melewati batas 30 detik; sesi dihentikan"
-	case res := <-done:
-		if res.err != nil {
-			return "", "kernel eval berakhir: " + res.err.Error() + ". " + s.stderrTail()
+	var acc strings.Builder
+	for {
+		type result struct {
+			line string
+			err  error
 		}
-		var resp struct {
-			Output string `json:"output"`
-			Error  string `json:"error"`
+		done := make(chan result, 1)
+		go func() {
+			line, err := s.reader.ReadString('\n')
+			done <- result{line, err}
+		}()
+		select {
+		case <-callCtx.Done():
+			s.stop()
+			return acc.String(), "eval melewati batas 30 detik; sesi dihentikan"
+		case res := <-done:
+			if res.err != nil {
+				return acc.String(), "kernel eval berakhir: " + res.err.Error() + ". " + s.stderrTail()
+			}
+			var resp struct {
+				Output  string  `json:"output"`
+				Error   string  `json:"error"`
+				Partial *string `json:"partial"`
+			}
+			if err := json.Unmarshal([]byte(res.line), &resp); err != nil {
+				return acc.String(), "respons kernel tidak valid"
+			}
+			if resp.Partial != nil {
+				if acc.Len() < evalPartialLimit {
+					acc.WriteString(*resp.Partial)
+				}
+				if onPartial != nil {
+					onPartial(*resp.Partial)
+				}
+				continue
+			}
+			out := resp.Output
+			if acc.Len() > 0 {
+				out = acc.String()
+			}
+			return out, resp.Error
 		}
-		if err := json.Unmarshal([]byte(res.line), &resp); err != nil {
-			return "", "respons kernel tidak valid"
-		}
-		return resp.Output, resp.Error
 	}
 }
 

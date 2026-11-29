@@ -76,7 +76,7 @@ func TestE2EDebateWithQueueIntegrator(t *testing.T) {
 	f.api("POST", "/api/debate", object{"seatA": "M01", "seatB": "M02", "topic": "Hujan itu baik"}, 202)
 
 	// Tunggu 4 tahap gateway selesai, lalu kesimpulan masuk antrean Muse.
-	state := f.wait(func(s object) bool { return completedSeatReplies(s) >= 4 })
+	_ = f.wait(func(s object) bool { return completedSeatReplies(s) >= 4 })
 	pending := f.pending("debate-summary")
 	if pending["seat"] != "MUSE" {
 		t.Fatalf("kesimpulan harus di antrean MUSE: %v", pending)
@@ -85,7 +85,7 @@ func TestE2EDebateWithQueueIntegrator(t *testing.T) {
 		t.Fatalf("prompt kesimpulan kehilangan instruksi: %q", prompt)
 	}
 	f.api("POST", "/api/queue/muse/"+pending["id"].(string), object{"text": "Kesimpulan: kedua pihak seimbang."}, 200)
-	state = f.wait(func(s object) bool { return completedSeatReplies(s) >= 5 })
+	state := f.wait(func(s object) bool { return completedSeatReplies(s) >= 5 })
 
 	wantLabels := []string{"Debat — Pro", "Debat — Kontra", "Debat — Sanggahan", "Debat — Sanggahan", "Debat — Kesimpulan"}
 	wantSeats := []string{"M01", "M02", "M01", "M02", "MUSE"}

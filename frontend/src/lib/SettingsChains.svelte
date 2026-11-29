@@ -90,7 +90,7 @@
     </ul>
   {/if}
   <label>Nama rantai<input aria-label="Nama rantai" maxlength="80" placeholder="Contoh: Riset lalu ringkas" bind:value={name}></label>
-  {#each steps as step, index (index)}
+  {#each steps as step, index (step)}
     <div class="chain-step">
       <label>Langkah {index + 1} — kursi<select aria-label={`Kursi langkah ${index + 1}`} bind:value={step.seatCode}>
         {#each seats as seat (seat.code)}<option value={seat.code}>{seat.name} ({seat.code})</option>{/each}

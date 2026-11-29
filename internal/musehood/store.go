@@ -630,6 +630,13 @@ type data struct {
 	// Memories adalah memori durable bersama antar-kursi/sesi (tool
 	// memory_*), maks 500 entri FIFO.
 	Memories []durableMemory `json:"memories,omitempty"`
+	// HubMessages adalah antrean pesan antar-kursi (tool hub_*):
+	// persisten di data, tahan restart; Delivered menandai sudah
+	// dibaca kursi tujuan lewat hub_inbox.
+	HubMessages []hubMessageRecord `json:"hubMessages,omitempty"`
+	// Delegations adalah delegasi sub-tugas antar-kursi (hub_delegate):
+	// status pending/running/done/failed + hasil dari kursi tujuan.
+	Delegations []hubDelegation `json:"delegations,omitempty"`
 }
 
 // durableMemory adalah satu fakta/pelajaran persisten bersama.
@@ -639,6 +646,34 @@ type durableMemory struct {
 	Tags      []string `json:"tags,omitempty"`
 	SeatCode  string   `json:"seatCode,omitempty"`
 	CreatedAt string   `json:"createdAt"`
+	// Scope: "" atau "shared" = terlihat semua kursi; "seat" = hanya
+	// kursi SeatCode yang bisa me-recall-nya (memori per kursi).
+	Scope string `json:"scope,omitempty"`
+}
+
+// hubMessageRecord adalah satu pesan antrean hub antar-kursi.
+type hubMessageRecord struct {
+	ID        string `json:"id"`
+	FromSeat  string `json:"fromSeat"`
+	ToSeat    string `json:"toSeat"`
+	RoomID    string `json:"roomId"`
+	Text      string `json:"text"`
+	CreatedAt string `json:"createdAt"`
+	Delivered bool   `json:"delivered,omitempty"`
+}
+
+// hubDelegation adalah satu delegasi sub-tugas antar-kursi.
+type hubDelegation struct {
+	ID         string `json:"id"`
+	FromSeat   string `json:"fromSeat"`
+	ToSeat     string `json:"toSeat"`
+	RoomID     string `json:"roomId"`
+	Task       string `json:"task"`
+	Status     string `json:"status"` // pending | running | done | failed
+	Result     string `json:"result,omitempty"`
+	Error      string `json:"error,omitempty"`
+	CreatedAt  string `json:"createdAt"`
+	FinishedAt string `json:"finishedAt,omitempty"`
 }
 
 // toolLogEntry adalah satu catatan audit pemakaian tool.

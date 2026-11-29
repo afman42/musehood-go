@@ -1,6 +1,99 @@
 # Pengujian Musehood Go
 
-Terakhir dijalankan 28 November 2026 dengan Go 1.27.4 (`linux/amd64`), Node.js 24.22.1, dan Chromium lokal melalui Playwright 1.65.1. Pengujian memakai gateway mock di loopback dan direktori data sementara.
+Terakhir dijalankan 29 November 2026 dengan Go 1.27.4 (`linux/amd64`), Node.js 24.22.1, dan Chromium lokal melalui Playwright 1.65.1. Pengujian memakai gateway mock di loopback dan direktori data sementara.
+
+## Tes berat ronde 3 — semua bentuk tes, semua fitur (29 Nov 2026, v1.12.0)
+
+Perintah Arman 29 Nov 11:08: heavy test semua bentuk tes dan semua fitur backend + frontend, sesudah membaca memory. **5 fungsi tes Go baru** di `heavy3_test.go` (450 → **455 fungsi tes** `internal/musehood`, total **460** dengan `main`; benchmark tetap **20**) + **1 skrip frontend baru** `tests/frontend-heavy3.mjs` (**6 PASS**). Suite Go penuh hijau (212 dtk), `go vet` bersih, `govulncheck` **0 kerentanan**, subset `-race` (SSE/hub/chains/eval/memori/heavy2 + heavy3) bersih, `svelte-check` 0 error, unit **80**, component **45**, dan SEMUA skrip browser dijalankan ulang hijau: e2e 21 + settings 20 + actions 10 + depth 23 + depth-settings 10 + chains 10 + heavy 26, visual 12 + visual-heavy 8 + heavy2-visual 8, a11y 19 + a11y-depth 18 + a11y-heavy 16 + heavy2-a11y 11, heavy-stress 16 + heavy2-stress 18, perf 34, buttons-perf 10, live-e2e 49, heavy3 6.
+
+**Backend baru (`heavy3_test.go`)**:
+
+- **Batas pelanggan SSE**: 64 pelanggan diterima, ke-65 ditolak **503**, slot bebas lagi sesudah satu putus (sebelumnya belum teruji).
+- **Skenario gabungan pendalaman**: SSE tersambung → `hub_delegate` ke M02 selesai + tampil di state → `memory_retain` pribadi M01 tidak bocor ke M02 → rantai paralel 2 langkah lewat API lengkap → SSE menerima `event: state` selama skenario.
+- **Ketahanan delegasi**: gateway kursi tujuan selalu HTTP 500 → delegasi berstatus `failed`, pesan "Delegasi gagal" tampil di ruang, tidak menggantung (±4 dtk).
+- **Delegasi konkuren**: 8 `hub_delegate` paralel ke kursi berbeda selesai semua (juga bersih di `-race`).
+- **Angka terukur ulang**: `GET /api/state` 200 ruang + 995 pesan **22 ms**; recall semantik 500 memori **19 ms**; `execute` 20 RPC `current_time` **69 ms**.
+
+**Benchmark ronde 3 (20 benchmark, `-benchtime 100x`)**: fan-out SSE 64 pelanggan **9,1 µs/op**, kondisi rantai **46 ns/op**, skor sparse **9,5 µs/op**, inbox hub 200 **1,2 µs/op**, recall semantik 500 **10,0 ms/op + 4,8 MB/op**, dispatch kebijakan **1,7 µs/op**, parse tool block 2,0 µs/op, cache hit 123 ns/op.
+
+**Frontend baru (`tests/frontend-heavy3.mjs`, 6 PASS)**: muatan awal **78,6 KB** terukur (siap 926 ms), SSE tersambung sejak muat pertama, rantai paralel 3 langkah via API tampil **tanpa refresh**, ruang baru dari sesi lain tampil tanpa refresh, panel 100 todo dirender 342 ms tanpa long task.
+
+**Dua tes basi diperbaiki (bukan bug produk)**:
+
+- `tests/frontend-heavy2-stress.mjs` mengharapkan **111** pemilih kebijakan SettingsOmp (zaman 111 tool) → diperbarui ke **115**; kini 18/18 PASS.
+- `tests/frontend-perf.mjs` mengharapkan polling `/api/state` 3–7× dalam 3,5 dtk (kadens pra-SSE 700 ms); sejak SSE polling sehat melambat ke 5 dtk, jadi ekspektasi diperbarui ke 0–7× **plus** asersi SSE `/api/events` tersambung (listener dipasang sebelum navigasi); kini 34/34 PASS. Satu kegagalan "total long task 678 ms" pada satu run terbukti flake beban VM (run berikutnya 276–289 ms) — ambang tidak diubah.
+
+**Angka produksi ronde 3**: `/api/state` polos **40.743 B** → gzip **10.966 B (−73%)** → brotli **10.482 B (−74%)**, lokal ±3 ms; `/api/tools` = **115** builtin; muatan awal frontend **265 KB** dari 22 aset (total semua chunk 381 KB termasuk chunk malas); render 300 pesan 1,3 dtk / kompak 0,6 dtk, 3000 pesan 4,7 dtk, ketik ±52 ms/karakter pada 3000 pesan (VM 1,5 CPU berbagi dengan pi batch 41), Ctrl+K 632 ms, log tool 500 entri 2,9 dtk.
+
+Deploy: binary dibangun ulang `v1.12.0-dev` (cadangan `musehood-go.bak-20261129-heavy3`), lokal + publik 200, `/api/tools` = 115, brotli + SSE `: terhubung` terverifikasi. Cross-browser: Chromium saja — unduhan Firefox/WebKit terblokir 403 di VM (dicatat jujur). Dirilis sebagai **v1.12.0** (29 Nov 2026, 40/40 asset di GitHub Releases).
+
+## Pendalaman tes 8 kategori backend + 6 kategori frontend (29 Nov 2026, v1.12.0)
+
+Perintah Arman 29 Nov 10:49: tambah/perbarui tests backend (performance/load/stress, security, database, contract, E2E service, unit, API endpoint, integration) lalu frontend (a11y, E2E, unit, visual regression, component & integration, cross-browser & performance). **33 fungsi tes Go baru + 4 benchmark baru** (417 → **450 fungsi tes**, 16 → **20 benchmark**), **2 unit frontend baru** (78 → **80**), **2 component baru** (43 → **45**), skrip baru `tests/frontend-e2e-chains.mjs` **10 PASS** + baseline visual baru `pengaturan-rantai`. Suite Go penuh hijau (210 dtk), subset `-race` tes baru bersih, `govulncheck` **0 kerentanan**, `go vet` bersih, `svelte-check` 0 error, visual 12, a11y 19, e2e 21 — semua hijau.
+
+**Backend** (`tests8_unit_perf_test.go`, `tests8_security_db_test.go`, `tests8_contract_api_test.go`, `tests8_e2e_integration_test.go`):
+
+- **Unit**: stemming ID+EN bertemu di akar sama (`menyimpan`/`penyimpanan` → `impan`; akar minimum 4 huruf menjaga `kucing`/`cats`), fitur trigram TF-IDF, `validChainCondition` (terima/tolak), negosiasi encoding kasus tepi (huruf besar, q rusak → 1, wildcard berbobot), `firstSentenceExcerpt` aman rune, kosinus sparse == padat.
+- **Performance/load/stress**: benchmark baru — fan-out SSE 64 pelanggan **11,7 µs/op**, evaluasi kondisi rantai **33,8 ns/op**, skor sparse **9,6 µs/op**, pindai inbox hub 200 **903 ns/op** (recall semantik 500 tetap ±10,7 ms/op); stress 40 pelanggan SSE konkuren menerima event yang sama tanpa memblokir; cap antrean hub 200 (tertua dibuang); ringkasan memori pada ambang bawaan 300/200/5 dengan 305 memori (200 terbaru utuh).
+- **Security**: `/api/events` di belakang gerbang PIN (401 persis `{"error":"PIN diperlukan"}` tanpa sesi, stream terbuka dengan sesi); injeksi state GitHub (`open&per_page=999`, `../admin`, dsb.) ditolak allowlist dan server GitHub tidak pernah dipanggil; batas 5 hop redirect SSRF + hop ke alamat privat/metadata ditolak.
+- **Database**: SQLite konkuren 4 penulis × 25 simpan/muat tanpa error + berkas WAL ada; catatan delegasi hub bertahan lintas restart; simpan atomik tidak menyisakan `.tmp` dan `data.json` selalu sah; ambang ringkasan memori sesuai kontrak.
+- **Contract**: `/api/tools` = 115 builtin termasuk 4 tool pendalaman; payload SSE JSON `{type, roomId, at RFC3339}` + baris `event: state`; `/api/backup` utuh dengan semua rahasia dikosongkan + header unduhan; rantai berfield pendalaman terbaca kembali utuh.
+- **API endpoint**: header SSE (`text/event-stream`, `no-cache`, `X-Accel-Buffering: no`, baris `: terhubung`); validasi field rantai baru di endpoint (retries/grup/backoff/kondisi/cron/ruang jadwal → 400 berpesan); state `closed`/`all` GitHub diteruskan; pelanggan SSE lambat (buffer penuh) dilewati tanpa memblokir.
+- **E2E service**: skenario delegasi hub penuh (delegate → selesai → hasil di `/api/state` → daftar delegasi; tolak diri sendiri/kursi gaib); memori pribadi + ringkasan paksa + recall semantik; rantai grup paralel + retry (sukses percobaan ke-3) + kondisi tak terpenuhi dilewati, lewat API.
+- **Integration**: perubahan settings + pembuatan rantai menyiarkan SSE (hook `persistLocked`); `memory_retain` memicu ringkasan otomatis; rantai lalu hub berbagi state ruang; `/api/state` brotli/gzip/polos mengurai ke JSON yang sama.
+
+**Bug ditemukan + diperbaiki**: pemotongan teks per byte yang bisa merusak UTF-8 di `hub_message` (batas 4000) dan `memory_retain` (batas 2000) diganti `truncateRunes` — konsisten dengan `hub_delegate` yang sudah rune-safe sejak audit ulang. Masing-masing punya tes regresi (`TestSecurityHubMessageUTF8Truncation`, `TestSecurityMemoryRetainUTF8Truncation`).
+
+**Frontend**:
+
+- **Unit** (`chat.test.mjs` +2): SSE ditutup permanen karena pelanggan penuh (503/CLOSED) disambung ulang tepat sekali dan throttle 5 dtk menahan berikutnya; error saat CONNECTING/OPEN tidak memicu sambung-ulang manual (browser mencoba sendiri).
+- **Component & integration** (`chains-components.test.mjs` +2): SettingsChains merender daftar rantai + kontrol berlabel aksesibel; form buat hanya menawarkan kursi gateway dan tombol hapus langkah hanya bila > 1 langkah.
+- **E2E + a11y + visual + perf** (`tests/frontend-e2e-chains.mjs`, 10 PASS): buat rantai 3 langkah lewat UI, hapus langkah tengah — nilai langkah lain tidak bergeser (regresi key identitas objek); simpan + jalankan rantai dari UI; axe bagian Rantai prompt terang + gelap bersih; baseline visual `pengaturan-rantai` baru (stabil 0,000%); login PIN lewat UI lalu perubahan state dari sesi lain tampil tanpa refresh (SSE tersambung ulang); muatan awal **265 KB** < 350 KB, siap ±1,3 dtk. Cross-browser: Chromium saja — unduhan Firefox/WebKit terblokir 403 di VM (dicatat jujur, sama seperti ronde sebelumnya).
+
+Deploy: binary dibangun ulang `v1.12.0-dev` (cadangan `musehood-go.bak-20261129-tests8`), lokal + publik 200, `/api/tools` = 115, SSE `: terhubung` terverifikasi, E2E chains hijau ulang terhadap binary baru. Belum commit/push/release.
+
+## Audit ulang 2 skill Svelte terhadap frontend SSE (29 Nov 2026, belum dirilis)
+
+2 skill yang sama (`svelte-code-writer` + `svelte-core-bestpractices`) diterapkan ulang satu per satu ke frontend sesudah integrasi SSE (EventSource + debounce 150 ms + fallback polling) dan audit Go ulang. Autofixer `@sveltejs/mcp` dijalankan ke semua komponen `.svelte` + `chat.svelte.ts`: tidak ada `issues` tersisa (satu-satunya issue di `+page.svelte` — `messages` bukan `$state` — terverifikasi false positive: referensi DOM yang hanya dibaca imperatif untuk scroll/querySelector, kini diberi komentar penjelas). **1 unit frontend baru** (77 → **78**); `svelte-check` 0 error (1 peringatan lama yang sama), unit 78, component 43, visual 12 (baseline tidak berubah — perubahan non-visual), e2e 21 + e2e-settings 20 + e2e-depth-settings 10. Backend tidak disentuh (417 fungsi tes Go tetap).
+
+Temuan + perbaikan:
+
+- **svelte-core-bestpractices / SSE**: EventSource yang menerima respons bukan 200 (401 saat PIN belum login — `/api/events` di belakang `authorizeAPI` — atau 503 saat pelanggan SSE penuh) ditutup **permanen** oleh browser tanpa sambung-ulang otomatis, sehingga pengguna ber-PIN tidak pernah mendapat SSE sesudah login (polling tetap 700 ms sampai halaman dimuat ulang). Diperbaiki di `chat.svelte.ts`: setup SSE diekstrak ke `connectSSE()` dan polling kini memanggil `maybeReconnectSSE()` sesudah refresh — menyambung ulang bila `readyState === CLOSED`, paling cepat tiap 5 dtk, dan hanya saat `pinRequired` false. Tes regresi baru: SSE tidak disambung ulang selama PIN diperlukan, disambung ulang sesudah login.
+- **svelte-core-bestpractices / cleanup**: `+page.svelte` membuang fungsi cleanup dari `chat.startPolling()` (listener window + EventSource tidak pernah dilepas bila komponen dihancurkan/remount). Kini cleanup dikembalikan dari `onMount`.
+- **svelte-core-bestpractices / keyed each**: langkah rantai yang bisa diedit di `SettingsChains` memakai key indeks → diganti key identitas objek `(step)` agar DOM input (fokus/karet) mengikuti langkahnya saat langkah tengah dihapus. Key indeks lain (token CodeBlock, tag model, nama hari, urutan template) dinilai aman: daftar statis/tampilan-saja atau nilai bisa berulang sehingga tidak ada identitas stabil.
+- **Dinilai sesuai/disengaja (tidak diubah)**: `Set`/`Map` non-reaktif di `chat.svelte.ts` (buku catatan internal — SvelteSet/SvelteMap justru salah); `bind:this` untuk referensi instance komponen (attachments hanya untuk elemen DOM); `$effect` pemuat data panel Pengaturan dengan penjaga non-reaktif (pola hasil audit sebelumnya); `tokens` CodeBlock + `sendSeconds` Composer di `$effect` (highlight asinkron malas + timer interval — kasus sah untuk effect); draft per-ruang di `+page.svelte` (sinkronisasi dari localStorage saat ruang berganti, effect penulis tidak membaca `text`); `createSubscriber` tidak dipakai untuk SSE karena SSE tidak memberi nilai reaktif — ia memicu refresh imperatif, dan siklus hidupnya sudah terikat cleanup `startPolling`.
+
+Deploy: frontend + binary dibangun ulang (cadangan `musehood-go.bak-20261129-svelte-audit2`), lokal + publik 200, `/api/tools` = 115, SSE `: terhubung` terverifikasi. Belum commit/push/release.
+
+## Audit ulang 18 skill Go terhadap kode pendalaman (29 Nov 2026, belum dirilis)
+
+18 skill `golang-*` yang sama diterapkan ulang satu per satu ke kode sesudah 6 pendalaman (tool 115, SSE, brotli/h2c, hub persisten, workflow, memori semantik). **6 tes regresi baru** di `audit2_regression_test.go` (411 → **417 fungsi tes**) + **1 benchmark baru** `BenchmarkSemanticSearch500` (15 → **16**). Suite Go penuh hijau (207 dtk), `go vet` bersih, subset `-race` kode baru bersih (SSE, hub, chains, eval, memori), `svelte-check` 0 error, unit 77, component 43.
+
+Temuan + perbaikan:
+
+- **security**: `govulncheck` menemukan 5 kerentanan di `golang.org/x/net` v0.57.0 (dependensi baru untuk h2c). Diperbaiki dengan mengganti `h2c.NewHandler` (deprecated, SA1019) ke `http.Server.Protocols` + `SetUnencryptedHTTP2` bawaan stdlib di `main.go` dan tes — dependensi x/net terbuang seluruhnya, `govulncheck` kini **0 kerentanan**. SSE `/api/events` terverifikasi di belakang `authorizeAPI`; state GitHub issues/PRs divalidasi allowlist sebelum masuk URL; SSRF `browser_capture` memakai `checkPublicURL` yang sama.
+- **lint/refactoring**: 3 dead code dari refactor pendalaman dihapus (`acceptsGzip` di `compress.go`, `lspServerCommand` + `startLSP` di `tools_lsp.go`); 4 SA4006 lama di tes diperbaiki (nilai tertimpa sebelum dipakai). Sisa staticcheck hanya ST1013 (literal 401 di tes) dan ST1005 (string error Bahasa Indonesia yang memang ditampilkan ke pengguna — disengaja).
+- **code-style**: `gofmt` pada `http.go`, `tools_hub.go`, `memory_semantic_test.go`.
+- **context/design-patterns**: retry langkah rantai kini memeriksa pembatalan konteks antar percobaan juga tanpa backoff; pesan langkah yang dibatalkan kini difinalkan sebagai error (sebelumnya tersangkut "typing" selamanya — ditemukan oleh tes regresi baru); jadwal rantai yang gagal permanen (ruang dihapus) memajukan `NextRunAt` alih-alih dicoba ulang tiap tick.
+- **safety**: pemotongan teks per byte yang bisa merusak UTF-8 diganti per rune (sub-tugas delegasi hub 4000, teks ringkasan memori 2000); `memoryCosine` menjaga beda panjang vektor; akumulasi keluaran parsial eval dibatasi 1 MiB (`evalPartialLimit`); pelanggan SSE dibatasi 64 koneksi (`sseMaxSubscribers`, selebihnya 503).
+- **error-handling**: kegagalan `saveLocked` di jalur delegasi hub kini dicatat ke log (2 titik di `runHubDelegation`).
+- **modernize**: `itoa` buatan tangan → `strconv.Itoa`; h2c → `Protocols` (di atas).
+- **performance/benchmark**: recall semantik 500 memori terukur 14,9 ms/op + 9,1 MB/op → dioptimalkan dengan cache fitur per memori (`memoryFeatureCache`, kunci menyertakan teks) + skor sparse tanpa vektor padat per dokumen → **10,2 ms/op + 4,9 MB/op**, hasil skor identik (tes memori lama tetap hijau).
+- **concurrency**: subset `-race` atas tes SSE/hub/chains/eval/memori bersih; `a.wg.Go` delegasi memakai konteks aplikasi, `finish` memeriksa `a.closed`.
+- **database/cli/documentation/naming/testing**: SQLite `busy_timeout(5000)` + WAL utuh; `parseConfig` tetap membungkus error `%w`; `doc.go` + komentar Bahasa Indonesia di kode baru; penamaan konsisten (`hubMessageRecord`, `hubDelegation`, `sseSubscriber`); tes baru mengikuti pola fixture yang ada. Catatan jujur: suite tidak memakai `t.Parallel`/`goleak` (pola lama, tidak diubah audit ini).
+
+Deploy: binary dibangun ulang (cadangan `musehood-go.bak-20261129-audit2`), lokal + publik 200, `/api/tools` = 115, brotli + SSE terverifikasi. Belum commit/push/release.
+
+## Pendalaman 6 item: tool, memori, workflow, hub, brotli/HTTP2, SSE (29 Nov 2026, belum dirilis)
+
+**22 fungsi tes Go baru** (389 → **411**) + **1 unit frontend baru** (76 → **77**); total tool bawaan 111 → **115**. Suite Go penuh hijau (208 dtk), `go vet` bersih, `svelte-check` 0 error, unit 77, component 43.
+
+- **Tool agen** (`tools_deep_test.go`, 5 tes): `browser_capture` CDP `Page.captureScreenshot` PNG asli (viewport + seluruh halaman; loopback ditolak SSRF di jalur tool, plumbing diuji langsung); LSP multi-server per bahasa (`settings.lspServers` boleh berisi beberapa perintah dipisah `;` — dua server palsu, definisi digabung, referensi didedupe, diagnostik digabung; rename memakai server pertama); eval streaming (kernel Python/JS mengirim baris `{"partial":...}` segera — partial pertama tiba jauh sebelum panggilan selesai, keluaran parsial tidak hilang saat timeout); debug breakpoint bersyarat (payload DAP `condition`, fake DAP menerima); `github_read` tambah `issues`/`prs` (server palsu: daftar + label PR di dalam daftar issue + branch head→base + validasi state).
+- **Memori agen** (`memory_semantic_test.go`, 4 tes): recall semantik lokal TF-IDF hashed (1024 dimensi, stemming awalan/akhiran Indonesia+Inggris + trigram karakter, cosine) menemukan entri terkait walau kata beda; scope per kursi (`pribadi:` hanya untuk kursi pemilik, sisanya bersama); ringkasan otomatis entri tua (ambang 300, simpan 200 segar, grup ≥5 per tag+scope, ekstraktif kalimat pertama bertag `ringkasan`) tidak menyentuh yang segar; `memory_edit summarize` memaksa ringkasan. `TestHeavy2MemoryFIFO500` disesuaikan (ringkasan mengompresi sebelum FIFO).
+- **Workflow/rantai** (`chains_deep_test.go`, 6 tes): langkah paralel fan-out/fan-in (grup sama jalan konkuren — konkurensi maks ≥2 terukur, keluaran digabung berlabel `[kursi]`); kondisi per langkah (`contains:`/`notcontains:`/`equals:`/`notempty`/`empty` atas keluaran sebelumnya, langkah dilewati meneruskan keluaran); retry per langkah 0–3 + backoff linear (HTTP 400 dipakai agar retry internal gateway tidak ikut — sukses di percobaan ke-3, habis = gagal + langkah berikut dibatalkan, retries=9 ditolak); jadwal cron 5-field di dalam aplikasi (`schedule`/`scheduleInput`/`scheduleRoomId`, dijalankan ticker internal zona Asia/Jakarta, `nextRunAt` maju).
+- **Hub antar-kursi** (`tools_hub_deep_test.go`, 3 tes): antrean pesan persisten di data (tahan restart state, maks 200); `hub_delegate` asinkron menjalankan sub-tugas di kursi tujuan dan memposting hasil ke ruang; `hub_delegation` melaporkan status selesai/gagal; `hub_inbox` membaca + menandai terkirim.
+- **Brotli + HTTP/2** (`compress_brotli_test.go`): negosiasi `Accept-Encoding` (q dihormati, `br` didahulukan saat seri, `q=0` jatuh ke gzip/polos); brotli untuk JSON API + aset statis dengan ETag per-encoding + 304; h2c HTTP/2 di atas HTTP polos (`golang.org/x/net/http2/h2c`) terverifikasi proto 2 + HTTP/1.1 tetap jalan. Terukur pada badan uji repetitif 4.013 B: brotli **47 B** vs gzip 81 B; aset 3.200 B: brotli **53 B** vs gzip 89 B. Dependensi baru `github.com/andybalholm/brotli` + `golang.org/x/net` (di module cache, build `GOPROXY=off` jalan).
+- **SSE** (`events_test.go`, 4 tes + 1 unit frontend): `/api/events` menyiarkan event `{"type":"state","roomId":...}` tiap state berubah (hook `persistLocked` — semua jalur simpan, dibatasi ~5/dtk dengan trailing flush); pelanggan putus dibersihkan; heartbeat komentar `: ping` (20 dtk produksi); ledakan 50 broadcast tidak memblokir. Frontend `EventSource` me-refetch state (debounce 150 ms), polling melambat 700 ms → 5 dtk saat SSE sehat, dan kembali cepat segera saat SSE error (timer dipasang ulang — bug fallback lambat ditemukan + diperbaiki lewat tes unit).
 
 ## Audit 18 skill Go + 2 skill Svelte, gzip aset + skeleton (28 Nov 2026, v1.11.0)
 

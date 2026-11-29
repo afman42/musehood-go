@@ -52,6 +52,11 @@ func openStore(dir string) (dataStore, error) {
 // (dibuat langsung di tes) jatuh ke berkas JSON seperti perilaku lama.
 // Pemanggil wajib memegang a.mu.
 func (a *App) persistLocked(d data) error {
+	// Siarkan perubahan state ke pelanggan SSE (non-blocking,
+	// dibatasi laju di broadcastEvent). Semua jalur simpan melewati
+	// fungsi ini, jadi hook di sini mencakup pesan, job, settings,
+	// dan tool sekaligus.
+	a.broadcastEvent("state", d.ActiveRoomID)
 	if a.store != nil {
 		return a.store.save(d)
 	}

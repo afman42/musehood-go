@@ -28,7 +28,10 @@
   import type ShortcutHelpDialogType from '../../lib/ShortcutHelpDialog.svelte';
   import type RoomDialogType from '../../lib/RoomDialog.svelte';
 
-  // Referensi DOM.
+  // Referensi DOM. Sengaja BUKAN $state: hanya dibaca imperatif
+  // (scrollTo/querySelector di callback & handler), tidak pernah di
+  // $effect/$derived/template — peringatan non_reactive_update dari
+  // svelte-check untuk baris ini adalah false positive yang terverifikasi.
   let messages: HTMLElement;
   let settingsPanel = $state<ReturnType<typeof SettingsType>>();
   let mentionDialog = $state<ReturnType<typeof MentionDialogType>>();
@@ -222,7 +225,10 @@
     // menyentuhnya).
     document.getElementById('app-skeleton')?.remove();
     document.getElementById('app-skeleton-status')?.remove();
-    chat.startPolling();
+    // Cleanup polling/SSE dikembalikan ke onMount agar listener window
+    // dan koneksi EventSource benar-benar dilepas bila komponen
+    // dihancurkan (remount/HMR) — sebelumnya fungsi cleanup dibuang.
+    const stopPolling = chat.startPolling();
     if ('serviceWorker' in navigator) {
       navigator.serviceWorker.register('/sw.js').catch(() => { /* PWA opsional */ });
     }
@@ -245,6 +251,7 @@
     const ric = (window as { requestIdleCallback?: (cb: () => void, opts?: { timeout: number }) => void }).requestIdleCallback;
     if (ric) ric(prefetchDialogs, { timeout: 5000 });
     else setTimeout(prefetchDialogs, 2500);
+    return stopPolling;
   });
 
   function handleShortcut(event: KeyboardEvent) {

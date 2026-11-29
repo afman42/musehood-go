@@ -105,7 +105,16 @@ func run() error {
 
 	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
 	defer stop()
-	server := &http.Server{Handler: app, ReadHeaderTimeout: 5 * time.Second, ReadTimeout: 30 * time.Second, IdleTimeout: 90 * time.Second}
+	// HTTP/2 cleartext (h2c prior-knowledge) di atas listener polos
+	// lewat http.Server.Protocols (stdlib; menggantikan paket h2c
+	// x/net yang deprecated); klien HTTP/1.1 tetap dilayani handler
+	// yang sama. Di atas TLS, net/http mengaktifkan HTTP/2 otomatis
+	// — server ini berjalan di belakang tunnel sehingga listener-nya
+	// polos.
+	protocols := &http.Protocols{}
+	protocols.SetHTTP1(true)
+	protocols.SetUnencryptedHTTP2(true)
+	server := &http.Server{Handler: app, Protocols: protocols, ReadHeaderTimeout: 5 * time.Second, ReadTimeout: 30 * time.Second, IdleTimeout: 90 * time.Second}
 	serveDone := make(chan error, 1)
 	go func() { serveDone <- server.Serve(listener) }()
 	log.Printf("Musehood Go berjalan di http://%s", listener.Addr())

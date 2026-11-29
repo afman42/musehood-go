@@ -54,7 +54,7 @@ func TestBranchingIsolated(t *testing.T) {
 	}
 	// Kirim pesan di branch.
 	f.api("POST", "/api/message", object{"text": "@M01 di branch"}, 202)
-	msgs = f.finish(3)
+	_ = f.finish(3)
 	roomID := s["activeRoomId"].(string)
 	// Kembali ke main: hanya 2 pesan asli.
 	f.api("POST", "/api/rooms/"+roomID+"/branch", object{"branchId": "main"}, 200)

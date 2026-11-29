@@ -24,6 +24,8 @@ import (
 	"strings"
 	"sync"
 	"time"
+
+	"github.com/andybalholm/brotli"
 )
 
 // Options adalah konfigurasi konstruktor App. Nilai kosong memakai
@@ -85,6 +87,14 @@ type App struct {
 	// (fitur 7), hanya di memori.
 	breakerMu sync.Mutex
 	breakers  map[string]*circuitBreaker
+	// sseMu/sseSubs adalah pelanggan SSE /api/events (sinkronisasi
+	// state realtime); sseLast/ssePending* membatasi laju siaran.
+	sseMu          sync.Mutex
+	sseSubs        map[*sseSubscriber]bool
+	sseLast        time.Time
+	ssePendingType string
+	ssePendingRoom string
+	sseTimerOn     bool
 	// parallelRemaining menghitung langkah paralel yang belum selesai
 	// per pekerjaan (fitur 15).
 	parallelRemaining map[*job]int
@@ -110,6 +120,8 @@ type App struct {
 	// berkas; aset tertanam tidak berubah selama proses hidup sehingga
 	// kompresi cukup sekali per berkas.
 	gzipCache sync.Map
+	// brotliCache sama seperti gzipCache, untuk hasil brotli.
+	brotliCache sync.Map
 }
 type apiError struct {
 	status  int
@@ -361,6 +373,10 @@ func (a *App) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		a.restore(w, r)
 		return
 	}
+	if r.URL.Path == "/api/events" {
+		a.serveEvents(w, r)
+		return
+	}
 	if isAPI {
 		status, value, err := a.api(w, r)
 		a.writeJSON(w, r, status, value, err)
@@ -380,7 +396,7 @@ func (a *App) writeJSON(w http.ResponseWriter, r *http.Request, status int, valu
 		value, _ = json.Marshal(map[string]string{"error": a.redactLocked(publicError(err))})
 		a.mu.Unlock()
 	}
-	body := gzipJSONBody(w, r, append(value, '\n'))
+	body := compressJSONBody(w, r, append(value, '\n'))
 	w.WriteHeader(status)
 	_, _ = w.Write(body)
 }
@@ -396,31 +412,6 @@ var gzipWriterPool = sync.Pool{New: func() any {
 	return zw
 }}
 
-// gzipJSONBody mengompresi badan JSON utuh bila klien menerima gzip
-// dan ukurannya melewati ambang. Hanya dipakai untuk respons yang
-// badannya sudah lengkap (writeJSON, cadangan): jalur streaming
-// gateway→server (gatewayStream) dan polling frontend tidak melewati
-// fungsi ini, jadi tidak ada event yang tertahan buffer. Bila hasil
-// gzip tidak lebih kecil, badan asli dikembalikan apa adanya.
-func gzipJSONBody(w http.ResponseWriter, r *http.Request, body []byte) []byte {
-	if r == nil || len(body) <= apiGzipThreshold || !acceptsGzip(r) {
-		return body
-	}
-	var buf bytes.Buffer
-	zw := gzipWriterPool.Get().(*gzip.Writer)
-	zw.Reset(&buf)
-	_, werr := zw.Write(body)
-	cerr := zw.Close()
-	gzipWriterPool.Put(zw)
-	if werr != nil || cerr != nil || buf.Len() >= len(body) {
-		return body
-	}
-	h := w.Header()
-	h.Set("Content-Encoding", "gzip")
-	h.Add("Vary", "Accept-Encoding")
-	h.Set("Content-Length", strconv.Itoa(buf.Len()))
-	return buf.Bytes()
-}
 func (a *App) jsonLocked(v any) json.RawMessage {
 	raw, err := json.Marshal(a.safeLocked(v))
 	if err != nil {
@@ -1747,34 +1738,7 @@ func (a *App) serveStatic(w http.ResponseWriter, r *http.Request) {
 	a.serveEmbedded(w, r, "index.html", a.index)
 }
 
-// acceptsGzip memeriksa Accept-Encoding: true bila klien menerima gzip
-// (token "gzip", atau "*" bila gzip tidak disebut, dengan q bukan 0).
-func acceptsGzip(r *http.Request) bool {
-	gzipQ, starQ := -1.0, -1.0
-	for _, part := range strings.Split(r.Header.Get("Accept-Encoding"), ",") {
-		token, params, _ := strings.Cut(strings.TrimSpace(part), ";")
-		q := 1.0
-		for _, p := range strings.Split(params, ";") {
-			if v, ok := strings.CutPrefix(strings.TrimSpace(p), "q="); ok {
-				if f, err := strconv.ParseFloat(v, 64); err == nil {
-					q = f
-				}
-			}
-		}
-		switch strings.ToLower(token) {
-		case "gzip":
-			gzipQ = q
-		case "*":
-			starQ = q
-		}
-	}
-	if gzipQ >= 0 {
-		return gzipQ > 0
-	}
-	return starQ > 0
-}
-
-// compressibleAsset melaporkan apakah tipe berkas layak di-gzip.
+// compressibleAsset melaporkan apakah tipe berkas layak dikompresi.
 // Format yang sudah terkompresi (gambar raster, zip, font woff2, video)
 // sengaja tidak termasuk.
 func compressibleAsset(name string) bool {
@@ -1800,6 +1764,21 @@ func (a *App) gzippedAsset(name string, raw []byte) []byte {
 	return gz
 }
 
+// brotliedAsset mengembalikan hasil brotli aset tertanam (level
+// terbaik; aset statis dikompresi sekali lalu di-cache).
+func (a *App) brotliedAsset(name string, raw []byte) []byte {
+	if v, ok := a.brotliCache.Load(name); ok {
+		return v.([]byte)
+	}
+	var buf bytes.Buffer
+	bw := brotli.NewWriterLevel(&buf, brotli.BestCompression)
+	_, _ = bw.Write(raw)
+	_ = bw.Close()
+	br := buf.Bytes()
+	a.brotliCache.Store(name, br)
+	return br
+}
+
 func contentETag(b []byte) string {
 	sum := sha256.Sum256(b)
 	return `"` + hex.EncodeToString(sum[:8]) + `"`
@@ -1816,15 +1795,21 @@ func matchETag(header, etag string) bool {
 }
 
 // serveEmbedded melayani aset frontend tertanam (index.html dan isi
-// build/) dengan kompresi gzip — hanya bila klien menerima, tipe
-// kompresibel, ukuran >1 KB, dan tanpa header Range — plus ETag agar
-// revalidasi murah (304). Jalur non-gzip memakai http.ServeContent
-// sehingga Range/HEAD/precondition tetap benar.
+// build/) dengan kompresi brotli/gzip — hanya bila klien menerima,
+// tipe kompresibel, ukuran >1 KB, dan tanpa header Range — plus ETag
+// agar revalidasi murah (304). Jalur tanpa kompresi memakai
+// http.ServeContent sehingga Range/HEAD/precondition tetap benar.
 func (a *App) serveEmbedded(w http.ResponseWriter, r *http.Request, name string, raw []byte) {
 	w.Header().Add("Vary", "Accept-Encoding")
-	if compressibleAsset(name) && len(raw) > 1024 && r.Header.Get("Range") == "" && acceptsGzip(r) {
-		gz := a.gzippedAsset(name, raw)
-		etag := contentETag(gz)
+	encoding := negotiateEncoding(r)
+	if compressibleAsset(name) && len(raw) > 1024 && r.Header.Get("Range") == "" && encoding != "" {
+		var compressed []byte
+		if encoding == "br" {
+			compressed = a.brotliedAsset(name, raw)
+		} else {
+			compressed = a.gzippedAsset(name, raw)
+		}
+		etag := contentETag(compressed)
 		w.Header().Set("ETag", etag)
 		if matchETag(r.Header.Get("If-None-Match"), etag) {
 			w.WriteHeader(http.StatusNotModified)
@@ -1837,13 +1822,13 @@ func (a *App) serveEmbedded(w http.ResponseWriter, r *http.Request, name string,
 				w.Header().Set("Content-Type", http.DetectContentType(raw))
 			}
 		}
-		w.Header().Set("Content-Encoding", "gzip")
-		w.Header().Set("Content-Length", strconv.Itoa(len(gz)))
+		w.Header().Set("Content-Encoding", encoding)
+		w.Header().Set("Content-Length", strconv.Itoa(len(compressed)))
 		if r.Method == http.MethodHead {
 			w.WriteHeader(http.StatusOK)
 			return
 		}
-		_, _ = w.Write(gz)
+		_, _ = w.Write(compressed)
 		return
 	}
 	w.Header().Set("ETag", contentETag(raw))

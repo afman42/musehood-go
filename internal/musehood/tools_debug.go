@@ -37,6 +37,9 @@ const debugMissingError = "Error: delve (dlv) tidak ditemukan di server. Pasang 
 type debugBreakpoint struct {
 	Path string
 	Line int
+	// Condition adalah ekspresi bersyarat DAP (opsional): breakpoint
+	// hanya berhenti bila ekspresi bernilai benar di program target.
+	Condition string
 }
 
 type debugSession struct {
@@ -198,6 +201,20 @@ func (s *debugSession) describeStop() string {
 	return fmt.Sprintf("Program berhenti di %s:%d (%s). Gunakan debug_inspect untuk variabel, debug_step untuk melanjutkan.", projectRel(s.projectDir, path), int(line), name)
 }
 
+// breakpointPoints mengubah daftar breakpoint satu berkas menjadi
+// payload DAP SourceBreakpoint (dengan condition bila ada).
+func breakpointPoints(bps []debugBreakpoint) []map[string]any {
+	points := make([]map[string]any, 0, len(bps))
+	for _, bp := range bps {
+		point := map[string]any{"line": bp.Line}
+		if bp.Condition != "" {
+			point["condition"] = bp.Condition
+		}
+		points = append(points, point)
+	}
+	return points
+}
+
 // queueBreakpointRequests mengirim setBreakpoints per berkas tanpa
 // menunggu respons (dipakai handshake launch); mengembalikan seq-nya.
 func (s *debugSession) queueBreakpointRequests() []int {
@@ -207,13 +224,9 @@ func (s *debugSession) queueBreakpointRequests() []int {
 	}
 	var seqs []int
 	for path, bps := range byFile {
-		points := make([]map[string]any, 0, len(bps))
-		for _, bp := range bps {
-			points = append(points, map[string]any{"line": bp.Line})
-		}
 		seqs = append(seqs, s.send("setBreakpoints", map[string]any{
 			"source":      map[string]any{"path": path},
-			"breakpoints": points,
+			"breakpoints": breakpointPoints(bps),
 		}))
 	}
 	return seqs
@@ -229,13 +242,9 @@ func (s *debugSession) sendBreakpoints() string {
 	}
 	var notes []string
 	for path, bps := range byFile {
-		points := make([]map[string]any, 0, len(bps))
-		for _, bp := range bps {
-			points = append(points, map[string]any{"line": bp.Line})
-		}
 		seq := s.send("setBreakpoints", map[string]any{
 			"source":      map[string]any{"path": path},
-			"breakpoints": points,
+			"breakpoints": breakpointPoints(bps),
 		})
 		body, err := s.waitResponse(seq, 10*time.Second)
 		if err != nil {
@@ -437,12 +446,20 @@ func (a *App) toolDebugBreakpoint(ctx context.Context, arg string) string {
 	project, rest := parseProjectArg(arg)
 	lines := strings.Split(rest, "\n")
 	if len(lines) < 2 {
-		return "Error: format debug_breakpoint — baris pertama path file, baris kedua nomor baris."
+		return "Error: format debug_breakpoint — baris pertama path file, baris kedua nomor baris, baris ketiga (opsional) kondisi \"if <ekspresi>\"."
 	}
 	rel := strings.TrimSpace(lines[0])
 	line, err := strconv.Atoi(strings.TrimSpace(lines[1]))
 	if err != nil || line < 1 {
 		return "Error: nomor baris harus angka >= 1."
+	}
+	condition := ""
+	if len(lines) > 2 {
+		condition = strings.TrimSpace(strings.Join(lines[2:], "\n"))
+		condition = strings.TrimSpace(strings.TrimPrefix(condition, "if "))
+		if len(condition) > 500 {
+			return "Error: kondisi breakpoint maksimal 500 karakter."
+		}
 	}
 	session := debugSessionFor(ctx)
 	if session == nil {
@@ -454,10 +471,13 @@ func (a *App) toolDebugBreakpoint(ctx context.Context, arg string) string {
 	}
 	session.mu.Lock()
 	defer session.mu.Unlock()
-	session.breakpoints = append(session.breakpoints, debugBreakpoint{Path: full, Line: line})
+	session.breakpoints = append(session.breakpoints, debugBreakpoint{Path: full, Line: line, Condition: condition})
 	note := session.sendBreakpoints()
 	if note == "" {
 		note = "breakpoint tercatat"
+	}
+	if condition != "" {
+		return fmt.Sprintf("Breakpoint bersyarat %s:%d dipasang (if %s) (%s).", rel, line, condition, note)
 	}
 	return fmt.Sprintf("Breakpoint %s:%d dipasang (%s).", rel, line, note)
 }

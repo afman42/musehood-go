@@ -571,7 +571,7 @@ func (a *App) backup(w http.ResponseWriter, r *http.Request) {
 	w.Header().Set("Content-Type", "application/json; charset=utf-8")
 	// Content-Encoding gzip transparan bagi browser: berkas yang
 	// disimpan tetap JSON utuh, hanya transfernya yang lebih kecil.
-	w.Write(gzipJSONBody(w, r, append(raw, '\n')))
+	w.Write(compressJSONBody(w, r, append(raw, '\n')))
 }
 
 // restore mengganti seluruh data dengan isi file cadangan. Kunci API yang

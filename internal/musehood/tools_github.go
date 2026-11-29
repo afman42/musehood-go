@@ -87,7 +87,7 @@ func parseGitHubRepo(raw string) (string, string, error) {
 func (a *App) toolGitHubRead(ctx context.Context, cfg settings, arg string) string {
 	fields := strings.Fields(arg)
 	if len(fields) < 2 {
-		return "Error: format github_read — \"repo <owner>/<repo>\", \"file <owner>/<repo> <path> [ref]\", \"issue <owner>/<repo> <nomor>\", \"pr <owner>/<repo> <nomor>\", atau \"diff <owner>/<repo> <nomor-pr>\"."
+		return "Error: format github_read — \"repo <owner>/<repo>\", \"file <owner>/<repo> <path> [ref]\", \"issue <owner>/<repo> <nomor>\", \"pr <owner>/<repo> <nomor>\", \"issues <owner>/<repo> [state]\", \"prs <owner>/<repo> [state]\", atau \"diff <owner>/<repo> <nomor-pr>\"."
 	}
 	kind, repoArg := fields[0], fields[1]
 	owner, repo, err := parseGitHubRepo(repoArg)
@@ -178,6 +178,59 @@ func (a *App) toolGitHubRead(ctx context.Context, cfg settings, arg string) stri
 			return truncateToolResult(string(raw))
 		}
 		return truncateToolResult(fmt.Sprintf("#%d %s [%s] oleh @%s\n%s\n\n%s", item.Number, item.Title, item.State, item.User.Login, item.HTMLURL, item.Body))
+	case "issues", "prs":
+		state := "open"
+		if len(fields) > 2 {
+			state = strings.ToLower(fields[2])
+			if state != "open" && state != "closed" && state != "all" {
+				return "Error: state harus open, closed, atau all."
+			}
+		}
+		endpoint := "issues"
+		if kind == "prs" {
+			endpoint = "pulls"
+		}
+		raw, err := a.githubGet(ctx, cfg, "/repos/"+owner+"/"+repo+"/"+endpoint+"?state="+state+"&per_page=10", "application/vnd.github+json")
+		if err != nil {
+			return "Error: " + err.Error()
+		}
+		var items []struct {
+			Number int    `json:"number"`
+			Title  string `json:"title"`
+			State  string `json:"state"`
+			User   struct {
+				Login string `json:"login"`
+			} `json:"user"`
+			HTMLURL     string `json:"html_url"`
+			PullRequest *struct {
+				URL string `json:"url"`
+			} `json:"pull_request,omitempty"`
+			Head *struct {
+				Ref string `json:"ref"`
+			} `json:"head,omitempty"`
+			Base *struct {
+				Ref string `json:"ref"`
+			} `json:"base,omitempty"`
+		}
+		if json.Unmarshal(raw, &items) != nil {
+			return truncateToolResult(string(raw))
+		}
+		if len(items) == 0 {
+			return fmt.Sprintf("Tidak ada %s (%s) di %s/%s.", kind, state, owner, repo)
+		}
+		var out strings.Builder
+		for _, item := range items {
+			label := "issue"
+			if kind == "prs" || item.PullRequest != nil {
+				label = "PR"
+			}
+			extra := ""
+			if item.Head != nil && item.Base != nil {
+				extra = fmt.Sprintf(" (%s -> %s)", item.Head.Ref, item.Base.Ref)
+			}
+			out.WriteString(fmt.Sprintf("- %s #%d %s [%s] oleh @%s%s <%s>\n", label, item.Number, item.Title, item.State, item.User.Login, extra, item.HTMLURL))
+		}
+		return truncateToolResult(strings.TrimSpace(out.String()))
 	case "diff":
 		if len(fields) < 3 {
 			return "Error: format github_read diff <owner>/<repo> <nomor-pr>."

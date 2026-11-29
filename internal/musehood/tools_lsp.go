@@ -49,24 +49,39 @@ var lspLangByExt = map[string]string{
 	".c": "c", ".h": "c", ".cpp": "cpp", ".cc": "cpp", ".hpp": "cpp",
 }
 
-// lspServerCommand mencari perintah language server untuk bahasa:
-// settings.LSPServers lebih dulu, lalu kandidat bawaan di PATH/~/.local/bin.
-func (a *App) lspServerCommand(cfg settings, lang string) (string, []string) {
-	if cmdLine := strings.TrimSpace(cfg.LSPServers[lang]); cmdLine != "" {
-		parts := strings.Fields(cmdLine)
-		if len(parts) > 0 {
-			if resolved := resolveLocalBinary(parts[0]); resolved != "" {
-				return resolved, parts[1:]
+// lspServerCmd adalah satu perintah language server ter-resolve.
+type lspServerCmd struct {
+	command string
+	args    []string
+}
+
+// lspServerCommands mencari SEMUA perintah language server untuk
+// bahasa (multi-server): settings.LSPServers boleh berisi beberapa
+// perintah dipisah ";" (mis. "pylsp; pyright-langserver --stdio");
+// tanpa settings, semua kandidat bawaan yang terpasang dipakai.
+// Hasil query dari semua server digabung oleh tool LSP.
+func (a *App) lspServerCommands(cfg settings, lang string) []lspServerCmd {
+	var out []lspServerCmd
+	if raw := strings.TrimSpace(cfg.LSPServers[lang]); raw != "" {
+		for _, part := range strings.Split(raw, ";") {
+			parts := strings.Fields(strings.TrimSpace(part))
+			if len(parts) == 0 {
+				continue
 			}
-			return parts[0], parts[1:]
+			command := parts[0]
+			if resolved := resolveLocalBinary(command); resolved != "" {
+				command = resolved
+			}
+			out = append(out, lspServerCmd{command: command, args: parts[1:]})
 		}
+		return out
 	}
 	for _, candidate := range lspDefaultServers[lang] {
 		if resolved := resolveLocalBinary(candidate); resolved != "" {
-			return resolved, nil
+			out = append(out, lspServerCmd{command: resolved})
 		}
 	}
-	return "", nil
+	return out
 }
 
 // resolveLocalBinary mencari binary di PATH lalu ~/.local/bin dan
@@ -289,12 +304,33 @@ func (c *lspClient) drainDiagnostics(wait time.Duration) {
 	}
 }
 
-// startLSP menjalankan server LSP untuk proyek dan melakukan handshake.
-func (a *App) startLSP(ctx context.Context, cfg settings, projectDir, lang string) (*lspClient, error) {
-	command, args := a.lspServerCommand(cfg, lang)
-	if command == "" {
+// startLSPServers menjalankan semua server LSP bahasa itu untuk
+// proyek (multi-server). Server yang gagal handshake dilewati; error
+// hanya bila tidak ada satu pun yang berhasil.
+func (a *App) startLSPServers(ctx context.Context, cfg settings, projectDir, lang string) ([]*lspClient, error) {
+	cmds := a.lspServerCommands(cfg, lang)
+	if len(cmds) == 0 {
 		return nil, fmt.Errorf("server LSP %q tidak ditemukan", lang)
 	}
+	var clients []*lspClient
+	var lastErr error
+	for _, cmd := range cmds {
+		client, err := a.startLSPServer(ctx, projectDir, cmd)
+		if err != nil {
+			lastErr = err
+			continue
+		}
+		clients = append(clients, client)
+	}
+	if len(clients) == 0 {
+		return nil, lastErr
+	}
+	return clients, nil
+}
+
+// startLSPServer menjalankan satu server LSP dan melakukan handshake.
+func (a *App) startLSPServer(ctx context.Context, projectDir string, server lspServerCmd) (*lspClient, error) {
+	command, args := server.command, server.args
 	runCtx, cancel := context.WithTimeout(ctx, lspTimeout)
 	cmd := exec.CommandContext(runCtx, command, args...)
 	cmd.Dir = projectDir
@@ -374,8 +410,9 @@ func (c *lspClient) didOpen(uri, lang, text string) {
 	})
 }
 
-// lspOpenProjectFile memvalidasi argumen posisi LSP dan membuka sesi.
-func (a *App) lspOpenProjectFile(ctx context.Context, cfg settings, arg string, needPosition bool) (*lspClient, string, string, string, lspPosition, error) {
+// lspOpenProjectFile memvalidasi argumen posisi LSP dan membuka sesi
+// ke semua server bahasa itu (multi-server).
+func (a *App) lspOpenProjectFile(ctx context.Context, cfg settings, arg string, needPosition bool) ([]*lspClient, string, string, string, lspPosition, error) {
 	project, rest := parseProjectArg(arg)
 	lines := strings.Split(rest, "\n")
 	if len(lines) < 1 || strings.TrimSpace(lines[0]) == "" {
@@ -410,13 +447,40 @@ func (a *App) lspOpenProjectFile(ctx context.Context, cfg settings, arg string, 
 		}
 		pos = lspPosition{Line: line - 1, Character: col - 1}
 	}
-	client, err := a.startLSP(ctx, cfg, dir, lang)
+	clients, err := a.startLSPServers(ctx, cfg, dir, lang)
 	if err != nil {
 		return nil, "", "", "", lspPosition{}, err
 	}
 	uri := "file://" + full
-	client.didOpen(uri, lang, string(raw))
-	return client, dir, rel, uri, pos, nil
+	for _, client := range clients {
+		client.didOpen(uri, lang, string(raw))
+	}
+	return clients, dir, rel, uri, pos, nil
+}
+
+// closeLSPClients menutup semua client LSP.
+func closeLSPClients(clients []*lspClient) {
+	for _, client := range clients {
+		client.close()
+	}
+}
+
+// mergeLSPLocations menggabungkan hasil lokasi dari banyak server,
+// membuang duplikat baris yang sama.
+func mergeLSPLocations(dir string, raws []json.RawMessage) string {
+	seen := map[string]bool{}
+	var lines []string
+	for _, raw := range raws {
+		for _, line := range strings.Split(formatLSPLocations(dir, raw), "\n") {
+			if line == "" || seen[line] {
+				continue
+			}
+			seen[line] = true
+			lines = append(lines, line)
+		}
+	}
+	slices.Sort(lines)
+	return strings.Join(lines, "\n")
 }
 
 func formatLSPLocations(dir string, raw json.RawMessage) string {
@@ -456,21 +520,24 @@ func formatLSPLocation(dir string, loc lspLocation) string {
 
 func (a *App) toolLSPDefinition(ctx context.Context, arg string) string {
 	cfg := a.currentSettings()
-	client, dir, _, uri, pos, err := a.lspOpenProjectFile(ctx, cfg, arg, true)
+	clients, dir, _, uri, pos, err := a.lspOpenProjectFile(ctx, cfg, arg, true)
 	if err != nil {
 		if strings.Contains(err.Error(), "tidak ditemukan") && strings.Contains(err.Error(), "server LSP") {
 			return lspMissingError(lspLangOf(arg))
 		}
 		return "Error: " + err.Error()
 	}
-	defer client.close()
-	raw, err := client.request("textDocument/definition", map[string]any{
-		"textDocument": map[string]any{"uri": uri}, "position": pos,
-	})
-	if err != nil {
-		return "Error: " + err.Error()
+	defer closeLSPClients(clients)
+	var raws []json.RawMessage
+	for _, client := range clients {
+		raw, err := client.request("textDocument/definition", map[string]any{
+			"textDocument": map[string]any{"uri": uri}, "position": pos,
+		})
+		if err == nil && len(raw) > 0 {
+			raws = append(raws, raw)
+		}
 	}
-	out := formatLSPLocations(dir, raw)
+	out := mergeLSPLocations(dir, raws)
 	if out == "" {
 		return "Definisi tidak ditemukan oleh language server."
 	}
@@ -479,22 +546,25 @@ func (a *App) toolLSPDefinition(ctx context.Context, arg string) string {
 
 func (a *App) toolLSPReferences(ctx context.Context, arg string) string {
 	cfg := a.currentSettings()
-	client, dir, _, uri, pos, err := a.lspOpenProjectFile(ctx, cfg, arg, true)
+	clients, dir, _, uri, pos, err := a.lspOpenProjectFile(ctx, cfg, arg, true)
 	if err != nil {
 		if strings.Contains(err.Error(), "server LSP") {
 			return lspMissingError(lspLangOf(arg))
 		}
 		return "Error: " + err.Error()
 	}
-	defer client.close()
-	raw, err := client.request("textDocument/references", map[string]any{
-		"textDocument": map[string]any{"uri": uri}, "position": pos,
-		"context": map[string]any{"includeDeclaration": true},
-	})
-	if err != nil {
-		return "Error: " + err.Error()
+	defer closeLSPClients(clients)
+	var raws []json.RawMessage
+	for _, client := range clients {
+		raw, err := client.request("textDocument/references", map[string]any{
+			"textDocument": map[string]any{"uri": uri}, "position": pos,
+			"context": map[string]any{"includeDeclaration": true},
+		})
+		if err == nil && len(raw) > 0 {
+			raws = append(raws, raw)
+		}
 	}
-	out := formatLSPLocations(dir, raw)
+	out := mergeLSPLocations(dir, raws)
 	if out == "" {
 		return "Referensi tidak ditemukan oleh language server."
 	}
@@ -503,23 +573,29 @@ func (a *App) toolLSPReferences(ctx context.Context, arg string) string {
 
 func (a *App) toolLSPDiagnostics(ctx context.Context, arg string) string {
 	cfg := a.currentSettings()
-	client, _, rel, uri, _, err := a.lspOpenProjectFile(ctx, cfg, arg, false)
+	clients, _, rel, uri, _, err := a.lspOpenProjectFile(ctx, cfg, arg, false)
 	if err != nil {
 		if strings.Contains(err.Error(), "server LSP") {
 			return lspMissingError(lspLangOf(arg))
 		}
 		return "Error: " + err.Error()
 	}
-	defer client.close()
-	client.drainDiagnostics(lspDiagnosticsWait)
-	diags := client.diagnostics[uri]
-	if len(diags) == 0 {
-		return fmt.Sprintf("Tidak ada diagnostik untuk %s.", rel)
-	}
+	defer closeLSPClients(clients)
 	severity := map[int]string{1: "error", 2: "peringatan", 3: "info", 4: "petunjuk"}
-	lines := make([]string, 0, len(diags))
-	for _, d := range diags {
-		lines = append(lines, fmt.Sprintf("%s:%d:%d [%s] %s", rel, d.Range.Start.Line+1, d.Range.Start.Character+1, severity[d.Severity], d.Message))
+	seen := map[string]bool{}
+	var lines []string
+	for _, client := range clients {
+		client.drainDiagnostics(lspDiagnosticsWait)
+		for _, d := range client.diagnostics[uri] {
+			line := fmt.Sprintf("%s:%d:%d [%s] %s", rel, d.Range.Start.Line+1, d.Range.Start.Character+1, severity[d.Severity], d.Message)
+			if !seen[line] {
+				seen[line] = true
+				lines = append(lines, line)
+			}
+		}
+	}
+	if len(lines) == 0 {
+		return fmt.Sprintf("Tidak ada diagnostik untuk %s.", rel)
 	}
 	slices.Sort(lines)
 	return truncateToolResult(strings.Join(lines, "\n"))
@@ -536,14 +612,17 @@ func (a *App) toolLSPRename(ctx context.Context, s seat, arg string) string {
 	if newName == "" || len(newName) > 100 || strings.ContainsAny(newName, " \t\r\n") {
 		return "Error: nama baru tidak valid."
 	}
-	client, dir, rel, uri, pos, err := a.lspOpenProjectFile(ctx, cfg, arg, true)
+	clients, dir, rel, uri, pos, err := a.lspOpenProjectFile(ctx, cfg, arg, true)
 	if err != nil {
 		if strings.Contains(err.Error(), "server LSP") {
 			return lspMissingError(lspLangOf(arg))
 		}
 		return "Error: " + err.Error()
 	}
-	defer client.close()
+	defer closeLSPClients(clients)
+	// Rename memakai server pertama saja (edit dari banyak server
+	// bisa saling menimpa).
+	client := clients[0]
 	raw, err := client.request("textDocument/rename", map[string]any{
 		"textDocument": map[string]any{"uri": uri}, "position": pos, "newName": newName,
 	})

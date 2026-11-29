@@ -59,7 +59,7 @@ func TestEditDeleteReplyReact(t *testing.T) {
 	f.api("POST", "/api/settings", object{"settings": object{"roundRobin": false}}, 200)
 	f.api("POST", "/api/message", object{"text": "@Opus uji"}, 202)
 	ms := f.finish(2)
-	ownerID, replyID := idOf(ms[0]), idOf(ms[1])
+	ownerID, _ := idOf(ms[0]), idOf(ms[1])
 
 	// Edit pesan sendiri (fitur 13: edit menjalankan ulang diskusi, 202).
 	res, _, _ := f.raw("POST", "/api/message/"+ownerID+"/edit", strings.NewReader(`{"text":"@Opus teks baru"}`), "application/json")
@@ -67,7 +67,7 @@ func TestEditDeleteReplyReact(t *testing.T) {
 		t.Fatalf("edit status %d", res)
 	}
 	ms = f.finish(2)
-	replyID = idOf(ms[1])
+	replyID := idOf(ms[1])
 	m := findMessageBy(t, f, func(m object) bool { return idOf(m) == ownerID })
 	if m["text"] != "@Opus teks baru" || m["editedAt"] == nil {
 		t.Fatal(m)

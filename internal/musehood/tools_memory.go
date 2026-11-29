@@ -62,7 +62,7 @@ func formatMemories(memories []durableMemory) string {
 	return strings.TrimSpace(out.String())
 }
 
-func (a *App) toolMemoryRecall(cfg settings, arg string) string {
+func (a *App) toolMemoryRecall(cfg settings, s seat, arg string) string {
 	if !cfg.memoryOn() {
 		return memoryDisabledError()
 	}
@@ -72,11 +72,39 @@ func (a *App) toolMemoryRecall(cfg settings, arg string) string {
 	}
 	a.mu.Lock()
 	defer a.mu.Unlock()
-	hits := searchMemories(a.data.Memories, query, 10)
+	hits := recallMemories(a.data.Memories, query, s.Code, 10)
 	if len(hits) == 0 {
 		return "Tidak ada memori yang cocok."
 	}
 	return truncateToolResult(formatMemories(hits))
+}
+
+// recallMemories menggabungkan pencarian semantik (TF-IDF lokal)
+// dengan pencarian kata kunci persis: hasil semantik lebih dulu
+// (skor tertinggi), lalu hit kata kunci yang belum termasuk.
+// Memori ber-Scope "seat" hanya terlihat oleh kursi pemiliknya.
+func recallMemories(memories []durableMemory, query, seatCode string, limit int) []durableMemory {
+	hits := semanticSearchMemories(memories, query, seatCode, limit)
+	seen := map[string]bool{}
+	for _, m := range hits {
+		seen[m.ID] = true
+	}
+	var visible []durableMemory
+	for _, m := range memories {
+		if memoryVisible(m, seatCode) {
+			visible = append(visible, m)
+		}
+	}
+	for _, m := range searchMemories(visible, query, limit) {
+		if !seen[m.ID] {
+			hits = append(hits, m)
+			seen[m.ID] = true
+		}
+	}
+	if len(hits) > limit {
+		hits = hits[:limit]
+	}
+	return hits
 }
 
 func (a *App) toolMemoryRetain(cfg settings, s seat, arg string) string {
@@ -88,9 +116,17 @@ func (a *App) toolMemoryRetain(cfg settings, s seat, arg string) string {
 	if text == "" {
 		return "Error: format memory_retain — baris pertama teks, baris kedua (opsional) tag dipisah koma."
 	}
-	if len(text) > 2000 {
-		text = text[:2000]
+	// Awalan "pribadi:" menyimpan memori khusus kursi ini (scope seat);
+	// tanpa awalan memori bersifat bersama (shared).
+	scope := ""
+	if strings.HasPrefix(text, "pribadi:") {
+		scope = "seat"
+		text = strings.TrimSpace(strings.TrimPrefix(text, "pribadi:"))
+		if text == "" {
+			return "Error: teks sesudah awalan \"pribadi:\" kosong."
+		}
 	}
+	text = truncateRunes(text, 2000)
 	var tags []string
 	for _, tag := range strings.Split(tagsLine, ",") {
 		if tag = strings.TrimSpace(tag); tag != "" {
@@ -99,18 +135,22 @@ func (a *App) toolMemoryRetain(cfg settings, s seat, arg string) string {
 	}
 	a.mu.Lock()
 	defer a.mu.Unlock()
-	mem := durableMemory{ID: uuid(), Text: text, Tags: tags, SeatCode: s.Code, CreatedAt: now()}
+	mem := durableMemory{ID: uuid(), Text: text, Tags: tags, SeatCode: s.Code, CreatedAt: now(), Scope: scope}
 	a.data.Memories = append(a.data.Memories, mem)
+	a.summarizeMemoriesLocked()
 	if len(a.data.Memories) > maxDurableMemories {
 		a.data.Memories = a.data.Memories[len(a.data.Memories)-maxDurableMemories:]
 	}
 	if err := a.saveLocked(); err != nil {
 		return "Error: gagal menyimpan memori."
 	}
+	if scope == "seat" {
+		return "Memori pribadi kursi tersimpan (id " + mem.ID + ")."
+	}
 	return "Memori tersimpan (id " + mem.ID + ")."
 }
 
-func (a *App) toolMemoryReflect(cfg settings, arg string) string {
+func (a *App) toolMemoryReflect(cfg settings, s seat, arg string) string {
 	if !cfg.memoryOn() {
 		return memoryDisabledError()
 	}
@@ -120,7 +160,7 @@ func (a *App) toolMemoryReflect(cfg settings, arg string) string {
 	}
 	a.mu.Lock()
 	defer a.mu.Unlock()
-	hits := searchMemories(a.data.Memories, topic, 15)
+	hits := recallMemories(a.data.Memories, topic, s.Code, 15)
 	if len(hits) == 0 {
 		return "Belum ada memori terkait topik itu."
 	}
@@ -136,6 +176,15 @@ func (a *App) toolMemoryEdit(cfg settings, arg string) string {
 	a.mu.Lock()
 	defer a.mu.Unlock()
 	switch command {
+	case "summarize":
+		n := a.summarizeMemoriesLockedForce()
+		if n == 0 {
+			return "Tidak ada memori lama yang cukup untuk diringkas (memori segar tidak disentuh)."
+		}
+		if err := a.saveLocked(); err != nil {
+			return "Error: gagal menyimpan."
+		}
+		return fmt.Sprintf("%d memori lama diringkas menjadi entri ringkasan.", n)
 	case "delete":
 		for i := range a.data.Memories {
 			if a.data.Memories[i].ID == rest {
@@ -165,7 +214,7 @@ func (a *App) toolMemoryEdit(cfg settings, arg string) string {
 		}
 		return fmt.Sprintf("Error: memori %q tidak ditemukan.", id)
 	default:
-		return "Error: format memory_edit — \"delete <id>\" atau \"update <id>\\n<teks baru>\"."
+		return "Error: format memory_edit — \"delete <id>\", \"update <id>\\n<teks baru>\", atau \"summarize\"."
 	}
 }
 
@@ -208,6 +257,7 @@ func (a *App) toolLearn(cfg settings, s seat, arg string) string {
 		mem.Text = mem.Text[:2000]
 	}
 	a.data.Memories = append(a.data.Memories, mem)
+	a.summarizeMemoriesLocked()
 	if len(a.data.Memories) > maxDurableMemories {
 		a.data.Memories = a.data.Memories[len(a.data.Memories)-maxDurableMemories:]
 	}

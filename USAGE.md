@@ -1,6 +1,6 @@
 # Panduan Penggunaan Musehood Go
 
-Panduan praktis memakai Musehood Go: grup chat lokal untuk Arman dan tujuh kursi AI (Muse, Opus, Plamo, GLM, Argon, Deepseek, Fable). Rilis terakhir: **v1.11.0** (28 Nov 2026) — [GitHub Releases](https://github.com/afman42/musehood-go/releases/tag/v1.11.0). Lihat juga [README.md](README.md) untuk arsitektur dan [TESTS.md](TESTS.md) untuk cakupan pengujian.
+Panduan praktis memakai Musehood Go: grup chat lokal untuk Arman dan tujuh kursi AI (Muse, Opus, Plamo, GLM, Argon, Deepseek, Fable). Rilis terakhir: **v1.12.0** (29 Nov 2026) — [GitHub Releases](https://github.com/afman42/musehood-go/releases/tag/v1.12.0). Lihat juga [README.md](README.md) untuk arsitektur dan [TESTS.md](TESTS.md) untuk cakupan pengujian.
 
 ## 1. Cara dasar
 
@@ -31,7 +31,7 @@ Semua ada di **Pengaturan grup** (ikon gir). Panel Pengaturan dimuat saat pertam
 | **Server LSP per bahasa** | Pengaturan → panel Tool & memori (`settings.lspServers`) | Go sudah siap dengan `gopls` (bawaan). Bahasa lain: isi perintah language server-nya, mis. `python` → `pylsp`, `typescript` → `typescript-language-server`, `rust` → `rust-analyzer`. Tanpa server terpasang, tool LSP memberi pesan instalasi yang jelas. |
 | **Server MCP** | Pengaturan → Server MCP | Maks **5 server** (nama, perintah, argumen satu per baris, env `KUNCI=nilai` per baris). Tool-nya muncul sebagai `mcp_<server>_<tool>` (maks 50 per server) dan **setiap panggilan butuh persetujuanmu**. Nilai env tidak pernah ditampilkan kembali dan dikosongkan di backup. Daftar tool di-cache 60 detik, jadi server baru bisa butuh ±60 detik untuk muncul. Hanya transport stdio; server berjalan sebagai user aplikasi (tanpa sandbox) — hanya pasang server yang kamu percaya. |
 | **Kebijakan per tool** | Pengaturan → panel Tool & memori (`settings.toolPolicies`) | Tiap tool dapat diset `allow` (langsung jalan), `prompt` (minta persetujuanmu, kind `tool`), atau `deny` (ditolak dengan pesan jelas). Ditegakkan di dispatch, jadi berlaku juga untuk panggilan dari Code Mode `execute`. Selain itu tiap kursi dan tiap ruang dapat menonaktifkan tool tertentu (allowlist). |
-| **Katalog on-demand** | Pengaturan → panel Tool & memori (`settings.onDemandTools`) | Bila aktif, system prompt kursi hanya memuat deskripsi penuh tool inti + daftar nama tool lain; kursi memakai tool `tool_info` untuk membaca deskripsi tool yang dibutuhkan. Hemat token untuk katalog 111 tool. |
+| **Katalog on-demand** | Pengaturan → panel Tool & memori (`settings.onDemandTools`) | Bila aktif, system prompt kursi hanya memuat deskripsi penuh tool inti + daftar nama tool lain; kursi memakai tool `tool_info` untuk membaca deskripsi tool yang dibutuhkan. Hemat token untuk katalog 115 tool. |
 | **Memori durable** | Pengaturan → panel Tool & memori (`settings.memoryEnabled`) | Toggle memori bersama antar-kursi (`memory_recall`/`memory_retain`/`memory_reflect`/`memory_edit`, maks 500 entri). Daftar memori dapat dilihat dan dihapus dari panel yang sama. |
 | **Tool untuk kursi gateway** | Pengaturan (saklar utama) | Mengendalikan semua tool kursi (bawaan aktif). Toggle terpisah **Tool coding (run_code & run_shell)** mengendalikan eksekusi kode/shell di sandbox. |
 | **Skill per kursi** | Pengaturan → Skill aktif | Pilih skill (`SKILL.md`) dari folder lokal, `~/.agents/skills/` (skills.sh), atau `~/.claude/skills/`; badan skill disisipkan ke system prompt kursi. Saklar utama **Skill kursi** mengaktifkan/menonaktifkan semuanya. |
@@ -69,7 +69,7 @@ Aksi yang meminta persetujuan:
 
 Sandbox kode: `run_code`, `run_shell`, `eval`, dan `execute` berjalan di bubblewrap sebagai user `nobody` — filesystem di luar folder `sandbox/` tidak terlihat, tanpa jaringan, batas CPU/memori/proses via cgroup, timeout 10 detik untuk `run_code`/`run_shell` (30 detik untuk `eval`/`execute`), output dibatasi 4.000 karakter.
 
-## 5. Katalog tool (111 tool bawaan)
+## 5. Katalog tool (115 tool bawaan)
 
 Semua tool tunduk pada saklar tool utama, allowlist per kursi dan per ruang, serta kebijakan per tool. Tool proyek bekerja pada proyek bernama di `projects/<nama>/` — awali argumen dengan baris `project:<nama>` (tanpa itu dipakai proyek `default`); path selalu relatif dan tidak boleh keluar dari folder proyek.
 
@@ -142,6 +142,7 @@ Semua tool tunduk pada saklar tool utama, allowlist per kursi dan per ruang, ser
 | `browser_type` | Isi elemen via CDP lalu tekan Enter | `#cari` + teks |
 | `browser_snapshot` | Teks DOM ringkas halaman aktif (judul + teks terlihat) via CDP | — |
 | `browser_tabs` | Daftar / buka (`new <url>`) / tutup (`close <id>`) tab CDP; satu browser per aplikasi, penjaga SSRF tetap berlaku | `new https://contoh.id` |
+| `browser_capture` | Screenshot PNG tab CDP aktif via `Page.captureScreenshot` (baris kedua `full` = seluruh halaman); gambar terlampir pada balasan | URL opsional + `full` |
 
 ### Web & riset
 
@@ -160,7 +161,7 @@ Semua tool tunduk pada saklar tool utama, allowlist per kursi dan per ruang, ser
 
 | Tool | Kegunaan | Contoh argumen |
 | --- | --- | --- |
-| `github_read` | Baca repo/file/issue/PR/diff via REST API (`repo`, `file`, `issue`, `pr`, `diff`); tanpa token hanya publik | `repo afman42/musehood-go` |
+| `github_read` | Baca repo/file/issue/PR/diff via REST API (`repo`, `file`, `issue`, `pr`, `diff`, `issues [state]`, `prs [state]`); tanpa token hanya publik | `prs afman42/musehood-go` |
 | `github_search` | Pencarian kode/issue GitHub via REST API | kata kunci |
 | `github_actions` | Status run GitHub Actions sebuah repo | `afman42/musehood-go` |
 | `github_push` | `git push` proyek lokal ke remote GitHub — **persetujuan pemilik**; token dari Pengaturan | `project:latihan` |
@@ -171,11 +172,11 @@ Semua tool tunduk pada saklar tool utama, allowlist per kursi dan per ruang, ser
 | --- | --- | --- |
 | `ast_grep` | Cari pola sintaks (AST) di proyek via ast-grep (opsional `lang:<bahasa>`) | `project:latihan` + pola |
 | `ast_edit` | Codemod struktural ast-grep: tanpa `apply` hanya pratinjau diff; `apply` mengubah file setelah **persetujuan** + snapshot otomatis | pola → pengganti |
-| `lsp_definition` / `lsp_references` | Definisi/rujukan simbol via language server stdio; server per bahasa dari Pengaturan, bawaan Go → `gopls` | file + posisi |
+| `lsp_definition` / `lsp_references` | Definisi/rujukan simbol via language server stdio; server per bahasa dari Pengaturan (beberapa server dipisah `;` — hasil digabung + didedupe), bawaan Go → `gopls` | file + posisi |
 | `lsp_diagnostics` | Diagnostik file dari language server (`publishDiagnostics`) | file |
 | `lsp_rename` | Ganti nama simbol via LSP `rename` — menerapkan WorkspaceEdit setelah **persetujuan** + snapshot | file + posisi + nama baru |
 | `debug_launch` | Launch program Go proyek di debugger DAP (`dlv dap`, satu sesi per ruang) | `project:latihan` |
-| `debug_breakpoint` | Pasang breakpoint file:baris | `main.go:12` |
+| `debug_breakpoint` | Pasang breakpoint file:baris (baris ketiga opsional `if <ekspresi>` = bersyarat) | `main.go:12` |
 | `debug_step` | `continue` / `next` / `stepIn` / `stepOut` | `next` |
 | `debug_inspect` | StackTrace + variabel sesi debug | — |
 | `debug_stop` | Terminate sesi debug | — |
@@ -184,8 +185,8 @@ Semua tool tunduk pada saklar tool utama, allowlist per kursi dan per ruang, ser
 
 | Tool | Kegunaan | Contoh argumen |
 | --- | --- | --- |
-| `memory_recall` | Cari memori durable bersama dengan kata kunci | kata kunci |
-| `memory_retain` | Simpan memori durable (tag opsional) | teks + tag |
+| `memory_recall` | Cari memori durable secara semantik + kata kunci (lokal, tanpa API eksternal); hanya memori bersama + memori pribadi kursi pemanggil | kata kunci / kalimat |
+| `memory_retain` | Simpan memori durable (tag opsional); awalan `pribadi:` = hanya untuk kursi penyimpan; entri tua diringkas otomatis | teks + tag |
 | `memory_reflect` | Kumpulkan memori terkait untuk disintesis kursi | topik |
 | `memory_edit` | Ubah/hapus entri memori durable | id + teks baru |
 | `memory_save` | Simpan catatan ke memori per kursi (maks 500 char/catatan, total 4000 char) | catatan |
@@ -198,7 +199,10 @@ Semua tool tunduk pada saklar tool utama, allowlist per kursi dan per ruang, ser
 | --- | --- | --- |
 | `todo_add` / `todo_update` / `todo_list` | Checklist per ruang (pending/active/done/blocked, maks 100) | teks todo / id + status |
 | `checkpoint` / `rewind` | Tandai titik di ruang / potong pesan sesudah checkpoint (rewind via tool = **persetujuan**) | label / id checkpoint |
-| `hub_message` | Kirim pesan ke kursi lain di ruang yang sama (tampil sebagai pesan sistem `[hub → …]`) | `@Nama` + pesan |
+| `hub_message` | Kirim pesan ke kursi lain di ruang yang sama (tampil sebagai pesan sistem `[hub → …]` + masuk antrean persisten) | `@Nama` + pesan |
+| `hub_inbox` | Baca pesan hub untuk kursi pemanggil (ditandai terkirim) | — |
+| `hub_delegate` | Delegasikan sub-tugas ke kursi lain secara asinkron; hasil diposting ke ruang | kode kursi + tugas |
+| `hub_delegation` | Status delegasi (selesai/gagal + hasil) | id delegasi / kosong |
 | `hub_processes` / `hub_stop` | Daftar / hentikan proses latar terpusat (dev server, kernel eval, sesi debug, browser CDP) | id proses |
 | `spawn_subagent` | Mulai sesi anak di ruang baru "Sub: …" (baris pertama opsional `seat:<kode>`, lalu prompt); kursi di ruang sub tidak boleh spawn lagi (kedalaman maks 1); ringkasan anak diposting ke ruang induk | `seat:M01` + prompt |
 | `check_subagent` | Baca balasan terakhir sesi anak (atau status masih berjalan) | id sesi anak |
@@ -283,6 +287,7 @@ Panggil `POST /api/autoresearch` dengan `{"project":"latihan","script":"bench.sh
 | POST | `/api/questions/{id}` | `{"answer":"…"}` | Jawab pertanyaan kursi (`ask_question`) |
 | GET/POST | `/api/mcp-servers` (+ `/{name}/delete`) | `{name, command, args, env}` | Kelola server MCP (maks 5) |
 | GET | `/api/tools` | — | `{tools, builtin, mcp}` — semua tool yang tersedia |
+| GET | `/api/events` | — | SSE sinkronisasi state: event `{"type":"state","roomId":...}` tiap state berubah + heartbeat 20 dtk; frontend memakainya untuk refetch, polling tetap jadi fallback |
 | POST | `/api/message` | `{"text":"@Plamo …"}` | Kirim pesan (202); jalan yang sama dengan composer |
 
 ## 8. Batas jujur
@@ -299,6 +304,6 @@ Panggil `POST /api/autoresearch` dengan `{"project":"latihan","script":"bench.sh
 
 ## 9. Tautan
 
-- Rilis terakhir: **v1.11.0** — https://github.com/afman42/musehood-go/releases/tag/v1.11.0
+- Rilis terakhir: **v1.12.0** — https://github.com/afman42/musehood-go/releases/tag/v1.12.0
 - [README.md](README.md) — arsitektur, konfigurasi gateway, API lengkap, penyimpanan, Docker
 - [TESTS.md](TESTS.md) — cakupan pengujian (338 fungsi tes Go, termasuk 8 skenario agen gabungan)
