@@ -43,6 +43,30 @@ func TestParseToolBlock(t *testing.T) {
 	if _, _, found := parseToolBlock("Formatnya <<TOOL:nama>>argumen tanpa penutup di tengah kalimat."); found {
 		t.Fatal("prosa sintaks tidak boleh terdeteksi sebagai blok tool")
 	}
+	// Regresi ruang Coding VPS 30 Nov 2026: prosa + blok tanpa penutup
+	// (dan tanpa argumen) sebagai elemen terakhir balasan harus terparse
+	// sebagai panggilan tool, bukan tampil mentah ke pengguna.
+	name, arg, found = parseToolBlock("Baik Arman, saya kerjakan tuntas sekarang. Cek struktur dulu.\n\n<<TOOL:list_tree>>")
+	if !found || name != "list_tree" || arg != "" {
+		t.Fatalf("parse trailing tanpa argumen = %q %q %v", name, arg, found)
+	}
+	if got := stripToolBlocks("Baik Arman, saya kerjakan tuntas sekarang. Cek struktur dulu.\n\n<<TOOL:list_tree>>"); got != "Baik Arman, saya kerjakan tuntas sekarang. Cek struktur dulu." {
+		t.Fatalf("strip trailing tanpa argumen = %q", got)
+	}
+	// Varian trailing dengan argumen multi-baris.
+	name, arg, found = parseToolBlock("Saya cari dulu.\n<<TOOL:web_search>>\nharga emas hari ini")
+	if !found || name != "web_search" || arg != "harga emas hari ini" {
+		t.Fatalf("parse trailing berargumen = %q %q %v", name, arg, found)
+	}
+	// Varian trailing longgar (pembuka bergaya penutup).
+	name, arg, found = parseToolBlock("Cek proyek dulu.\n<</TOOL:list_tree>>")
+	if !found || name != "list_tree" || arg != "" {
+		t.Fatalf("parse trailing longgar = %q %q %v", name, arg, found)
+	}
+	// Tag di tengah baris (bukan awal baris) tetap tidak terparse.
+	if _, _, found := parseToolBlock("Cek dulu <<TOOL:list_tree>> ya"); found {
+		t.Fatal("tag di tengah baris tidak boleh terdeteksi sebagai blok tool")
+	}
 }
 
 func TestSandboxTools(t *testing.T) {
