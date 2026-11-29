@@ -170,7 +170,7 @@ Semua tool tunduk pada saklar tool utama, allowlist per kursi dan per ruang, ser
 
 | Tool | Kegunaan | Contoh argumen |
 | --- | --- | --- |
-| `web_search` | Pencarian web (DuckDuckGo), 5 hasil teratas | kata kunci |
+| `web_search` | Pencarian web (DuckDuckGo, fallback Bing bila DDG memblokir/kosong), 5 hasil teratas | kata kunci |
 | `fetch_url` | Ambil isi teks halaman web (alamat privat/localhost diblokir) | URL |
 | `summarize_url` | Ambil isi halaman web untuk diringkas kursi | URL |
 | `rss_feed` | Baca feed RSS 2.0 / Atom (item terbaru) | URL feed |

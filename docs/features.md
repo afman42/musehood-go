@@ -43,7 +43,7 @@ Kursi gateway dapat bertindak memakai tool saat menjawab. Batas putaran tool per
 
 | Tool | Fungsi |
 | --- | --- |
-| `web_search` | Pencarian web (DuckDuckGo), 5 hasil teratas |
+| `web_search` | Pencarian web (DuckDuckGo, fallback Bing bila DDG memblokir/kosong), 5 hasil teratas |
 | `fetch_url` | Ambil isi teks halaman web (alamat privat/localhost diblokir) |
 | `list_files` / `read_file` / `write_file` | Folder kerja bersama `sandbox/` (maks 100 KB per file) |
 | `append_file` / `edit_file` | Tambah teks ke akhir file; ganti sebagian isi file (penanda `<<<OLD>>>`/`<<<NEW>>>`) |
@@ -269,7 +269,7 @@ Rilis v1.12.0 (29 Nov 2026) menambahkan 4 tool baru (total **115 tool bawaan**) 
 - **Kompresi**: brotli untuk JSON API + aset statis (negosiasi q, fallback gzip, ETag per encoding + 304) dan HTTP/2 cleartext (h2c) via `http.Server.Protocols` stdlib — dependensi x/net dibuang, `govulncheck` 0 kerentanan. Terukur: `/api/state` polos 40.743 B → brotli 10.482 B (−74%).
 - **SSE `/api/events`**: event state generik dari hook persist (throttle ±5/dtk + flush), heartbeat 20 dtk, batas 64 pelanggan; frontend EventSource memicu refetch (debounce 150 ms), polling melambat 700 ms → 5 dtk saat SSE sehat dan menyambung ulang otomatis sesudah login PIN.
 
-Audit ulang 18 skill Go + 2 skill Svelte terhadap kode baru (temuan diperbaiki: 5 kerentanan x/net → 0, pesan langkah rantai yang dibatalkan tidak lagi tersangkut "typing", recall semantik 14,9 → 10,2 ms/op, SSE kini menyambung ulang sesudah login PIN). Pendalaman tes 8 kategori backend + 6 kategori frontend dan tes berat ronde 3: total kini **460 fungsi tes Go + 20 benchmark**, frontend unit **80**, component **45**, ±350 cek browser PASS.
+Audit ulang 18 skill Go + 2 skill Svelte terhadap kode baru (temuan diperbaiki: 5 kerentanan x/net → 0, pesan langkah rantai yang dibatalkan tidak lagi tersangkut "typing", recall semantik 14,9 → 10,2 ms/op, SSE kini menyambung ulang sesudah login PIN). Pendalaman tes 8 kategori backend + 6 kategori frontend dan tes berat ronde 3: total kini **464 fungsi tes Go (`internal/musehood`) + 5 `main` + 20 benchmark**, frontend unit **80**, component **45**, ±350 cek browser PASS.
 
 ### Akses via domain/IP + port (v1.12.1)
 
@@ -281,6 +281,16 @@ Rilis v1.12.1 (29 Nov 2026) menambahkan akses langsung lewat domain+port atau IP
 - Frontend memakai URL relatif (`/api/...`, `EventSource('/api/events')`) — API/SSE mengikuti host+port yang dipakai browser.
 
 Cara pakai: jalankan server dengan `-host 0.0.0.0` dan tambahkan host ke `TRUSTED_HOSTS` (mis. `TRUSTED_HOSTS=contoh.com,203.0.113.7`), buka firewall untuk port-nya, lalu akses `http://contoh.com:3001` atau `http://203.0.113.7:3001`. Default tetap aman (loopback saja); `*` menerima Host apa pun tetapi cek Origin tetap ketat (Origin harus sama dengan Host) dan PIN login tetap melindungi. Untuk pemakaian publik disarankan reverse proxy HTTPS di depan.
+
+### Loop agen & ketahanan tool (v1.12.2)
+
+Rilis v1.12.2 (29 Nov 2026) menuntaskan skenario agen dalam satu balasan dan memperkeras jalur tool:
+
+- **Loop agen**: batas putaran tool per balasan kini setting `maxToolRounds` (bawaan 12, rentang 1–25, bisa diubah di Pengaturan), berlaku di jalur teks maupun tool-calling native. Kursi diinstruksikan meneruskan memakai tool sampai tugas tuntas — untuk tugas kode: tulis → jalankan/uji → perbaiki → jalankan lagi untuk verifikasi — dan bila batas tercapai sebelum tuntas, balasan akhir memuat catatan jujur. Setting kursi beralias (`alias/model`) kini dipertahankan saat routing provider (sebelumnya batas selalu jatuh ke bawaan).
+- **Parser blok tool lebih toleran**: varian `<</TOOL:nama>>` dan blok tanpa penutup diterima, sehingga model yang tidak konsisten formatnya tidak lagi menghentikan tugas di tengah.
+- **`web_search` fallback Bing**: bila DuckDuckGo memblokir atau tidak memberi hasil, pencarian jatuh ke Bing.
+- **TRUSTED_HOSTS titik akhir**: FQDN dengan titik di akhir (`contoh.com.`) kini setara dengan `contoh.com` untuk entri maupun header Host.
+- **install.sh**: template `trusted-hosts.env` dibuat otomatis di direktori data bila belum ada (tidak menimpa yang sudah ada).
 
 ## PWA, tema, dan bahasa
 
