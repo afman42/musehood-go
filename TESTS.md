@@ -489,3 +489,26 @@ Perubahan produksi (testability, perilaku sama): `approvalTimeout` const → var
 - Firefox/WebKit: unduhan browser diblokir runtime (403) — cross-browser hanya Chromium multi-viewport + emulasi iPhone 13.
 - Timeout approval 180 detik asli diuji lewat var yang diperpendek (jalur kode sama).
 - `frontend-perf.mjs`: ukuran bundle JS+CSS 349,79 KB membulat 350 → gagal ambang `< 350 KB` (sudah di ambang sejak fitur depth3, bukan dari perubahan ini). **Teratasi di v1.9.0**: code splitting menurunkan muatan awal menjadi 229 KB dan ambang kini diterapkan pada muatan awal — tes lulus (lihat bagian gelombang 3 di atas).
+
+## Audit frontend putaran 4 — 6 skill (30 Nov 2026)
+
+Dijalankan satu-persatu: svelte-code-writer (autofixer `@sveltejs/mcp`, 36 file), svelte-core-bestpractices, sveltekit-advanced, sveltekit-data, cursor-web-app-optimization, ui-ux-tester (E2E Chromium).
+
+### Temuan + perbaikan
+
+- **Service worker (sveltekit-advanced):** (1) `/api/events` (SSE) ikut dicegat `networkFirst` → `cache.put` pada aliran yang tidak pernah selesai; kini dilewati sepenuhnya. (2) Aset nama tetap (`style.css`, ikon, avatar) dilayani `cacheFirst` dengan versi cache manual — perubahan CSS tidak pernah sampai ke pengguna lama; kini `cacheFirst` hanya untuk `/_app/immutable/` (ber-hash), aset nama tetap `networkFirst` (revalidasi ETag, fallback cache offline), `CACHE` naik ke `musehood-v3`.
+- **Aksesibilitas titik kesehatan (ui-ux-tester):** status kursi hanya lewat warna titik; `aria-label` tombol kursi di `SeatStrip` kini menyertakan `seatHealthTitle(seat)`; titik dekoratif di `SeatStrip`/`SeatInfoDialog` diberi `aria-hidden` (status sudah ada sebagai teks di dialog).
+- **Suite E2E basi terhadap fitur PIN + titik kesehatan:** ekspektasi teks `Hadir 8/8` (46 titik di 22 file) diganti regex `\d+/8` (presence kini = kesehatan provider, `health.go`); `getByRole('link')` untuk unduhan cadangan/ekspor diganti `button` (unduhan kini fetch berheader `X-Page-Session`); baseline visual `login-pin` diperbarui (teks petunjuk login berubah: "Halaman terkunci lagi setiap dimuat ulang").
+
+### Dinilai disengaja / bersih
+
+- Autofixer: 1 `issue` (`messages` tanpa `$state` di `+page.svelte`) = false positive terverifikasi (referensi DOM `bind:this`, hanya dibaca imperatif); semua `suggestions` (`bind:this`, assignment di `$effect` berpenjaga non-reaktif, `Set` polos di `chat.svelte.ts`) sudah dinilai disengaja di putaran 1–3.
+- Tanpa sintaks legacy (`on:`, `export let`, `$:`, `<slot>`, `class:`), semua `#each` berkey, `$state.raw` untuk respons API, 18 `$effect` semua kategori sah (lazy loader, timer, highlight async, sinkronisasi draft, scroll).
+- sveltekit-data sebagian besar tidak berlaku (SPA murni `ssr=false`, tanpa `load`/form actions); lapisan `api()` konsisten memasang `X-Page-Session`, hanya 2 `fetch(` langsung (keduanya di `SettingsBackup`, sudah berheader sesi).
+- cursor-web-app-optimization: TS `strict`, `loading="lazy"` pada gambar chat, code splitting (±229 KB awal), skeleton + `prefers-reduced-motion`, meta lengkap. Nama file PascalCase dipertahankan (konvensi existing); Tailwind/Shadcn/Paraglide tidak dipakai.
+
+### Hasil
+
+- `svelte-check` 0 error / 1 warning (false positive terdokumentasi); unit 81/81; component 47/47.
+- E2E: utama 21, pengaturan 20, a11y 19, visual 12, pin-lock 11 — semua PASS.
+- Deploy: binary dibangun ulang (cadangan `musehood-go.bak-auditfe-*`), lokal + tunnel 200, `sw.js` v3 terlayani.
