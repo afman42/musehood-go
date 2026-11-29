@@ -303,6 +303,18 @@ Rilis v1.12.3 (29 Nov 2026) membuat eksekusi kode tetap jalan di server tanpa us
 - **Persetujuan diperketat**: dalam mode cadangan, `run_code`/`eval`/`execute`/`run_server` selalu memerlukan persetujuan pemilik untuk semua eksekusi (kode berjalan sebagai user server tanpa isolasi). Tool proyek ber-argv tetap dan `allowlist_shell` tidak berubah; persetujuan yang sudah ada tidak dilemahkan.
 - Cara mengaktifkan sandbox penuh di VPS Ubuntu (sysctl user namespace; pada LXC/OpenVZ kernel dikunci host): lihat [deployment.md](deployment.md#sandbox-kode-bubblewrap--mode-cadangan).
 
+### Pola tool koding OpenCode/oh-my-pi
+
+Tool koding kini mengikuti pola argumen yang sama dengan OpenCode (`anomalyco/opencode`) dan oh-my-pi (`can1357/oh-my-pi`) agar model apa pun bisa memakainya tanpa menebak format:
+
+- **Skema JSON terstruktur** di jalur tool-calling native: tool koding mengirim `tools[]` dengan field standar (`path`, `content`, `oldString`/`newString`/`replaceAll`, `offset`/`limit`, `pattern`/`include`/`literal`/`caseSensitive`, `command`, `language`/`code`, `project`, …), bukan lagi satu field generik `arg`. Di jalur teks, argumen di dalam blok `<<TOOL:nama>>` juga boleh JSON objek dengan field yang sama; server menerjemahkannya ke format internal. Bentuk posisional lama tetap diterima.
+- **Alias nama tool**: `read`/`view` → `read_file`, `write` → `write_file`, `edit` → `edit_file`, `bash`/`shell` → `run_shell`, `grep` → `search_code`, `glob` → `find_files`, `ls` → `list_tree`, `patch` → `apply_patch`, `multi_edit` → `edit_many`.
+- **File tool sadar-proyek**: `read_file`/`write_file`/`append_file`/`edit_file` menerima `project` + path relatif (boleh subfolder); `read_file` mode proyek mengembalikan baris bernomor dengan `offset`/`limit` (maks 500 baris + petunjuk kelanjutan). Tanpa proyek, perilaku folder kerja lama tidak berubah.
+- **Edit unik + fuzzy**: `oldString` harus cocok tepat satu kali (kecuali `replaceAll:true`); bila cocok persis gagal, dicoba pencocokan per baris yang dinormalkan (spasi akhir baris, kutip melengkung, dash Unicode). Error menyebut jumlah kemunculan dan cara memperbaikinya.
+- **Error yang mengarahkan**: argumen JSON yang tidak lengkap ditolak dengan pesan berisi field yang hilang + contoh panggilan yang benar, sehingga model memperbaiki sendiri dalam putaran berikutnya.
+- **Pencarian terarah**: `search_code` menerima `path`, `include` (glob), `literal`, `caseSensitive`, `limit`; `find_files` menerima `path`/`limit`; `list_tree` menerima subpath/`limit`.
+- Keamanan tidak berubah: persetujuan pemilik, sandbox/mode cadangan, dan allowlist tetap berlaku persis seperti sebelumnya.
+
 ## PWA, tema, dan bahasa
 
 - **PWA**: aplikasi dapat di-install (manifest + ikon 192/512 + service worker `musehood-v2`). Service worker meng-cache shell aplikasi, menyimpan snapshot `/api/state` untuk mode offline, dan memakai network-first untuk `/api/` sehingga data selalu segar; pesan yang ditulis saat offline masuk antrean lokal dan terkirim saat koneksi kembali.
