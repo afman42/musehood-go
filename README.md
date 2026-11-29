@@ -1,12 +1,12 @@
 # Musehood Go
 
-Grup chat lokal berbahasa Indonesia untuk Arman dan tujuh kursi AI. Backend Go (standard library + satu dependensi: driver SQLite pure-Go `modernc.org/sqlite` untuk backend penyimpanan opsional). Frontend SvelteKit 3, Svelte 5, dan TypeScript dibangun sebagai SPA dan disertakan di binary Go. Rilis terakhir: **v1.12.0** (29 Nov 2026, 40 binary + 40 arsip lintas platform di [GitHub Releases](https://github.com/afman42/musehood-go/releases/tag/v1.12.0)).
+Grup chat lokal berbahasa Indonesia untuk Arman dan tujuh kursi AI. Backend Go (standard library + satu dependensi: driver SQLite pure-Go `modernc.org/sqlite` untuk backend penyimpanan opsional). Frontend SvelteKit 3, Svelte 5, dan TypeScript dibangun sebagai SPA dan disertakan di binary Go. Rilis terakhir: **v1.12.1** (29 Nov 2026, 40 binary + 40 arsip lintas platform di [GitHub Releases](https://github.com/afman42/musehood-go/releases/tag/v1.12.1)).
 
 Panduan penggunaan (cara memakai kursi, tool, panel kerja ruang, persetujuan pemilik, katalog 115 tool, contoh alur kerja): [USAGE.md](USAGE.md).
 
 ## Instalasi dari rilis (binary)
 
-Binary mandiri: frontend tertanam di dalamnya, konfigurasi diatur lewat UI Pengaturan (tersimpan di `data.json` pada direktori data). Tidak ada file config wajib. Unduh arsip untuk OS/arsitektur Anda dari [rilis v1.12.0](https://github.com/afman42/musehood-go/releases/tag/v1.12.0), ekstrak, lalu jalankan. Verifikasi unduhan dengan `SHA256SUMS.txt` di rilis yang sama.
+Binary mandiri: frontend tertanam di dalamnya, konfigurasi diatur lewat UI Pengaturan (tersimpan di `data.json` pada direktori data). Tidak ada file config wajib. Unduh arsip untuk OS/arsitektur Anda dari [rilis v1.12.1](https://github.com/afman42/musehood-go/releases/tag/v1.12.1), ekstrak, lalu jalankan. Verifikasi unduhan dengan `SHA256SUMS.txt` di rilis yang sama.
 
 | OS | Arsip (contoh amd64) | Ekstrak | Jalankan |
 | --- | --- | --- | --- |
@@ -25,7 +25,7 @@ Sesudah jalan, buka **http://127.0.0.1:3001**. Opsi host/port/data: lihat [Flag 
 Image dibangun lokal dari `Dockerfile` (tidak di-push ke Docker Hub):
 
 ```sh
-VERSION=v1.12.0 docker compose up -d --build
+VERSION=v1.12.1 docker compose up -d --build
 ```
 
 Buka **http://127.0.0.1:3001**. Data persisten di volume `musehood-data`. Tool kode (`run_code`/`run_shell`/`run_build`/`run_tests`/`run_server`) memakai bubblewrap di dalam container — aktifkan `privileged: true` di `docker-compose.yml` agar sandbox bekerja; tanpa itu tool kode jatuh ke mode terbatas (pesan error jelas), fitur chat lain tetap jalan.
@@ -420,6 +420,17 @@ Rilis v1.12.0 (29 Nov 2026) menambahkan 4 tool baru (total **115 tool bawaan**) 
 - **SSE `/api/events`**: event state generik dari hook persist (throttle ±5/dtk + flush), heartbeat 20 dtk, batas 64 pelanggan; frontend EventSource memicu refetch (debounce 150 ms), polling melambat 700 ms → 5 dtk saat SSE sehat dan menyambung ulang otomatis sesudah login PIN.
 
 Audit ulang 18 skill Go + 2 skill Svelte terhadap kode baru (temuan diperbaiki: 5 kerentanan x/net → 0, pesan langkah rantai yang dibatalkan tidak lagi tersangkut "typing", recall semantik 14,9 → 10,2 ms/op, SSE kini menyambung ulang sesudah login PIN). Pendalaman tes 8 kategori backend + 6 kategori frontend dan tes berat ronde 3: total kini **460 fungsi tes Go + 20 benchmark**, frontend unit **80**, component **45**, ±350 cek browser PASS.
+
+### Akses via domain/IP + port (v1.12.1)
+
+Rilis v1.12.1 (29 Nov 2026) menambahkan akses langsung lewat domain+port atau IP+port, tanpa bergantung hostname tunnel:
+
+- `TRUSTED_HOSTS` kini mendukung pola wildcard selain entri persis: `*.contoh.com` (subdomain mana pun; domain telanjang tidak ikut) dan `*` (host apa pun). Hostname + IP literal (v4/v6) tetap jalan seperti sebelumnya.
+- Port pada entri maupun permintaan diabaikan — satu entri domain/IP berlaku di port berapa pun, jadi `http://contoh.com:3001` dan `http://203.0.113.7:3001` langsung berfungsi.
+- Pesan 403 kini menyebut `TRUSTED_HOSTS`; bantuan flag `-trusted-hosts` diperbarui.
+- Frontend memakai URL relatif (`/api/...`, `EventSource('/api/events')`) — API/SSE mengikuti host+port yang dipakai browser.
+
+Cara pakai: jalankan server dengan `-host 0.0.0.0` dan tambahkan host ke `TRUSTED_HOSTS` (mis. `TRUSTED_HOSTS=contoh.com,203.0.113.7`), buka firewall untuk port-nya, lalu akses `http://contoh.com:3001` atau `http://203.0.113.7:3001`. Default tetap aman (loopback saja); `*` menerima Host apa pun tetapi cek Origin tetap ketat (Origin harus sama dengan Host) dan PIN login tetap melindungi. Untuk pemakaian publik disarankan reverse proxy HTTPS di depan.
 
 ## PWA, tema, dan bahasa
 
