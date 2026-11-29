@@ -150,6 +150,8 @@ sudo ./install.sh --uninstall     # lepas service + binary (data dipertahankan)
 
 Service berjalan sebagai user sistem khusus (`musehood`, dibuat otomatis), data di `/var/lib/musehood-go`, dan memakai flag CLI (`-host`, `-port`, `-data-dir`). Semua bisa diubah lewat opsi: `--user`, `--host`, `--port`, `--data-dir`, `--service-name`, `--version`. Lihat `./install.sh --help`. Repo GitHub bersifat privat — set `GITHUB_TOKEN` bila unduhan butuh autentikasi.
 
+`install.sh` juga membuat template `trusted-hosts.env` di direktori data (`/var/lib/musehood-go/trusted-hosts.env`) bila file itu belum ada — file lama tidak pernah ditimpa. Untuk akses via domain/IP + port, isi baris `TRUSTED_HOSTS=...` di file tersebut lalu restart service (`sudo systemctl restart musehood-go`).
+
 Catatan: unit systemd menyertakan pengerasan dasar (`NoNewPrivileges`, `ProtectSystem=full`, dll.). Tool `run_code`/`run_shell` memakai bubblewrap, jadi pastikan user namespace tidak dimatikan di kernel.
 
 ## Build release (semua platform)

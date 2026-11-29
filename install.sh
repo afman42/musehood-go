@@ -161,6 +161,20 @@ fi
 chmod 755 "$BIN_PATH"
 say "Binary terpasang: $BIN_PATH ($("$BIN_PATH" -version 2>/dev/null || echo 'versi tidak diketahui'))"
 
+# ---------- template trusted-hosts.env ----------
+# Unit service membaca $DATA_DIR/trusted-hosts.env (EnvironmentFile). Buat
+# template berkomentar bila belum ada; JANGAN pernah menimpa file lama.
+mkdir -p "$DATA_DIR"
+TRUSTED_ENV="$DATA_DIR/trusted-hosts.env"
+if [ ! -f "$TRUSTED_ENV" ]; then
+    cat > "$TRUSTED_ENV" <<'EOF'
+# Host tambahan yang dipercaya (hostname, IP, *.domain, atau * untuk semua host; port diabaikan).
+# Pisahkan dengan koma, mis.: TRUSTED_HOSTS=contoh.com,*.contoh.com,203.0.113.7
+TRUSTED_HOSTS=
+EOF
+    say "Template dibuat: $TRUSTED_ENV — isi TRUSTED_HOSTS (mis. domainmu), lalu restart service sesudah edit."
+fi
+
 if [ "$SERVICE" = "0" ]; then
     say ""
     say "Jalankan manual: $BIN_PATH -host $HOST -port $PORT -data-dir $DATA_DIR"
@@ -185,6 +199,8 @@ fi
 mkdir -p "$DATA_DIR"
 chown "$SVC_USER" "$DATA_DIR" 2>/dev/null || chown "$SVC_USER:$SVC_USER" "$DATA_DIR" 2>/dev/null \
     || say "Peringatan: chown $DATA_DIR ke $SVC_USER gagal — pastikan user itu bisa menulis ke direktori tersebut."
+chown "$SVC_USER" "$TRUSTED_ENV" 2>/dev/null || chown "$SVC_USER:$SVC_USER" "$TRUSTED_ENV" 2>/dev/null \
+    || say "Peringatan: chown $TRUSTED_ENV ke $SVC_USER gagal — pastikan user itu bisa membaca file tersebut."
 
 SCRIPT_DIR="$(CDPATH= cd -- "$(dirname -- "$0")" && pwd)"
 render() {
