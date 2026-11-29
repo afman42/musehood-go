@@ -2,7 +2,7 @@
 // type-stripping bawaan Node 24, tanpa build step).
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { attachmentLabel, highlightParts, humanSize, isImageAttachment, splitMentions } from '../../src/lib/format.ts';
+import { attachmentLabel, highlightParts, humanSize, isImageAttachment, seatHealthState, seatHealthTitle, splitMentions } from '../../src/lib/format.ts';
 
 test('humanSize: batas byte/KB/MB', () => {
   assert.equal(humanSize(0), '0 B');
@@ -110,4 +110,23 @@ test('splitMentions: banyak mention berurutan dan tanda baca', () => {
   const segments = splitMentions('@Plamo,@GLM! (@Kopi Susu).', seats);
   assert.deepEqual(segments.map(s => s.text), ['@Plamo', ',', '@GLM', '! (', '@Kopi Susu', ').']);
   assert.deepEqual(segments.filter(s => s.seat).map(s => s.seat.code), ['M01', 'M02', 'C01']);
+});
+
+test('seatHealthState: ok/bad/unknown dari seat.health', () => {
+  assert.equal(seatHealthState({}), 'unknown');
+  assert.equal(seatHealthState({ health: undefined }), 'unknown');
+  assert.equal(seatHealthState({ health: { ok: true } }), 'ok');
+  assert.equal(seatHealthState({ health: { ok: false, error: 'mati' } }), 'bad');
+});
+
+test('seatHealthTitle: judul status untuk titik dan aria-label', () => {
+  assert.equal(seatHealthTitle({}), 'Belum dicek');
+  assert.match(
+    seatHealthTitle({ health: { ok: true, checkedAt: '2026-11-30T01:23:45.000Z' } }),
+    /^Sehat — dicek \d{2}:\d{2}$/,
+  );
+  assert.equal(seatHealthTitle({ health: { ok: true } }), 'Sehat');
+  assert.equal(seatHealthTitle({ health: { ok: true, checkedAt: 'bukan-tanggal' } }), 'Sehat');
+  assert.equal(seatHealthTitle({ health: { ok: false, error: 'koneksi ditolak' } }), 'Bermasalah: koneksi ditolak');
+  assert.equal(seatHealthTitle({ health: { ok: false } }), 'Bermasalah: cek terakhir gagal');
 });

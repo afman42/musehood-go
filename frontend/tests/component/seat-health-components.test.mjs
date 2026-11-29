@@ -24,3 +24,14 @@ test('SeatStrip: kursi sehat tidak membawa kelas bad/offline', async () => {
   assert.ok(!html.includes('presence-dot bad'));
   assert.ok(!html.includes('presence-dot offline'));
 });
+
+// Regresi audit frontend putaran 4: status kesehatan tidak boleh hanya
+// lewat warna — aria-label tombol kursi menyertakan judul kesehatan.
+test('SeatStrip: aria-label tombol kursi menyertakan status kesehatan', async () => {
+  const html = await renderComponent('SeatStrip', { seats: [healthy, broken, unchecked], onMention: noop });
+  assert.match(html, /aria-label="Sebut Plamo Pelaksana — Sehat — dicek \d{2}:\d{2}"/);
+  assert.match(html, /aria-label="Sebut GLM Peninjau — Bermasalah: koneksi ditolak"/);
+  assert.match(html, /aria-label="Sebut Argon Visual — Belum dicek"/);
+  // Titik dekoratif disembunyikan dari teknologi bantu (status sudah di label).
+  assert.match(html, /presence-dot[^>]*aria-hidden="true"/);
+});
