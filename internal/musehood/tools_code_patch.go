@@ -396,23 +396,36 @@ func (a *App) toolApplyPatch(arg string) string {
 
 func (a *App) toolEditMany(arg string) string {
 	project, rest := parseProjectArg(arg)
+	type editPair struct {
+		oldText, newText string
+		replaceAll       bool
+	}
 	type fileEdits struct {
 		path  string
-		pairs [][2]string
+		pairs []editPair
 	}
 	var files []fileEdits
 	var current *fileEdits
 	lines := strings.Split(rest, "\n")
 	i := 0
+	pendingReplaceAll := false
 	for i < len(lines) {
 		line := strings.TrimSpace(lines[i])
 		if strings.HasPrefix(line, "file:") {
 			files = append(files, fileEdits{path: strings.TrimSpace(strings.TrimPrefix(line, "file:"))})
 			current = &files[len(files)-1]
+			pendingReplaceAll = false
+			i++
+			continue
+		}
+		if line == "<<<REPLACE_ALL>>>" && current != nil {
+			pendingReplaceAll = true
 			i++
 			continue
 		}
 		if line == "<<<OLD>>>" && current != nil {
+			replaceAll := pendingReplaceAll
+			pendingReplaceAll = false
 			i++
 			var oldLines []string
 			for i < len(lines) && strings.TrimSpace(lines[i]) != "<<<NEW>>>" {
@@ -424,11 +437,11 @@ func (a *App) toolEditMany(arg string) string {
 			}
 			i++ // lewati <<<NEW>>>
 			var newLines []string
-			for i < len(lines) && strings.TrimSpace(lines[i]) != "<<<OLD>>>" && !strings.HasPrefix(strings.TrimSpace(lines[i]), "file:") {
+			for i < len(lines) && strings.TrimSpace(lines[i]) != "<<<OLD>>>" && strings.TrimSpace(lines[i]) != "<<<REPLACE_ALL>>>" && !strings.HasPrefix(strings.TrimSpace(lines[i]), "file:") {
 				newLines = append(newLines, lines[i])
 				i++
 			}
-			current.pairs = append(current.pairs, [2]string{strings.Join(oldLines, "\n"), strings.Join(newLines, "\n")})
+			current.pairs = append(current.pairs, editPair{oldText: strings.Join(oldLines, "\n"), newText: strings.Join(newLines, "\n"), replaceAll: replaceAll})
 			continue
 		}
 		i++
@@ -461,9 +474,9 @@ func (a *App) toolEditMany(arg string) string {
 		content := string(raw)
 		failed := ""
 		for _, pair := range f.pairs {
-			oldText := strings.Trim(pair[0], "\n")
-			newText := strings.Trim(pair[1], "\n")
-			updated, _, errMsg := applyTextEdit(content, oldText, newText, false)
+			oldText := strings.Trim(pair.oldText, "\n")
+			newText := strings.Trim(pair.newText, "\n")
+			updated, _, errMsg := applyTextEdit(content, oldText, newText, pair.replaceAll)
 			if errMsg != "" {
 				failed = errMsg
 				break

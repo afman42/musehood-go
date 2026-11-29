@@ -143,7 +143,7 @@ func (a *App) executeCodeRPC(ctx context.Context, jsCode string, handler func(na
 		out, errText, runErr = a.runRPCDirect(ctx, dir, name, prefix, handler)
 	} else {
 		out, errText, runErr = a.runRPCOnce(ctx, dir, name, prefix, handler, true)
-		if runErr != nil && strings.Contains(errText, "Failed to") && strings.TrimSpace(out) == "" {
+		if runErr != nil && systemdRunUnavailable([]byte(errText)) && strings.TrimSpace(out) == "" {
 			// systemd-run tidak tersedia: jalankan bwrap langsung.
 			out, errText, runErr = a.runRPCOnce(ctx, dir, name, prefix, handler, false)
 		}
@@ -232,6 +232,15 @@ func serveRPCPipes(cmd *exec.Cmd, prefix string, handler func(name, arg string) 
 			if errBuf.Len() < maxExecuteOutput {
 				errBuf.WriteString(scanner.Text())
 				errBuf.WriteString("\n")
+			}
+			errMu.Unlock()
+		}
+		if err := scanner.Err(); err != nil {
+			errMu.Lock()
+			if errBuf.Len() < maxExecuteOutput {
+				errBuf.WriteString("[stderr terpotong: ")
+				errBuf.WriteString(err.Error())
+				errBuf.WriteString("]\n")
 			}
 			errMu.Unlock()
 		}

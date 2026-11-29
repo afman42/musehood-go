@@ -94,7 +94,7 @@ func (a *App) execInProject(ctx context.Context, projectDir string, argv []strin
 	scopeArgs := append([]string{"--quiet", "--scope", "-p", "MemoryMax=1G", "-p", "TasksMax=256", "-p", "CPUQuota=100%", "bwrap"}, bwrapArgs...)
 	cmd := exec.CommandContext(runCtx, "systemd-run", scopeArgs...)
 	out, err := cmd.CombinedOutput()
-	if err != nil && strings.Contains(string(out), "Failed to") {
+	if err != nil && systemdRunUnavailable(out) {
 		cmd = exec.CommandContext(runCtx, "bwrap", bwrapArgs...)
 		out, err = cmd.CombinedOutput()
 	}
@@ -114,7 +114,7 @@ func (a *App) execInProjectDirect(ctx context.Context, projectDir string, argv [
 	cmd.Dir = projectDir
 	cmd.Env = projectDirectEnv(projectDir, extraEnv)
 	out, err := cmd.CombinedOutput()
-	if err != nil && strings.Contains(string(out), "Failed to") {
+	if err != nil && systemdRunUnavailable(out) {
 		cmd = exec.CommandContext(runCtx, fullArgv[0], fullArgv[1:]...)
 		cmd.Dir = projectDir
 		cmd.Env = projectDirectEnv(projectDir, extraEnv)

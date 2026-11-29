@@ -305,8 +305,9 @@ func New(opts Options) (*App, error) {
 			}
 		}
 	})
-	// Pemeriksaan kesehatan provider berkala (fitur 6). Pemeriksaan pertama
-	// menunggu satu interval agar start aplikasi tidak memukul gateway.
+	// Pemeriksaan kesehatan provider berkala (fitur 6): healthLoop
+	// menjalankan pemeriksaan pertama 3 detik sesudah start, lalu berkala
+	// tiap healthCheckInterval.
 	a.wg.Go(a.healthLoop)
 	// Jembatan Telegram (fitur 43): loop long-poll yang diam bila nonaktif.
 	a.wg.Go(a.telegramLoop)

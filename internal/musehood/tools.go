@@ -1271,7 +1271,7 @@ func (a *App) executeCodeDirect(ctx context.Context, dir, name, interpreter, std
 		cmd.Stdin = strings.NewReader(stdin)
 	}
 	out, err := cmd.CombinedOutput()
-	if err != nil && strings.Contains(string(out), "Failed to") {
+	if err != nil && systemdRunUnavailable(out) {
 		// systemd-run tidak tersedia: jalankan langsung.
 		cmd = exec.CommandContext(runCtx, argv[0], argv[1:]...)
 		cmd.Dir = dir
@@ -1282,6 +1282,28 @@ func (a *App) executeCodeDirect(ctx context.Context, dir, name, interpreter, std
 		out, err = cmd.CombinedOutput()
 	}
 	return formatCodeOutput(out, err, runCtx.Err() == context.DeadlineExceeded, a.sandboxNote())
+}
+
+// systemdRunUnavailable melaporkan apakah keluaran gabungan menunjukkan
+// systemd-run gagal memulai scope (perintahnya sendiri tidak pernah
+// berjalan), sehingga aman mengulang perintah tanpa systemd-run. Hanya
+// pesan kegagalan khas systemd-run yang dikenali; keluaran program yang
+// sekadar memuat frasa "Failed to" tidak boleh memicu eksekusi ulang.
+func systemdRunUnavailable(out []byte) bool {
+	text := strings.TrimSpace(string(out))
+	for _, marker := range []string{
+		"Failed to connect to bus",
+		"Failed to start transient scope",
+		"Failed to start unit",
+		"Failed to create control group",
+		"Failed to set unit properties",
+		"Failed to allocate",
+	} {
+		if strings.HasPrefix(text, marker) {
+			return true
+		}
+	}
+	return false
 }
 
 // executeCodeStdin seperti executeCode, tetapi memberi stdin ke proses
@@ -1312,7 +1334,7 @@ func (a *App) executeCodeStdin(ctx context.Context, interpreter, ext, code, stdi
 		cmd.Stdin = strings.NewReader(stdin)
 	}
 	out, err := cmd.CombinedOutput()
-	if err != nil && strings.Contains(string(out), "Failed to") {
+	if err != nil && systemdRunUnavailable(out) {
 		// systemd-run tidak tersedia di lingkungan ini: jalankan bwrap langsung.
 		cmd = exec.CommandContext(runCtx, "bwrap", bwrapArgs...)
 		if stdin != "" {
@@ -1368,17 +1390,21 @@ func (a *App) toolAppendFile(arg string) string {
 	return fmt.Sprintf("Teks ditambahkan ke %s (sekarang %d byte).", filepath.Base(full), len(existing)+len(content))
 }
 
-// normalizeEditLine menormalkan satu baris untuk pencocokan fuzzy edit:
-// spasi akhir baris dibuang, tanda kutip melengkung dan dash Unicode
-// disamakan dengan ASCII (pola Pi/oh-my-pi).
+// editLineReplacer menormalkan kutip melengkung, tanda hubung, dan
+// spasi Unicode ke bentuk ASCII untuk pencocokan fuzzy edit_file
+// (pola Pi/oh-my-pi). Dibangun sekali di level paket: applyTextEdit
+// memanggilnya per baris.
+var editLineReplacer = strings.NewReplacer(
+	"\u201c", "\"", "\u201d", "\"", "\u2018", "'", "\u2019", "'",
+	"\u2013", "-", "\u2014", "-", "\u2212", "-",
+	"\u00a0", " ", "\u2009", " ", "\u202f", " ",
+)
+
+// normalizeEditLine menormalkan satu baris untuk pencocokan fuzzy
+// edit: spasi akhir baris dibuang, tanda kutip melengkung dan dash
+// Unicode disamakan dengan ASCII.
 func normalizeEditLine(line string) string {
-	line = strings.TrimRight(line, " \t\r")
-	replacer := strings.NewReplacer(
-		"“", "\"", "”", "\"", "‘", "'", "’", "'",
-		"–", "-", "—", "-", "−", "-",
-		"\u00a0", " ", "\u2009", " ", "\u202f", " ",
-	)
-	return replacer.Replace(line)
+	return editLineReplacer.Replace(strings.TrimRight(line, " \t\r"))
 }
 
 // applyTextEdit mengganti oldText dengan newText di content mengikuti

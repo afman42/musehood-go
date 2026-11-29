@@ -332,6 +332,43 @@ var (
 )
 
 func repairLooseJSON(s string) string {
+	// Perbaikan hanya diterapkan di LUAR literal string: isi string
+	// (mis. kode pada argumen write_file/run_code) tidak boleh diubah
+	// oleh regex koma gantung/kunci tanpa kutip/literal Python.
+	var out strings.Builder
+	out.Grow(len(s))
+	start := 0
+	for i := 0; i < len(s); i++ {
+		if s[i] != '"' {
+			continue
+		}
+		out.WriteString(repairLooseJSONSegment(s[start:i]))
+		// Salin literal string apa adanya sampai kutip penutup.
+		j := i + 1
+		for j < len(s) {
+			if s[j] == '\\' {
+				j += 2
+				continue
+			}
+			if s[j] == '"' {
+				break
+			}
+			j++
+		}
+		if j >= len(s) {
+			// String tidak tertutup: sisanya dibiarkan apa adanya.
+			out.WriteString(s[i:])
+			return out.String()
+		}
+		out.WriteString(s[i : j+1])
+		i = j
+		start = j + 1
+	}
+	out.WriteString(repairLooseJSONSegment(s[start:]))
+	return out.String()
+}
+
+func repairLooseJSONSegment(s string) string {
 	s = trailingCommaPattern.ReplaceAllString(s, "$1")
 	s = unquotedKeyPattern.ReplaceAllString(s, `$1"$2"$3`)
 	s = pythonLiteralPattern.ReplaceAllStringFunc(s, func(m string) string {
@@ -709,10 +746,19 @@ func convertEditMany(obj map[string]any) (string, string) {
 			return "", missingFieldError("edit_many", "oldString")
 		}
 		if p != currentPath {
-			b.WriteString("file:" + p + "\n")
+			b.WriteString("file:")
+			b.WriteString(p)
+			b.WriteString("\n")
 			currentPath = p
 		}
-		b.WriteString("<<<OLD>>>\n" + oldText + "\n<<<NEW>>>\n" + newText + "\n")
+		if argBool(edit, "replaceAll", "replace_all") {
+			b.WriteString("<<<REPLACE_ALL>>>\n")
+		}
+		b.WriteString("<<<OLD>>>\n")
+		b.WriteString(oldText)
+		b.WriteString("\n<<<NEW>>>\n")
+		b.WriteString(newText)
+		b.WriteString("\n")
 	}
 	return strings.TrimSpace(b.String()), ""
 }

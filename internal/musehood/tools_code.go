@@ -210,7 +210,7 @@ func (a *App) toolListTree(arg string) string {
 	for _, line := range splitArgLines(rest) {
 		if strings.HasPrefix(line, "limit:") {
 			if n, err := strconv.Atoi(strings.TrimSpace(strings.TrimPrefix(line, "limit:"))); err == nil && n > 0 {
-				maxEntries = n
+				maxEntries = min(n, 2000)
 			}
 			continue
 		}
