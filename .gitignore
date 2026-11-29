@@ -1,4 +1,6 @@
 /musehood-go
+/musehood-go.bak-*
+/sandbox/
 /frontend/tests/component/.tmp/
 /tests/visual-diffs/
 /dist/
