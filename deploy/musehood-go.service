@@ -1,0 +1,29 @@
+# Musehood Go — contoh unit systemd generik.
+#
+# Cara pakai:
+#   1. Salin binary rilis ke /opt/musehood-go/musehood-go (chmod +x).
+#   2. Buat user sistem:  sudo useradd --system --home /opt/musehood-go musehood
+#   3. Salin file ini ke /etc/systemd/system/musehood-go.service
+#   4. Sesuaikan User, WorkingDirectory, dan ExecStart di bawah bila perlu.
+#   5. sudo systemctl daemon-reload && sudo systemctl enable --now musehood-go
+#
+# Alternatif otomatis: ./install.sh --service memasang unit berpengerasan
+# dari packaging/systemd/musehood-go.service (lihat README).
+
+[Unit]
+Description=Musehood Go — obrolan grup multi-AI
+Documentation=https://github.com/afman42/musehood-go
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=simple
+User=musehood
+Group=musehood
+WorkingDirectory=/opt/musehood-go
+ExecStart=/opt/musehood-go/musehood-go -host 127.0.0.1 -port 3001 -data-dir /opt/musehood-go
+Restart=always
+RestartSec=3
+
+[Install]
+WantedBy=multi-user.target

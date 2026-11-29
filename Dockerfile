@@ -9,7 +9,7 @@
 # dengan pesan error yang jelas, tetapi fitur chat lainnya tetap jalan.
 
 # --- Tahap 1: build frontend (SvelteKit) ---
-FROM node:22-alpine AS frontend
+FROM node:24-alpine AS frontend
 WORKDIR /src/frontend
 COPY frontend/package.json frontend/package-lock.json ./
 RUN npm ci --no-audit --no-fund

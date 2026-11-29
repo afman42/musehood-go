@@ -1,8 +1,38 @@
 # Musehood Go
 
-Grup chat lokal berbahasa Indonesia untuk Arman dan tujuh kursi AI. Backend Go (standard library + satu dependensi: driver SQLite pure-Go `modernc.org/sqlite` untuk backend penyimpanan opsional). Frontend SvelteKit 3, Svelte 5, dan TypeScript dibangun sebagai SPA dan disertakan di binary Go. Rilis terakhir: **v1.12.0** (29 Nov 2026, 40 binary lintas platform di [GitHub Releases](https://github.com/afman42/musehood-go/releases/tag/v1.12.0)).
+Grup chat lokal berbahasa Indonesia untuk Arman dan tujuh kursi AI. Backend Go (standard library + satu dependensi: driver SQLite pure-Go `modernc.org/sqlite` untuk backend penyimpanan opsional). Frontend SvelteKit 3, Svelte 5, dan TypeScript dibangun sebagai SPA dan disertakan di binary Go. Rilis terakhir: **v1.12.0** (29 Nov 2026, 40 binary + 40 arsip lintas platform di [GitHub Releases](https://github.com/afman42/musehood-go/releases/tag/v1.12.0)).
 
 Panduan penggunaan (cara memakai kursi, tool, panel kerja ruang, persetujuan pemilik, katalog 115 tool, contoh alur kerja): [USAGE.md](USAGE.md).
+
+## Instalasi dari rilis (binary)
+
+Binary mandiri: frontend tertanam di dalamnya, konfigurasi diatur lewat UI Pengaturan (tersimpan di `data.json` pada direktori data). Tidak ada file config wajib. Unduh arsip untuk OS/arsitektur Anda dari [rilis v1.12.0](https://github.com/afman42/musehood-go/releases/tag/v1.12.0), ekstrak, lalu jalankan. Verifikasi unduhan dengan `SHA256SUMS.txt` di rilis yang sama.
+
+| OS | Arsip (contoh amd64) | Ekstrak | Jalankan |
+| --- | --- | --- | --- |
+| Linux | `musehood-go-linux-amd64.tar.gz` | `tar -xzf musehood-go-linux-amd64.tar.gz` | `./musehood-go` |
+| macOS | `musehood-go-darwin-arm64.tar.gz` | `tar -xzf musehood-go-darwin-arm64.tar.gz` | `./musehood-go` |
+| Windows | `musehood-go-windows-amd64.zip` | `Expand-Archive musehood-go-windows-amd64.zip` (PowerShell) | `.\musehood-go.exe` |
+
+Isi tiap arsip adalah satu binary bernama `musehood-go` (Windows: `musehood-go.exe`).
+
+Arsip tersedia untuk semua pasangan OS/arsitektur hasil build (linux, darwin, windows, freebsd, openbsd, netbsd, dragonfly, solaris, illumos, aix, plan9, android/arm64); pola namanya `musehood-go-<os>-<arch>.tar.gz` (Windows `.zip`). Binary polos tanpa arsip (nama sama tanpa ekstensi arsip) juga tersedia untuk `install.sh` dan auto-update.
+
+Sesudah jalan, buka **http://127.0.0.1:3001**. Opsi host/port/data: lihat [Flag CLI](#flag-cli) di bawah.
+
+### Docker
+
+Image dibangun lokal dari `Dockerfile` (tidak di-push ke Docker Hub):
+
+```sh
+VERSION=v1.12.0 docker compose up -d --build
+```
+
+Buka **http://127.0.0.1:3001**. Data persisten di volume `musehood-data`. Tool kode (`run_code`/`run_shell`/`run_build`/`run_tests`/`run_server`) memakai bubblewrap di dalam container — aktifkan `privileged: true` di `docker-compose.yml` agar sandbox bekerja; tanpa itu tool kode jatuh ke mode terbatas (pesan error jelas), fitur chat lain tetap jalan.
+
+### systemd (Linux)
+
+Contoh unit generik siap salin: [`deploy/musehood-go.service`](deploy/musehood-go.service) — sesuaikan `User`, `WorkingDirectory`, dan `ExecStart`, lalu `systemctl enable --now musehood-go`. Alternatif otomatis: `./install.sh --service` (lihat [Instalasi sebagai service](#instalasi-sebagai-service-opsional)).
 
 ## Mulai
 

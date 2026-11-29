@@ -343,6 +343,10 @@ Keenam platform wajib semuanya berhasil:
 
 Gagal (5) — semuanya butuh external linking cgo, yang tidak tersedia saat cross-compile dengan `CGO_ENABLED=0`: android/386, android/amd64, android/arm, ios/amd64, ios/arm64. Dilewati (2) — bukan executable mandiri: js/wasm dan wasip1/wasm (butuh runtime JS/WASI). Log lengkap: `dist/build-release.log` (tidak masuk git).
 
+### Arsip rilis + verifikasi bisa dibuka (29 Nov 2026)
+
+Asset rilis v1.12.0 awalnya hanya binary polos tanpa ekstensi — valid, tetapi gagal dibuka sebagai arsip oleh pengguna. `build-release.sh` kini juga mengemas tiap binary ke `dist/archives/musehood-go-<os>-<arch>.tar.gz` (Windows: `.zip`, isi binary `musehood-go[.exe]`), lalu **memverifikasi tiap arsip bisa dibuka** (`unzip -t` / `tar -tzf`) dan binary host hasil ekstrak jalan (`--version`); arsip yang gagal dibuka menggagalkan build. Asset binary polos tetap diunggah (dipakai `install.sh` dan auto-update berdasarkan nama), ditambah `SHA256SUMS.txt`. Perbaikan rilis: `fix-release-v1120-archives.py` di `~/workspace/custom-connectors/custom.github/bin/`. Build ulang v1.12.0 (29 Nov 2026): OK=40, FAIL=5 cgo, SKIP=2 wasm, ARSIP_OK=40/40.
+
 ## Mock gateway mandiri
 
 Jalankan `node tests/mock-gateway.mjs` untuk melayani loopback pada port 3101 atau atur `MOCK_PORT`. Masukkan `http://127.0.0.1:3101` dan key fixture `browser-fixture-only-9876` pada pengaturan Musehood. Model fixture tersedia dengan nama `sse`, `array`, `plain`, `delta`, `image`, `denied`, dan `key-echo`. Mock juga melayani jalur per protokol: `/v1/messages` (Anthropic, key `anthropic-mock-key`), `/v1beta/models/…:generateContent` (Gemini, key `gemini-mock-key`), `/v1/responses` (OpenAI Responses), dan `/api/chat` (Ollama, tanpa key).
