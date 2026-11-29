@@ -30,7 +30,7 @@ Suite backend (`internal/musehood/*_test.go` + `main_test.go`, 464 fungsi tes `i
 
 Suite frontend mencakup: unit (77 tes: `frontend/tests/unit/`, helper format/API, parser Markdown, lazy-load syntax highlighting + composable `chat.svelte.ts` yang dikompilasi dan dijalankan di Node dengan fetch/document stub, via `node --test`), komponen (43 tes: `frontend/tests/component/`, render SSR komponen Svelte), E2E UI (`tests/frontend-e2e.mjs` 21 + `frontend-e2e-depth.mjs` 23 + `frontend-e2e-depth-settings.mjs` 10: chat, mention + modal info kursi, render Markdown + syntax highlighting, pengaturan, pin, ruang, pencarian, voting, persetujuan tool, alur PIN, debat, fork, rerun, reaksi, arsip, ekspor, urutan kursi, shortcut; `tests/frontend-e2e-settings.mjs` 20: CRUD provider + fetch/test models, toggle, kursi custom, kelola ruang, preset, statistik, backup/restore, ekspor; `tests/frontend-e2e-actions.mjs` 10: edit/hapus pesan, reaksi, balas/kutip, unggah gambar & file), aksesibilitas (`tests/frontend-a11y.mjs` 20 + `frontend-a11y-depth.mjs` 18: audit axe-core mode terang + gelap, nama aksesibel, alt, keyboard/fokus, kontras WCAG, target sentuh), visual regression (`tests/frontend-visual.mjs`: screenshot 12 skenario vs baseline piksel di `tests/visual-baselines/`), cross-browser/performance (`tests/frontend-perf.mjs` 33: viewport 320–1920px, emulasi sentuh iPhone, anggaran timing/bundle/polling — Chromium saja karena unduhan browser lain diblokir di VM pengembangan), pengetesan berat UI (`frontend-e2e-heavy.mjs` 26 + `frontend-heavy-stress.mjs` 16 + `frontend-a11y-heavy.mjs` 16 + `frontend-visual-heavy.mjs` 8 baseline), dan performa tombol (`tests/frontend-buttons-perf.mjs` 10: tema <300 ms tanpa longtask, rating optimistis, spinner dialog malas, prefetch tanpa fetch tool-log, spinner ganti ruang).
 
-## Audit putaran 3: 18 skill Go + 2 skill Svelte (29 Nov 2026, belum dirilis)
+## Audit putaran 3: 18 skill Go + 2 skill Svelte (29 Nov 2026, dirilis di v1.12.2)
 
 Perintah Arman 29 Nov 21:10: terapkan lagi 18 skill `golang-*` lalu 2 skill Svelte, fokus pada kode yang berubah sejak putaran 2 (wildcard TRUSTED_HOSTS, loop `maxToolRounds`, fallback Bing `web_search`, parser blok tool longgar, input Pengaturan `maxToolRounds`). Suite Go penuh hijau (**209 dtk**, **464 fungsi tes** `internal/musehood` + 5 `main`, 20 benchmark), `go vet` bersih, `govulncheck` **0 kerentanan**, subset `-race` area berubah bersih, `staticcheck` hanya menyisakan ST1005 (string error Bahasa Indonesia untuk pengguna — disengaja) dan ST1013 (literal 401 di tes), `svelte-check` 0 error (1 peringatan lama), unit **80**, component **45**.
 
@@ -52,7 +52,7 @@ Temuan Svelte (hanya `Settings.svelte` + `SettingsDiscussion.svelte` yang beruba
 
 Deploy: binary dibangun ulang (cadangan `musehood-go.bak-20261129-audit3`), lokal + tunnel 200, `/api/tools` = 115, skenario kursi singkat di ruang uji (Plamo menjawab "42" untuk 17+25, ruang uji dihapus sesudahnya). Belum dirilis sebagai versi baru.
 
-## Tes berat ronde 4 — regresi pasca-v1.12.1 + loop agen (29 Nov 2026, belum dirilis)
+## Tes berat ronde 4 — regresi pasca-v1.12.1 + loop agen (29 Nov 2026, dirilis di v1.12.2)
 
 Perintah Arman 29 Nov 21:24: heavy test lagi sesudah membaca memory. Fokus: regresi dari semua perubahan sejak ronde 3 (TRUSTED_HOSTS wildcard + titik akhir, `maxToolRounds`, jembatan cmc non-agen, fallback Bing, parser blok tool longgar, README/docs baru, template `trusted-hosts.env` di install.sh). **1 fungsi tes Go baru** (`TestChatWithToolsRoundLimitAliasSeat`, total **464 fungsi tes** `internal/musehood` + 5 `main`, benchmark tetap **20**). Suite Go penuh hijau (218 dtk), `go vet` bersih, `govulncheck` **0 kerentanan**, subset `-race` area berubah bersih, `svelte-check` 0 error, unit **80**, component **45**, dan semua skrip browser hijau: live-e2e 49, e2e 21, settings 20, actions 10, chains 10, depth 23, depth-settings 10, heavy 26, heavy-stress 16, heavy2-stress 18, heavy3 6, a11y 19 + depth 18 + heavy 16 + heavy2 11, buttons-perf 10, perf 34, visual 12 + visual-heavy 8 + heavy2-visual 8.
 
@@ -125,7 +125,7 @@ Perintah Arman 29 Nov 10:49: tambah/perbarui tests backend (performance/load/str
 
 Deploy: binary dibangun ulang `v1.12.0-dev` (cadangan `musehood-go.bak-20261129-tests8`), lokal + publik 200, `/api/tools` = 115, SSE `: terhubung` terverifikasi, E2E chains hijau ulang terhadap binary baru. Belum commit/push/release.
 
-## Audit ulang 2 skill Svelte terhadap frontend SSE (29 Nov 2026, belum dirilis)
+## Audit ulang 2 skill Svelte terhadap frontend SSE (29 Nov 2026, dirilis di v1.12.0)
 
 2 skill yang sama (`svelte-code-writer` + `svelte-core-bestpractices`) diterapkan ulang satu per satu ke frontend sesudah integrasi SSE (EventSource + debounce 150 ms + fallback polling) dan audit Go ulang. Autofixer `@sveltejs/mcp` dijalankan ke semua komponen `.svelte` + `chat.svelte.ts`: tidak ada `issues` tersisa (satu-satunya issue di `+page.svelte` — `messages` bukan `$state` — terverifikasi false positive: referensi DOM yang hanya dibaca imperatif untuk scroll/querySelector, kini diberi komentar penjelas). **1 unit frontend baru** (77 → **78**); `svelte-check` 0 error (1 peringatan lama yang sama), unit 78, component 43, visual 12 (baseline tidak berubah — perubahan non-visual), e2e 21 + e2e-settings 20 + e2e-depth-settings 10. Backend tidak disentuh (417 fungsi tes Go tetap).
 
@@ -138,7 +138,7 @@ Temuan + perbaikan:
 
 Deploy: frontend + binary dibangun ulang (cadangan `musehood-go.bak-20261129-svelte-audit2`), lokal + publik 200, `/api/tools` = 115, SSE `: terhubung` terverifikasi. Belum commit/push/release.
 
-## Audit ulang 18 skill Go terhadap kode pendalaman (29 Nov 2026, belum dirilis)
+## Audit ulang 18 skill Go terhadap kode pendalaman (29 Nov 2026, dirilis di v1.12.0)
 
 18 skill `golang-*` yang sama diterapkan ulang satu per satu ke kode sesudah 6 pendalaman (tool 115, SSE, brotli/h2c, hub persisten, workflow, memori semantik). **6 tes regresi baru** di `audit2_regression_test.go` (411 → **417 fungsi tes**) + **1 benchmark baru** `BenchmarkSemanticSearch500` (15 → **16**). Suite Go penuh hijau (207 dtk), `go vet` bersih, subset `-race` kode baru bersih (SSE, hub, chains, eval, memori), `svelte-check` 0 error, unit 77, component 43.
 
@@ -157,7 +157,7 @@ Temuan + perbaikan:
 
 Deploy: binary dibangun ulang (cadangan `musehood-go.bak-20261129-audit2`), lokal + publik 200, `/api/tools` = 115, brotli + SSE terverifikasi. Belum commit/push/release.
 
-## Pendalaman 6 item: tool, memori, workflow, hub, brotli/HTTP2, SSE (29 Nov 2026, belum dirilis)
+## Pendalaman 6 item: tool, memori, workflow, hub, brotli/HTTP2, SSE (29 Nov 2026, dirilis di v1.12.0)
 
 **22 fungsi tes Go baru** (389 → **411**) + **1 unit frontend baru** (76 → **77**); total tool bawaan 111 → **115**. Suite Go penuh hijau (208 dtk), `go vet` bersih, `svelte-check` 0 error, unit 77, component 43.
 

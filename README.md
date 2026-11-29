@@ -2,7 +2,7 @@
 
 Grup chat lokal berbahasa Indonesia untuk pemilik dan tujuh kursi AI — satu binary Go dengan frontend SvelteKit tertanam di dalamnya.
 
-![Rilis v1.12.1](https://img.shields.io/badge/rilis-v1.12.1-blue)
+![Rilis v1.12.2](https://img.shields.io/badge/rilis-v1.12.2-blue)
 ![Lisensi MIT](https://img.shields.io/badge/lisensi-MIT-green)
 ![Go 1.27](https://img.shields.io/badge/Go-1.27-00ADD8?logo=go&logoColor=white)
 
@@ -29,7 +29,7 @@ Backend ditulis dengan Go (standard library + satu dependensi: driver SQLite pur
 
 ## Mulai cepat
 
-Rilis terakhir: **v1.12.1** (29 Nov 2026) di [GitHub Releases](https://github.com/afman42/musehood-go/releases/tag/v1.12.1). Repo bersifat privat — unduhan rilis butuh autentikasi GitHub.
+Rilis terakhir: **v1.12.2** (29 Nov 2026) di [GitHub Releases](https://github.com/afman42/musehood-go/releases/tag/v1.12.2). Repo bersifat privat — unduhan rilis butuh autentikasi GitHub.
 
 ### Unduh rilis (disarankan)
 
@@ -45,7 +45,7 @@ Buka **http://127.0.0.1:3001**. Windows: `Expand-Archive musehood-go-windows-amd
 ### Docker
 
 ```sh
-VERSION=v1.12.1 docker compose up -d --build
+VERSION=v1.12.2 docker compose up -d --build
 ```
 
 Buka **http://127.0.0.1:3001**. Data persisten di volume `musehood-data`.
