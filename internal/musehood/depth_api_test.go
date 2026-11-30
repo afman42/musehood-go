@@ -201,6 +201,32 @@ func TestAPICookieSecurityHeaders(t *testing.T) {
 	}
 }
 
+// Cookie sesi membawa flag Secure hanya saat permintaan HTTPS (langsung
+// atau X-Forwarded-Proto: https dari proxy), agar login HTTP lokal tetap jalan.
+func TestAPICookieSecureOnlyOnHTTPS(t *testing.T) {
+	f := setup(t, nil)
+	base := f.server.URL
+	if status, _, _ := doRaw(t, "POST", base+"/api/pin", object{"pin": "3344"}, nil); status != 200 {
+		t.Fatal("set PIN gagal")
+	}
+	// HTTP polos: tanpa Secure.
+	status, header, _ := doRaw(t, "POST", base+"/api/login", object{"pin": "3344"}, nil)
+	if status != 200 {
+		t.Fatalf("login HTTP = %d", status)
+	}
+	if joined := strings.Join(header.Values("Set-Cookie"), ";"); strings.Contains(joined, "Secure") {
+		t.Fatalf("login HTTP tidak boleh Secure: %s", joined)
+	}
+	// Di belakang proxy HTTPS: Secure wajib ada.
+	status, header, _ = doRaw(t, "POST", base+"/api/login", object{"pin": "3344"}, map[string]string{"X-Forwarded-Proto": "https"})
+	if status != 200 {
+		t.Fatalf("login forwarded-https = %d", status)
+	}
+	if joined := strings.Join(header.Values("Set-Cookie"), ";"); !strings.Contains(joined, "Secure") {
+		t.Fatalf("login forwarded-https harus Secure: %s", joined)
+	}
+}
+
 func TestAPIStateRequiresPINExact(t *testing.T) {
 	f := setup(t, nil)
 	base := f.server.URL
