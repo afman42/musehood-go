@@ -189,70 +189,212 @@ var (
 	pytestPassedPattern = regexp.MustCompile(`(\d+) passed`)
 	pytestFailedPattern = regexp.MustCompile(`(\d+) failed`)
 	pytestErrorPattern  = regexp.MustCompile(`(\d+) errors?`)
+	nodePassPattern     = regexp.MustCompile(`(?m)^# pass (\d+)`)
+	nodeFailPattern     = regexp.MustCompile(`(?m)^# fail (\d+)`)
+	nodeVersionPattern  = regexp.MustCompile(`v(\d+)\.`)
 )
 
+// nodeMajorVersion mengambil nomor mayor dari keluaran `node --version`
+// (mis. "v12.22.9" → 12); 0 bila tidak terbaca.
+func nodeMajorVersion(out string) int {
+	m := nodeVersionPattern.FindStringSubmatch(out)
+	if m == nil {
+		return 0
+	}
+	n, _ := strconv.Atoi(m[1])
+	return n
+}
+
+// isNodeTestFile menentukan apakah path relatif proyek adalah file tes Node:
+// *.test.mjs/*.test.js/*.test.cjs di mana pun, atau file .mjs/.js/.cjs
+// di dalam folder test/, tests/, atau __tests__/.
+func isNodeTestFile(rel string) bool {
+	base := filepath.Base(rel)
+	for _, suf := range []string{".test.mjs", ".test.js", ".test.cjs"} {
+		if strings.HasSuffix(base, suf) {
+			return true
+		}
+	}
+	if strings.HasSuffix(base, ".mjs") || strings.HasSuffix(base, ".js") || strings.HasSuffix(base, ".cjs") {
+		parts := strings.Split(rel, "/")
+		for _, p := range parts[:len(parts)-1] {
+			if p == "test" || p == "tests" || p == "__tests__" {
+				return true
+			}
+		}
+	}
+	return false
+}
+
+// nodeMajorOverrideForTest, bila ≥0, memaksa versi mayor Node yang dianggap
+// terpasang di server (hanya dipakai tes untuk mensimulasikan Node lama).
+var nodeMajorOverrideForTest = -1
+
+// nodeMajorInProject membaca versi mayor Node di sandbox proyek.
+// Mengembalikan 0 bila node tidak ditemukan/tidak terbaca.
+func (a *App) nodeMajorInProject(ctx context.Context, dir string) (int, string) {
+	if nodeMajorOverrideForTest >= 0 {
+		return nodeMajorOverrideForTest, fmt.Sprintf("v%d.0.0", nodeMajorOverrideForTest)
+	}
+	verOut, verErr := a.execInProject(ctx, dir, []string{"node", "--version"}, 30, nil)
+	if verErr != nil {
+		return 0, ""
+	}
+	return nodeMajorVersion(verOut), strings.TrimSpace(verOut)
+}
+
+// commandMissing melaporkan apakah keluaran menunjukkan binary runner
+// tidak ditemukan (bukan kegagalan tes itu sendiri).
+func commandMissing(out string) bool {
+	return strings.Contains(out, "failed to run command") ||
+		strings.Contains(out, "command not found") ||
+		strings.Contains(out, "executable file not found")
+}
+
+// findNodeRunner mencari runner tes yang terpasang di node_modules proyek.
+func findNodeRunner(dir string) (string, []string) {
+	candidates := []struct {
+		name string
+		argv []string
+	}{
+		{"vitest", []string{"./node_modules/.bin/vitest", "run"}},
+		{"jest", []string{"./node_modules/.bin/jest"}},
+		{"mocha", []string{"./node_modules/.bin/mocha"}},
+		{"ava", []string{"./node_modules/.bin/ava"}},
+	}
+	for _, c := range candidates {
+		if _, err := os.Stat(filepath.Join(dir, "node_modules", ".bin", c.name)); err == nil {
+			return c.name, c.argv
+		}
+	}
+	return "", nil
+}
+
+// runFilesDirect menjalankan tiap file tes langsung dengan interpreter
+// (node/python3) dan mengagregasi lulus/gagal dari exit code.
+func (a *App) runFilesDirect(ctx context.Context, dir, bin string, files []string) (string, int, int) {
+	var b strings.Builder
+	pass, fail := 0, 0
+	for _, f := range files {
+		out, err := a.execInProject(ctx, dir, []string{bin, f}, 60, nil)
+		if err == nil {
+			pass++
+		} else {
+			fail++
+		}
+		b.WriteString("== " + f + " ==\n" + tailLines(out, 15) + "\n")
+	}
+	return b.String(), pass, fail
+}
+
+// formatTestResult menyusun hasil run_tests: status, catatan jalur cadangan
+// (bila ada), ringkasan, dan ekor keluaran.
+func formatTestResult(project, label, summary, out string, ok bool, note string) string {
+	status := "SUKSES"
+	if !ok {
+		status = "GAGAL"
+	}
+	return truncateToolResult(fmt.Sprintf("Tes %s di proyek %q. %s%s\n%s", status, project, note, summary, tailLines(out, 40)))
+}
+
+func testCount(out string, re *regexp.Regexp) string {
+	if m := re.FindStringSubmatch(out); m != nil {
+		return m[1]
+	}
+	return "0"
+}
+
+// toolRunTests menjalankan tes proyek dengan jalur cadangan berjenjang:
+// cara utama yang tidak bisa dipakai (binary hilang, Node lama tanpa
+// --test, pytest tidak terpasang) otomatis diganti cara lain yang tersedia,
+// dan cara yang dipakai dilaporkan. Hanya berhenti dengan error bila
+// tidak ada satu pun jalur yang bisa menjalankan tes.
 func (a *App) toolRunTests(ctx context.Context, arg string) string {
 	project, _ := parseProjectArg(arg)
 	dir, err := a.ensureProject(project)
 	if err != nil {
 		return "Error: " + err.Error()
 	}
-	var argv []string
-	var label string
-	switch {
-	case projectHasFile(dir, "go.mod"):
+	// Satu sapuan untuk file tes Node + Python.
+	var nodeTests, pyTests []string
+	walkProject(dir, 500, func(rel, full string, info os.FileInfo) bool {
+		if isNodeTestFile(rel) && len(nodeTests) < 50 {
+			nodeTests = append(nodeTests, rel)
+		}
+		base := filepath.Base(rel)
+		if (strings.HasPrefix(base, "test_") || strings.HasSuffix(base, "_test.py")) && strings.HasSuffix(base, ".py") && len(pyTests) < 50 {
+			pyTests = append(pyTests, rel)
+		}
+		return true
+	})
+	note := ""
+
+	// Go.
+	if projectHasFile(dir, "go.mod") {
 		if findGoToolchain() == "" {
 			return "Error: toolchain Go tidak ditemukan di server."
 		}
-		argv, label = []string{"go", "test", "./..."}, "go test ./..."
-	case projectHasFile(dir, "package.json") && npmScript(dir, "test"):
-		argv, label = []string{"npm", "test"}, "npm test"
-	default:
-		hasPyTest := false
-		walkProject(dir, 500, func(rel, full string, info os.FileInfo) bool {
-			base := filepath.Base(rel)
-			if (strings.HasPrefix(base, "test_") || strings.HasSuffix(base, "_test.py")) && strings.HasSuffix(base, ".py") {
-				hasPyTest = true
-				return false
-			}
-			return true
-		})
-		if !hasPyTest {
-			return "Error: tidak ada tes terdeteksi (go.mod, package.json dengan script test, atau file test_*.py/*_test.py)."
-		}
-		argv, label = []string{"python3", "-m", "pytest", "-q"}, "pytest"
-	}
-	out, err := a.execInProject(ctx, dir, argv, 180, nil)
-	if label == "pytest" && strings.Contains(out, "No module named pytest") {
-		return "Error: pytest tidak terpasang di server; tes Python tidak bisa dijalankan."
-	}
-	var summary string
-	switch label {
-	case "go test ./...":
+		out, err := a.execInProject(ctx, dir, []string{"go", "test", "./..."}, 180, nil)
 		pass := strings.Count(out, "--- PASS")
 		fail := strings.Count(out, "--- FAIL")
 		pkgOK := strings.Count(out, "\nok  \t") + strings.Count(out, "\nok \t")
-		summary = fmt.Sprintf("go test: %d tes lulus, %d tes gagal (%d paket ok).", pass, fail, pkgOK)
-	case "pytest":
-		get := func(re *regexp.Regexp) string {
-			if m := re.FindStringSubmatch(out); m != nil {
-				return m[1]
+		summary := fmt.Sprintf("go test: %d tes lulus, %d tes gagal (%d paket ok).", pass, fail, pkgOK)
+		return formatTestResult(project, "go test ./...", summary, out, err == nil, note)
+	}
+
+	// Script test npm; bila npm tidak ada, lanjut ke jalur berikutnya.
+	if projectHasFile(dir, "package.json") && npmScript(dir, "test") {
+		out, err := a.execInProject(ctx, dir, []string{"npm", "test"}, 180, nil)
+		if !commandMissing(out) {
+			summary := "npm test: GAGAL."
+			if err == nil {
+				summary = "npm test: SUKSES (exit 0)."
 			}
-			return "0"
+			return formatTestResult(project, "npm test", summary, out, err == nil, note)
 		}
-		summary = fmt.Sprintf("pytest: %s lulus, %s gagal, %s error.", get(pytestPassedPattern), get(pytestFailedPattern), get(pytestErrorPattern))
-	default:
-		if err == nil {
-			summary = label + ": SUKSES (exit 0)."
-		} else {
-			summary = label + ": GAGAL."
+		note += "npm tidak ditemukan di server; memakai jalur cadangan. "
+	}
+
+	// File tes Node: node --test → runner terpasang → node langsung.
+	if len(nodeTests) > 0 {
+		major, verStr := a.nodeMajorInProject(ctx, dir)
+		if major == 0 {
+			return fmt.Sprintf("Error: file tes Node terdeteksi (%s) tetapi `node` tidak ditemukan di server ini.", nodeTests[0])
 		}
+		if major >= 18 {
+			argv := append([]string{"node", "--test", "--test-reporter=tap"}, nodeTests...)
+			out, err := a.execInProject(ctx, dir, argv, 180, nil)
+			summary := fmt.Sprintf("node --test: %s lulus, %s gagal.", testCount(out, nodePassPattern), testCount(out, nodeFailPattern))
+			return formatTestResult(project, "node --test", summary, out, err == nil, note)
+		}
+		note += fmt.Sprintf("Node %s di server ini tidak mendukung `node --test` (butuh ≥18); ", verStr)
+		if runner, argv := findNodeRunner(dir); runner != "" {
+			out, err := a.execInProject(ctx, dir, argv, 180, nil)
+			summary := runner + ": GAGAL."
+			if err == nil {
+				summary = runner + ": SUKSES (exit 0)."
+			}
+			return formatTestResult(project, runner, summary, out, err == nil, note+"memakai runner terpasang "+runner+". ")
+		}
+		out, pass, fail := a.runFilesDirect(ctx, dir, "node", nodeTests)
+		summary := fmt.Sprintf("node langsung: %d file lulus, %d file gagal.", pass, fail)
+		return formatTestResult(project, "node langsung", summary, out, fail == 0, note+"menjalankan file tes langsung dengan node. ")
 	}
-	status := "SUKSES"
-	if err != nil {
-		status = "GAGAL"
+
+	// Python: pytest → python3 langsung.
+	if len(pyTests) > 0 {
+		out, err := a.execInProject(ctx, dir, []string{"python3", "-m", "pytest", "-q"}, 180, nil)
+		if !strings.Contains(out, "No module named pytest") {
+			summary := fmt.Sprintf("pytest: %s lulus, %s gagal, %s error.", testCount(out, pytestPassedPattern), testCount(out, pytestFailedPattern), testCount(out, pytestErrorPattern))
+			return formatTestResult(project, "pytest", summary, out, err == nil, note)
+		}
+		note += "pytest tidak terpasang di server; menjalankan file tes langsung dengan python3. "
+		out, pass, fail := a.runFilesDirect(ctx, dir, "python3", pyTests)
+		summary := fmt.Sprintf("python3 langsung: %d file lulus, %d file gagal.", pass, fail)
+		return formatTestResult(project, "python3 langsung", summary, out, fail == 0, note)
 	}
-	return truncateToolResult(fmt.Sprintf("Tes %s di proyek %q. %s\n%s", status, project, summary, tailLines(out, 40)))
+
+	return "Error: tidak ada tes terdeteksi (go.mod, package.json dengan script test, file tes Node *.test.mjs/*.test.js/*.test.cjs atau di folder test/, atau file test_*.py/*_test.py)."
 }
 
 func (a *App) toolRunLint(ctx context.Context, arg string) string {

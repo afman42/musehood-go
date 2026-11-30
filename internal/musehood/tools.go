@@ -183,7 +183,7 @@ const codeToolInstruction = `
 - run_code: jalankan kode di sandbox terisolasi (tanpa jaringan, maks 10 detik). JSON: {"language":"python","code":"print(1+1)"}. Bentuk lama: baris pertama bahasa (python/javascript), baris berikutnya kode. Hasil stdout/stderr dikembalikan kepadamu. Kode yang terdeteksi berbahaya memerlukan persetujuan pemilik sebelum dijalankan.
 - run_shell: jalankan perintah shell sederhana di sandbox yang sama (mis. ls, cat, grep). JSON: {"command":"ls -la","description":"daftar file","timeout":120,"workdir":"subfolder"} (timeout detik bawaan 120 maks 600; workdir subfolder di dalam folder kerja). Bentuk lama: perintah shell saja. Selalu memerlukan persetujuan pemilik.
 - run_build: build proyek di sandbox (go build / npm run build / compileall Python, maks 120 detik). Argumen: kosongkan (atau awalan project:<nama>).
-- run_tests: jalankan tes proyek di sandbox (go test / npm test / pytest, maks 180 detik). Argumen: kosongkan (atau awalan project:<nama>).
+- run_tests: jalankan tes proyek di sandbox (go test / npm test / node --test untuk file *.test.mjs|js|cjs atau di folder test/ / pytest, maks 180 detik). Argumen: kosongkan (atau awalan project:<nama>).
 - run_lint: lint proyek (go vet + gofmt -l, py_compile + ruff, eslint bila terpasang). Argumen: kosongkan (atau awalan project:<nama>).
 - format_code: format kode proyek (gofmt, black/prettier bila tersedia). Argumen: kosongkan (atau awalan project:<nama>).
 - run_server: jalankan dev server proyek sebagai proses latar di 127.0.0.1. Argumen: perintah server (mis. "go run .", "npm start", "python3 -m http.server"), atau "status"/"stop". Satu server per proyek.
