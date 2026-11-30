@@ -625,3 +625,22 @@ Perintah Arman 30 Nov 15:48: jalankan satu-persatu skill design-tips, launch-tip
 ## Harness Book 1 (30 Nov 2026)
 
 Perintah Arman 30 Nov 17:18: pelajari Book 1 *Harness Engineering: A Design Guide to Claude Code* (wquguru/harness-books) dan implementasikan pelajarannya. Peta 10 prinsip ke kode ada di `docs/harness-book1.md`. Yang sudah kuat: model sebagai komponen tidak stabil (circuit breaker, health, fallback, pemulihan yatim), query loop dengan semantik berhenti berbeda, tool terkelola (allow/prompt/deny, persetujuan pemilik, sandbox, log audit), pemulihan yang mengutamakan kelanjutan, multi-agent dengan peran terpisah. Tiga celah nyata ditutup (`harness_book1.go`): (1) **pemulihan reaktif prompt-too-long** — error konteks-terlalu-panjang dari provider kini memotong riwayat ke sistem + 8 pesan terakhir dan mencoba sekali lagi (loop teks dan native; satu percobaan, anti-loop); sebelumnya error itu langsung menggagalkan balasan. (2) **Budget konteks sebelum kirim** — `applyContextBudget` menegakkan batas 100.000 karakter pada riwayat di `gatewayMessages` (pesan non-sistem tertua dibuang; sistem + 10 terakhir selalu utuh). (3) **Circuit breaker kompaksi** — 3 kegagalan ringkasan berurutan menghentikan kompaksi otomatis untuk ruang itu sampai ringkasan berhasil lagi. Ditambah **gerbang verifikasi runtime** (bab 7): balasan yang menulis file kode tanpa menjalankan tool verifikasi apa pun mendapat satu dorongan verifikasi sebelum ditutup (file teks tidak memicu). Institusi harness ditulis di `AGENTS.md`. Tes regresi: `harness_book1_test.go` (6 tes). Satu kegagalan awal suite adalah tes lama `TestChatWithToolsFlow` yang mock-nya menolak prompt verifikasi untuk penulisan `.txt` — desain gerbang dipersempit ke file kode saja dan tes lulus tanpa diubah. Suite Go penuh hijau + vet/gofmt bersih. Deploy VM saja, tanpa rilis baru, VPS tidak disentuh.
+
+## Harness Book 1 — 5 opsi lanjutan (30 Nov 2026)
+
+Tes regresi di `internal/musehood/harness_book1_ext_test.go` (6 tes):
+
+- `TestTurnStateRecordTool` — state mencatat tool, file kode yang
+  diubah (tanpa duplikat), dan status verifikasi OK/gagal.
+- `TestEstimateTokensAndTrimToTokenBudget` — estimasi token dan
+  pemangkasan per lapisan dengan penanda jujur, aman UTF-8.
+- `TestReactiveCompactHistory` — ringkasan berhasil (sistem +
+  ringkasan + 10 terakhir), fallback potong bila ringkas gagal/kosong,
+  riwayat pendek tidak memanggil summarize.
+- `TestAppendVerificationNote` — catatan jujur hanya untuk kode tanpa
+  verifikasi, tidak digandakan.
+- `TestCancelSubagentsOfLocked` — abort induk membatalkan konteks +
+  menandai error pekerjaan anak, pekerjaan selesai/ruang lain utuh,
+  panggilan kedua 0.
+- `TestVerificationPhasePromptNamesFiles` — prompt fase verifikasi
+  menyebut file yang diubah.
