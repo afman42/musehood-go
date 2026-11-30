@@ -10,7 +10,7 @@ Panduan penggunaan lengkap: [USAGE.md](USAGE.md).
 
 ## Apa ini
 
-Musehood Go adalah aplikasi grup chat yang berjalan lokal: kamu mengobrol dengan tujuh kursi AI (Muse, Opus, Plamo, GLM, Argon, Deepseek, Fable) yang masing-masing punya peran, model, dan memori sendiri. Kursi dapat bertindak memakai **116 tool bawaan** — pencarian web, file, eksekusi kode di sandbox, browser, GitHub, LSP, debugger, memori, hub antar-kursi, hingga server MCP — dan menuntaskan tugas multi-langkah dalam satu balasan.
+Musehood Go adalah aplikasi grup chat yang berjalan lokal: kamu mengobrol dengan tujuh kursi AI (Muse, Opus, Plamo, GLM, Argon, Deepseek, Fable) yang masing-masing punya peran, model, dan memori sendiri. Kursi dapat bertindak memakai **117 tool bawaan** — pencarian web, file, eksekusi kode di sandbox, browser, GitHub, LSP, debugger, memori, hub antar-kursi, hingga server MCP — dan menuntaskan tugas multi-langkah dalam satu balasan.
 
 Backend ditulis dengan Go (standard library + satu dependensi: driver SQLite pure-Go `modernc.org/sqlite` untuk backend penyimpanan opsional). Frontend SvelteKit 3, Svelte 5, dan TypeScript dibangun sebagai SPA dan disertakan di binary Go, jadi tidak ada file terpisah yang perlu dipasang. Data tersimpan lokal di direktori data (`data.json`, atau `data.db` bila backend SQLite diaktifkan).
 
@@ -19,7 +19,7 @@ Backend ditulis dengan Go (standard library + satu dependensi: driver SQLite pur
 ## Fitur utama
 
 - **Tujuh kursi AI + kursi kustom** — nama, peran, prompt, provider, model, rantai fallback, dan skill per kursi dapat diubah dari Pengaturan
-- **116 tool bawaan** untuk kursi gateway: web, file, kode sandbox, proyek coding, browser CDP, GitHub, LSP, debugger DAP, memori semantik lokal, hub antar-kursi, subagen, dan server MCP
+- **117 tool bawaan** untuk kursi gateway: web, file, kode sandbox, proyek coding, browser CDP, GitHub, LSP, debugger DAP, memori semantik lokal, hub antar-kursi, subagen, dan server MCP
 - **Loop agen satu balasan** — kursi meneruskan memakai tool sampai tugas tuntas (batas putaran bisa diatur, bawaan 12; bila batas tercapai, satu putaran ringkasan akhir tanpa tool), termasuk menulis → menjalankan → memperbaiki → memverifikasi kode
 - **Banyak provider gateway** sekaligus (OpenAI, OpenAI Responses, Anthropic, Gemini, Ollama) dengan streaming, tool-calling native (termasuk saat streaming) + fallback protokol teks, fallback berantai, dan routing `alias/model`
 - **Multi-ruang, pencarian lintas ruang, ekspor, cadangan/pulihkan**, ringkasan otomatis, dan template diskusi
@@ -87,10 +87,10 @@ Detail tiap jalur (tabel arsip per OS, systemd, Gatekeeper macOS, firewall Windo
 
 ## Dokumentasi
 
-- [USAGE.md](USAGE.md) — panduan penggunaan: cara memakai kursi, panel kerja ruang, persetujuan pemilik, katalog 116 tool, contoh alur kerja
+- [USAGE.md](USAGE.md) — panduan penggunaan: cara memakai kursi, panel kerja ruang, persetujuan pemilik, katalog 117 tool, contoh alur kerja
 - [docs/deployment.md](docs/deployment.md) — instalasi, build, flag CLI, akses domain/IP + port, penyimpanan, performa
 - [docs/configuration.md](docs/configuration.md) — kursi AI, provider gateway, statistik pemakaian
-- [docs/features.md](docs/features.md) — fitur percakapan/ruang, referensi lengkap 116 tool, catatan pendalaman fitur
+- [docs/features.md](docs/features.md) — fitur percakapan/ruang, referensi lengkap 117 tool, catatan pendalaman fitur
 - [docs/api.md](docs/api.md) — protokol pekerja Muse dan referensi endpoint HTTP
 - [TESTS.md](TESTS.md) — cara menjalankan tes dan cakupan pengujian
 

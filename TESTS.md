@@ -644,3 +644,25 @@ Tes regresi di `internal/musehood/harness_book1_ext_test.go` (6 tes):
   panggilan kedua 0.
 - `TestVerificationPhasePromptNamesFiles` — prompt fase verifikasi
   menyebut file yang diubah.
+
+## Harness Book 2 (30 Nov 2026)
+
+Book 2 (wquguru/harness-books) dibaca dan dipetakan ke Musehood Go;
+peta lengkap di `docs/harness-book2.md`. Yang ditambah dari sisi
+Codex: penanda fragmen konteks (`<context-fragment source=...
+precedence=...>`) untuk lapisan memory/skills/role-preset/documents/
+tools/skill-catalog/room-mode di `prompts.go`; peristiwa siklus
+hidup hook `message.submit` (pesan pemilik diterima) dan
+`message.error` (balasan kursi berakhir error) melengkapi
+`message.completed`; tool baru `wait_subagent` (tool ke-117, timeout
+5–300 detik dijepit, bawaan 60) sebagai padanan `wait_agent`;
+fingerprint skill (12 hex pertama SHA-256 badan) di `skillDef`.
+Tes regresi `harness_book2_test.go` (4 tes) lulus. Suite Go penuh
+hijau (235 dtk) sesudah dua tes lama diperbarui: jumlah tool 116→117
+(`heavy2_security_test.go`, `tests8_contract_api_test.go`, kasus
+sapuan `heavy_tools_test.go`, `tests/frontend-heavy2-stress.mjs`) dan
+`TestWebhookOnCompleted` kini melewati peristiwa `message.submit`
+yang datang lebih dulu. `go vet`/`gofmt` bersih. Deploy VM saja
+(cadangan `musehood-go.bak-20261130-book2-pre`), lokal + tunnel 200,
+`/api/tools` melaporkan 117 tool bawaan. Tanpa rilis baru, VPS tidak
+disentuh.
