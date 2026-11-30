@@ -57,7 +57,7 @@ Backend memeriksa file setiap 750 ms. Selama menunggu, chat menampilkan indikato
 | POST | `/api/providers/{id}/test-models` | Tes sampai 10 model; error gateway asli ditampilkan apa adanya (dipotong 300 karakter) |
 | POST | `/api/approvals/{id}` | `{approved}` untuk persetujuan tool berisiko |
 | POST | `/api/questions/{id}` | `{answer}` untuk menjawab pertanyaan kursi (`ask_question`) |
-| GET/POST | `/api/mcp-servers` | Daftar server MCP (nilai env tidak ditampilkan) / tambah-ubah server |
+| GET/POST | `/api/mcp-servers` | Daftar server MCP (nilai env/header tidak ditampilkan) / tambah-ubah server (lokal stdio: `command`/`args`/`env`/`cwd`; remote streamable HTTP: `url`/`headers`; `disabled`, `timeoutSec`) |
 | POST | `/api/mcp-servers/{name}/delete` | Hapus server MCP |
 | POST | `/api/vote` | Voting jawaban terbaik diskusi terakhir |
 | GET | `/api/stats` | Statistik pemakaian per kursi/model |
