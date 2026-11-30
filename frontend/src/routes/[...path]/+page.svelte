@@ -9,6 +9,7 @@
   import MessageBubble from '../../lib/MessageBubble.svelte';
   import Composer from '../../lib/Composer.svelte';
   import { shortcutAction } from '../../lib/shortcuts';
+  import { keepMessageFocus } from '../../lib/focus';
   import { parseSlashCommand, slashMessageText, SLASH_HELP_TEXT } from '../../lib/slash';
   import { nextRating } from '../../lib/rating';
   import ApprovalBanner from '../../lib/ApprovalBanner.svelte';
@@ -229,6 +230,42 @@
     // dan koneksi EventSource benar-benar dilepas bila komponen
     // dihancurkan (remount/HMR) — sebelumnya fungsi cleanup dibuang.
     const stopPolling = chat.startPolling();
+    // Keyboard virtual mobile: samakan tinggi .app dengan visualViewport
+    // (--app-height) agar komposer tetap tepat di atas keyboard tanpa
+    // halaman melompat. Browser yang mengabaikan
+    // interactive-widget=resizes-content menggeser halaman untuk
+    // menampilkan input yang fokus; scroll jendela dipaksa kembali ke 0
+    // dan daftar pesan yang sedang di bawah tetap menempel di bawah.
+    const vv = window.visualViewport;
+    let stopViewportSync: (() => void) | undefined;
+    if (vv) {
+      let lastHeight = 0;
+      let maxHeight = 0;
+      const syncViewport = () => {
+        const height = Math.round(vv.height);
+        if (height > maxHeight) maxHeight = height;
+        // Kelas kb-open: keyboard virtual terbuka (viewport visual jauh
+        // lebih pendek dari tinggi maksimum). Dipakai CSS untuk
+        // meringkas komposer; berbasis viewport — bukan fokus — agar
+        // ketukan yang mem-blur textarea tidak menggeser layout di
+        // tengah ketukan (klik bisa meleset dari tombol di atas komposer).
+        document.documentElement.classList.toggle('kb-open', height < maxHeight - 120);
+        if (Math.abs(height - lastHeight) > 1) {
+          const wasNearBottom = Boolean(messages) && messages.scrollHeight - messages.scrollTop - messages.clientHeight < 120;
+          lastHeight = height;
+          document.documentElement.style.setProperty('--app-height', `${height}px`);
+          if (wasNearBottom) requestAnimationFrame(() => { if (messages) messages.scrollTop = messages.scrollHeight; });
+        }
+        if (window.scrollY !== 0) window.scrollTo(0, 0);
+      };
+      syncViewport();
+      vv.addEventListener('resize', syncViewport);
+      vv.addEventListener('scroll', syncViewport);
+      stopViewportSync = () => {
+        vv.removeEventListener('resize', syncViewport);
+        vv.removeEventListener('scroll', syncViewport);
+      };
+    }
     if ('serviceWorker' in navigator) {
       navigator.serviceWorker.register('/sw.js').catch(() => { /* PWA opsional */ });
     }
@@ -251,7 +288,7 @@
     const ric = (window as { requestIdleCallback?: (cb: () => void, opts?: { timeout: number }) => void }).requestIdleCallback;
     if (ric) ric(prefetchDialogs, { timeout: 5000 });
     else setTimeout(prefetchDialogs, 2500);
-    return stopPolling;
+    return () => { stopPolling(); stopViewportSync?.(); };
   });
 
   function handleShortcut(event: KeyboardEvent) {
@@ -645,7 +682,7 @@
       </nav>
     {/if}
   {/if}
-  <section bind:this={messages} id="messages" class="messages" aria-label="Percakapan grup" aria-live="polite" aria-relevant="additions text">
+  <section bind:this={messages} id="messages" class="messages" aria-label="Percakapan grup" aria-live="polite" aria-relevant="additions text" onpointerdown={keepMessageFocus}>
     {#if !current}
       <div class="loading-state">Memuat percakapan…</div>
     {:else if !current.messages.length}
