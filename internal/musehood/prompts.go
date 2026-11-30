@@ -195,5 +195,8 @@ func (a *App) gatewayMessages(s seat, d data, j *job) []gatewayMessage {
 			break
 		}
 	}
-	return append(history, gatewayMessage{"user", fmt.Sprintf("Permintaan %s: %s\nKontribusikan bagian sesuai peran %s berdasarkan konteks di atas.", requester, j.Prompt, s.Role)})
+	history = append(history, gatewayMessage{"user", fmt.Sprintf("Permintaan %s: %s\nKontribusikan bagian sesuai peran %s berdasarkan konteks di atas.", requester, j.Prompt, s.Role)})
+	// Budget konteks (Book 1 bab 5): tegakkan sebelum kirim, bukan
+	// sesudah provider menolak karena overflow.
+	return applyContextBudget(history, contextBudgetChars)
 }

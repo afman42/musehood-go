@@ -10,6 +10,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"log"
 	"net/http"
 	"net/url"
 	"strconv"
@@ -546,6 +547,9 @@ func (a *App) chatWithNativeTools(ctx context.Context, cfg settings, s seat, his
 	lengthContinuations := 0
 	emptyRetries := 0
 	nudges := 0
+	contextTrimTried := false
+	verifyNudged := false
+	wroteCode := false
 	for round := 0; round <= limit; round++ {
 		start := time.Now()
 		var toolCalls []nativeToolCall
@@ -571,6 +575,21 @@ func (a *App) chatWithNativeTools(ctx context.Context, cfg settings, s seat, his
 			}
 		}
 		if err != nil {
+			if isContextTooLongError(err) && !contextTrimTried {
+				// Pemulihan reaktif prompt-too-long (Book 1 bab 6):
+				// potong pesan ke sistem + 8 terakhir, coba sekali lagi
+				// di jalur yang sama sebelum menyerah. Penjaga anti-loop:
+				// satu percobaan pemulihan per balasan.
+				contextTrimTried = true
+				log.Printf("konteks terlalu panjang (native) untuk kursi %s; memotong pesan dan mencoba sekali lagi", s.Code)
+				if len(messages) > 9 {
+					trimmed := make([]map[string]any, 0, 9)
+					trimmed = append(trimmed, messages[0])
+					trimmed = append(trimmed, messages[len(messages)-8:]...)
+					messages = trimmed
+				}
+				continue
+			}
 			if round == 0 {
 				// Provider menolak jalur native: jatuh ke protokol teks.
 				return workerReply{}, false, nil
@@ -613,6 +632,9 @@ func (a *App) chatWithNativeTools(ctx context.Context, cfg settings, s seat, his
 				if image != "" {
 					imageURL = image
 				}
+				if looksLikeCodeWrite(name, arg) {
+					wroteCode = true
+				}
 				used = append(used, name)
 				calls = append(calls, toolCallRecord{
 					Name:   name,
@@ -624,6 +646,17 @@ func (a *App) chatWithNativeTools(ctx context.Context, cfg settings, s seat, his
 					map[string]any{"role": "assistant", "content": content},
 					map[string]any{"role": "user", "content": toolContinuationPrompt(name, result, round == limit-1)},
 				)
+				continue
+			}
+			if !found && !verifyNudged && code && round < limit && needsVerificationNudge(used, wroteCode) {
+				// Gerbang verifikasi (Book 1 bab 7): kursi menulis file
+				// tetapi belum menjalankan apa pun; runtime memberi satu
+				// dorongan verifikasi sebelum balasan ditutup.
+				messages = append(messages,
+					map[string]any{"role": "assistant", "content": content},
+					map[string]any{"role": "user", "content": verificationNudgePrompt},
+				)
+				verifyNudged = true
 				continue
 			}
 			if !found && len(used) > 0 && nudges < 2 && round < limit && announcesContinuation(content) {
@@ -703,6 +736,9 @@ func (a *App) chatWithNativeTools(ctx context.Context, cfg settings, s seat, his
 			result, image := a.runTool(ctx, cfg, s, call.name, call.arg, code)
 			if image != "" {
 				imageURL = image
+			}
+			if looksLikeCodeWrite(call.name, call.arg) {
+				wroteCode = true
 			}
 			used = append(used, call.name)
 			calls = append(calls, toolCallRecord{

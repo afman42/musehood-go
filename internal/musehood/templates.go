@@ -200,10 +200,15 @@ func (a *App) summarizeRoomLocked(roomID string) (*job, error) {
 }
 
 // autoCompactLocked memicu ringkasan otomatis bila ruang menumpuk 80 pesan
-// baru sejak ringkasan terakhir (kompaksi konteks).
+// baru sejak ringkasan terakhir (kompaksi konteks). Circuit breaker
+// (Book 1 bab 6): ruang dengan 3 kegagalan ringkasan berurutan dilewati
+// sampai ringkasan berhasil lagi, agar pemulihan tidak jadi loop mati.
 func (a *App) autoCompactLocked() {
 	for i := range a.data.Rooms {
 		r := &a.data.Rooms[i]
+		if a.compactFailures[r.ID] >= 3 {
+			continue
+		}
 		count := 0
 		for _, m := range a.data.Messages {
 			if m.RoomID == r.ID && m.Status != "typing" && m.Status != "waiting" {

@@ -345,6 +345,15 @@ func (a *App) chatWithTools(ctx context.Context, cfg settings, s seat, history [
 		}
 	}
 	text, err := chatFn(ctx, cfg, s, history)
+	if err != nil && isContextTooLongError(err) {
+		// Pemulihan reaktif prompt-too-long (Book 1 bab 6): potong
+		// riwayat ke sistem + pesan terakhir, coba sekali lagi.
+		// Penjaga anti-loop: hanya satu percobaan pemulihan.
+		log.Printf("konteks terlalu panjang untuk kursi %s; memotong riwayat dan mencoba sekali lagi", s.Code)
+		if retry, rerr := chatFn(ctx, cfg, s, trimHistoryForRetry(history)); rerr == nil {
+			text, err = retry, nil
+		}
+	}
 	if err != nil && tools && strings.Contains(err.Error(), "tidak berisi teks") {
 		// Provider membalas 200 tanpa teks sama sekali
 		// (konten kosong): coba sekali lagi sebelum menyerah.
@@ -369,6 +378,7 @@ func (a *App) chatWithTools(ctx context.Context, cfg settings, s seat, history [
 	var used []string
 	var calls []toolCallRecord
 	var imageURL string
+	wroteCode := false
 	limit := cfg.maxToolRounds()
 	exhausted := true
 	nudges := 0
@@ -405,6 +415,9 @@ func (a *App) chatWithTools(ctx context.Context, cfg settings, s seat, history [
 		if image != "" {
 			imageURL = image
 		}
+		if looksLikeCodeWrite(name, arg) {
+			wroteCode = true
+		}
 		used = append(used, name)
 		calls = append(calls, toolCallRecord{
 			Name:   name,
@@ -417,6 +430,15 @@ func (a *App) chatWithTools(ctx context.Context, cfg settings, s seat, history [
 			gatewayMessage{"user", toolContinuationPrompt(name, result, round == limit-1)},
 		)
 		next, err := chatFn(ctx, cfg, s, history)
+		if err != nil && isContextTooLongError(err) {
+			// Pemulihan reaktif di tengah loop (Book 1 bab 6): riwayat
+			// tumbuh tiap putaran; potong dan coba sekali lagi sebelum
+			// menyerah ke degradasi anggun.
+			log.Printf("konteks terlalu panjang di putaran lanjutan kursi %s; memotong riwayat dan mencoba sekali lagi", s.Code)
+			if retry, rerr := chatFn(ctx, cfg, s, trimHistoryForRetry(history)); rerr == nil {
+				next, err = retry, nil
+			}
+		}
 		if err != nil {
 			// Degradasi anggun: pakai teks terakhir yang berhasil,
 			// tapi jangan telan errornya diam-diam.
@@ -425,6 +447,49 @@ func (a *App) chatWithTools(ctx context.Context, cfg settings, s seat, history [
 			break
 		}
 		text = next
+	}
+	// Gerbang verifikasi (Book 1 bab 7): runtime menegakkan verifikasi,
+	// bukan prompt. Bila kursi menulis file tetapi tidak menjalankan
+	// apa pun dan loop berhenti wajar, beri satu dorongan verifikasi
+	// (maksimal satu tool + satu panggilan penutup).
+	if !exhausted && code && needsVerificationNudge(used, wroteCode) {
+		if _, _, wantsTool := parseToolBlock(text); !wantsTool {
+			verifyHistory := append(append([]gatewayMessage{}, history...),
+				gatewayMessage{"assistant", text},
+				gatewayMessage{"user", verificationNudgePrompt},
+			)
+			if vtext, verr := chatFn(ctx, cfg, s, verifyHistory); verr == nil {
+				if vname, varg, vfound := parseToolBlock(vtext); vfound {
+					if onActivity != nil {
+						onActivity(vname)
+					}
+					vresult, vimage := a.runTool(ctx, cfg, s, vname, varg, code)
+					if vimage != "" {
+						imageURL = vimage
+					}
+					used = append(used, vname)
+					calls = append(calls, toolCallRecord{
+						Name:   vname,
+						Arg:    truncateRunes(redactToolArg(vname, varg), 300),
+						Result: truncateRunes(vresult, 600),
+						OK:     toolResultOK(vresult),
+					})
+					verifyHistory = append(verifyHistory,
+						gatewayMessage{"assistant", vtext},
+						gatewayMessage{"user", toolContinuationPrompt(vname, vresult, true)},
+					)
+					if final, ferr := chatFn(ctx, cfg, s, verifyHistory); ferr == nil && strings.TrimSpace(stripToolBlocks(final)) != "" {
+						text = final
+					} else {
+						text = vtext
+					}
+				} else if strings.TrimSpace(stripToolBlocks(vtext)) != "" {
+					text = vtext
+				}
+			} else {
+				log.Printf("dorongan verifikasi kursi %s gagal: %v", s.Code, verr)
+			}
+		}
 	}
 	finalText := stripToolBlocks(text)
 	if _, _, stillWantsTool := parseToolBlock(text); exhausted && stillWantsTool {

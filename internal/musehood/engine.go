@@ -329,7 +329,19 @@ func (a *App) finishStepLocked(j *job, s *step, m *message) {
 	if m.Error != "" && m.Text == "" && m.ImageURL == "" {
 		m.Status = "error"
 	}
+	if s.Kind == "roomsum" && m.Text == "" {
+		// Ringkasan gagal: naikkan penghitung circuit breaker kompaksi
+		// (Book 1 bab 6). autoCompactLocked berhenti mencoba ruang ini
+		// sesudah 3 kegagalan berurutan.
+		if a.compactFailures == nil {
+			a.compactFailures = map[string]int{}
+		}
+		a.compactFailures[j.RoomID]++
+		log.Printf("ringkasan ruang %s gagal (ke-%d berurutan)", j.RoomID, a.compactFailures[j.RoomID])
+	}
 	if s.Kind == "roomsum" && m.Text != "" {
+		// Ringkasan berhasil: reset circuit breaker kompaksi.
+		delete(a.compactFailures, j.RoomID)
 		// Simpan ringkasan untuk kompaksi konteks dan sematkan pesannya.
 		m.Pinned = true
 		if r := a.data.findRoom(j.RoomID); r != nil {

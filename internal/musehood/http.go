@@ -99,6 +99,11 @@ type App struct {
 	// budgetNoted menandai catatan budget "sekali per pekerjaan" yang
 	// sudah ditampilkan (fitur 5), kunci "jobID|kodeKursi".
 	budgetNoted map[string]bool
+	// compactFailures menghitung kegagalan ringkasan ruang (kompaksi)
+	// berurutan per ruang; circuit breaker kompaksi otomatis (Book 1
+	// bab 6): sesudah 3 kegagalan berurutan, kompaksi otomatis berhenti
+	// untuk ruang itu sampai ringkasan berhasil lagi. Dijaga mu.
+	compactFailures map[string]int
 	// breakerMu/breakers adalah circuit breaker per host provider
 	// (fitur 7), hanya di memori.
 	breakerMu sync.Mutex
@@ -201,7 +206,7 @@ func New(opts Options) (*App, error) {
 		d.WorkerToken = hex.EncodeToString(raw)
 	}
 	a := &App{dir: opts.DataDir, frontend: opts.Frontend, data: d, store: store, version: opts.Version, running: make(map[*job]context.CancelFunc), museWait: opts.MuseWait,
-		cache: make(map[string]cacheEntry), health: make(map[string]providerHealth), budgetNoted: map[string]bool{}, breakers: map[string]*circuitBreaker{}, loginFails: map[string]*loginAttempt{}, ftDirty: true,
+		cache: make(map[string]cacheEntry), health: make(map[string]providerHealth), budgetNoted: map[string]bool{}, compactFailures: map[string]int{}, breakers: map[string]*circuitBreaker{}, loginFails: map[string]*loginAttempt{}, ftDirty: true,
 		hosts: map[string]bool{"127.0.0.1": true, "localhost": true, "::1": true},
 		// Transport klon bawaan (proxy dari env tetap berlaku) dengan
 		// kolam idle per host lebih besar: kursi paralel memanggil
