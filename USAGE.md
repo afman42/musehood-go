@@ -55,7 +55,7 @@ Semua ada di **Pengaturan grup** (ikon gir). Panel Pengaturan dimuat saat pertam
 | **Server LSP per bahasa** | Pengaturan → panel Tool & memori (`settings.lspServers`) | Go sudah siap dengan `gopls` (bawaan). Bahasa lain: isi perintah language server-nya, mis. `python` → `pylsp`, `typescript` → `typescript-language-server`, `rust` → `rust-analyzer`. Tanpa server terpasang, tool LSP memberi pesan instalasi yang jelas. |
 | **Server MCP** | Pengaturan → Server MCP | Maks **5 server** (nama, perintah, argumen satu per baris, env `KUNCI=nilai` per baris). Tool-nya muncul sebagai `mcp_<server>_<tool>` (maks 50 per server) dan **setiap panggilan butuh persetujuanmu**. Nilai env tidak pernah ditampilkan kembali dan dikosongkan di backup. Daftar tool di-cache 60 detik, jadi server baru bisa butuh ±60 detik untuk muncul. Hanya transport stdio; server berjalan sebagai user aplikasi (tanpa sandbox) — hanya pasang server yang kamu percaya. |
 | **Kebijakan per tool** | Pengaturan → panel Tool & memori (`settings.toolPolicies`) | Tiap tool dapat diset `allow` (langsung jalan), `prompt` (minta persetujuanmu, kind `tool`), atau `deny` (ditolak dengan pesan jelas). Ditegakkan di dispatch, jadi berlaku juga untuk panggilan dari Code Mode `execute`. Selain itu tiap kursi dan tiap ruang dapat menonaktifkan tool tertentu (allowlist). |
-| **Katalog on-demand** | Pengaturan → panel Tool & memori (`settings.onDemandTools`) | Bila aktif, system prompt kursi hanya memuat deskripsi penuh tool inti + daftar nama tool lain; kursi memakai tool `tool_info` untuk membaca deskripsi tool yang dibutuhkan. Hemat token untuk katalog 115 tool. |
+| **Katalog on-demand** | Pengaturan → panel Tool & memori (`settings.onDemandTools`) | Bila aktif, system prompt kursi hanya memuat deskripsi penuh tool inti + daftar nama tool lain; kursi memakai tool `tool_info` untuk membaca deskripsi tool yang dibutuhkan. Hemat token untuk katalog 116 tool. |
 | **Memori durable** | Pengaturan → panel Tool & memori (`settings.memoryEnabled`) | Toggle memori bersama antar-kursi (`memory_recall`/`memory_retain`/`memory_reflect`/`memory_edit`, maks 500 entri). Daftar memori dapat dilihat dan dihapus dari panel yang sama. |
 | **Tool untuk kursi gateway** | Pengaturan (saklar utama) | Mengendalikan semua tool kursi (bawaan aktif). Toggle terpisah **Tool coding (run_code & run_shell)** mengendalikan eksekusi kode/shell di sandbox. |
 | **Skill per kursi** | Pengaturan → Skill aktif | Pilih skill (`SKILL.md`) dari folder lokal, `~/.agents/skills/` (skills.sh), atau `~/.claude/skills/`; badan skill disisipkan ke system prompt kursi. Saklar utama **Skill kursi** mengaktifkan/menonaktifkan semuanya. |
@@ -95,7 +95,7 @@ Sandbox kode: `run_code`, `run_shell`, `eval`, dan `execute` berjalan di bubblew
 
 **Mode cadangan (tanpa bubblewrap):** bila server tidak bisa membuat user namespace (mis. sebagian VPS/container), Musehood Go mendeteksinya otomatis dan menjalankan kode langsung tanpa isolasi bubblewrap — batas waktu/direktori/env tetap sama, tetapi `run_code`/`eval`/`execute`/`run_server` **selalu meminta persetujuanmu** dan hasil tool diberi catatan bahwa sandbox tidak tersedia. Statusnya terlihat di `GET /api/tools` (field `sandbox`). Cara mengaktifkan sandbox penuh di VPS: lihat [docs/deployment.md](docs/deployment.md#sandbox-kode-bubblewrap--mode-cadangan).
 
-## 5. Katalog tool (115 tool bawaan)
+## 5. Katalog tool (116 tool bawaan)
 
 Semua tool tunduk pada saklar tool utama, allowlist per kursi dan per ruang, serta kebijakan per tool. Tool proyek bekerja pada proyek bernama di `projects/<nama>/` — awali argumen dengan baris `project:<nama>` (tanpa itu dipakai proyek `default`); path selalu relatif dan tidak boleh keluar dari folder proyek.
 
@@ -217,6 +217,7 @@ Semua tool tunduk pada saklar tool utama, allowlist per kursi dan per ruang, ser
 | `memory_edit` | Ubah/hapus entri memori durable | id + teks baru |
 | `memory_save` | Simpan catatan ke memori per kursi (maks 500 char/catatan, total 4000 char) | catatan |
 | `learn` | Simpan pelajaran ke memori durable; opsional `skill:<nama>` menjadikannya skill terkelola di `skills/<nama>/SKILL.md` | pelajaran |
+| `skill` | Muat instruksi utuh satu skill terpasang dari katalog `available_skills` lalu ikuti sampai tuntas | `{"name":"golang-testing"}` |
 | `manage_skill` | Daftar/buat/ubah/pensiunkan skill lokal terkelola (skill skills.sh/claude hanya dihitung) | `list` / `create <nama>` |
 
 ### Todo, checkpoint, hub & subagen
@@ -334,6 +335,6 @@ Panggil `POST /api/autoresearch` dengan `{"project":"latihan","script":"bench.sh
 - [README.md](README.md) — ringkasan, fitur utama, mulai cepat
 - [docs/deployment.md](docs/deployment.md) — instalasi, build, flag CLI, akses domain/IP + port, penyimpanan, Docker
 - [docs/configuration.md](docs/configuration.md) — kursi AI, konfigurasi gateway, statistik pemakaian
-- [docs/features.md](docs/features.md) — fitur percakapan/ruang, referensi lengkap 115 tool
+- [docs/features.md](docs/features.md) — fitur percakapan/ruang, referensi lengkap 116 tool
 - [docs/api.md](docs/api.md) — protokol pekerja Muse dan referensi endpoint HTTP
 - [TESTS.md](TESTS.md) — cakupan pengujian (522 fungsi tes Go `internal/musehood` + 5 `main`, termasuk 8 skenario agen gabungan)
