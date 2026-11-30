@@ -666,3 +666,95 @@ yang datang lebih dulu. `go vet`/`gofmt` bersih. Deploy VM saja
 (cadangan `musehood-go.bak-20261130-book2-pre`), lokal + tunnel 200,
 `/api/tools` melaporkan 117 tool bawaan. Tanpa rilis baru, VPS tidak
 disentuh.
+
+## Harness Book 2 — 4 opsi lanjutan (30 Nov 2026)
+
+Empat opsi lanjutan Book 2 dikerjakan atas perintah Arman dengan
+syarat fitur berjalan sempurna; peta di `docs/harness-book2.md`.
+Kode baru di `internal/musehood/harness_book2_ext.go`:
+
+1. **Rollout persisten per balasan** — `rolloutRecord` dibangun dari
+   `turnState` di semua titik kembali loop (teks + native + cache
+   hit), disimpan di `message.Rollout`/`workerReply.Rollout` (detail
+   tool tetap di `message.ToolCalls`, tidak diduplikasi). API
+   `GET /api/rollout?messageId=` (rollout + toolCalls + teks replay;
+   404 jujur bila pesan/rollout tidak ada) dan `GET /api/rollouts`
+   (maks 200). Replay = membaca ulang catatan, bukan menjalankan
+   ulang tool. Balasan error tidak punya rollout (disengaja). Kartu
+   `<details>` rollout di `MessageBubble`.
+2. **Aturan awalan perintah shell** — `settings.ShellRules`
+   (`{prefix, decision}`, maks 100, divalidasi; awalan dinormalkan,
+   maks 200 karakter). Cocok per token utuh (token pertama via
+   `filepath.Base`); deny menang; awalan terpanjang menang di antara
+   allow/prompt; seri → prompt; tanpa cocok → prompt (perilaku lama
+   utuh). `allow` hanya melewati persetujuan untuk perintah sederhana
+   (tanpa `;|&><` + backtick + `$()`/newline dan bukan
+   dangerousCode), selain itu jatuh ke prompt. Keputusan allow/deny
+   dicatat di log. UI textarea `awalan=keputusan` di SettingsOmp.
+3. **`send_input`** (tool ke-118) — JSON `{id, input, interrupt}`,
+   bungkus `{"arg":...}`, atau teks (baris 1 id, baris 2 opsional
+   `interrupt:true`). Hanya ruang subagent; input maks 4.000
+   karakter. Pekerjaan berjalan + interrupt=false → antre di
+   `room.PendingInputs` (maks 10), dimulai dari `completeJobLocked`;
+   interrupt=true → `cancelJobLocked` (konteks dibatalkan, pesan
+   error jujur) lalu pekerjaan lanjutan baru; ruang idle → pekerjaan
+   baru langsung.
+4. **Verifikasi lintas-kursi** — `settings.CrossVerifyEnabled`
+   (`nil` = nyala) + `settings.VerifierSeat` (divalidasi: kosong
+   atau kode kursi ada). Jalan di goroutine `runLocked` sesudah
+   autoReview, di luar mutex, hanya balasan gateway dengan
+   `Rollout.WroteCode`. Urutan kursi pemeriksa: VerifierSeat →
+   ReviewerSeat → integratorSeat; harus gateway dan ≠ penulis.
+   Pemeriksa menjalankan `chatWithTools` penuh (tanpa stream) dengan
+   prompt `crossVerifyPrompt` (wajib awalan `PUTUSAN: OK`/`GAGAL`).
+   Hasil di `rollout.crossVerify` + catatan di teks balasan; tidak
+   tersedia → verdict `unavailable` + catatan jujur; error →
+   `error` + catatan jujur. Tanpa rekursi (panggilan langsung
+   melewati `runLocked`).
+
+Jumlah tool 117→118 (`heavy2_security_test.go`,
+`tests8_contract_api_test.go`, kasus sapuan `heavy_tools_test.go`,
+`tests/frontend-heavy2-stress.mjs`). Tes regresi
+`harness_book2_ext_test.go` (6 tes) lulus. Suite Go penuh hijau
+(239 dtk), `go vet`/`gofmt` bersih, svelte-check 0 error, unit 83,
+component 48.
+
+Skenario kursi nyata di produksi (pengaturan uji dikembalikan sesudah
+uji: `verifierSeat` dikosongkan, `shellRules` dikosongkan):
+
+- Deepseek menulis + menjalankan `prima_ds.py` (keluaran
+  `[2, 3, 5, 7, 11, 13, 17, 19, 23, 29]`, persetujuan pemilik via
+  API untuk `python3 prima_ds.py`); GLM (M02, verifierSeat uji)
+  memverifikasi lintas-kursi: verdict `ok` (read_file + run_code,
+  ringkasan "PUTUSAN: OK"), catatan ditempel di balasan; rollout
+  tercatat (5 putaran, wroteCode/verified/verifyOk true, durasi
+  224187 ms) dan terbaca lewat `GET /api/rollout` + `/api/rollouts`.
+- Aturan shell: `echo halo-aturan-shell` jalan tanpa persetujuan
+  (log "diizinkan tanpa persetujuan (allow awalan \"echo\")");
+  `rm -rf /tmp/folder-uji-tidak-ada` ditolak aturan (log "ditolak
+  (deny awalan \"rm\")") — putaran lanjutan kursi kena timeout
+  gateway hc (eksternal), penolakan aturan sudah tercatat.
+- `send_input`: Deepseek merangkai spawn_subagent (seat:M02) →
+  send_input interrupt:true (pekerjaan lama dibatalkan, pekerjaan
+  baru jalan) → wait_subagent; terbukti di tool-log. Isi hasil anak
+  GLM berupa kerangka review (perilaku peran Peninjau), bukan puisi —
+  mekanisme benar, isi tugas tidak sesuai harapan.
+- Percobaan Plamo (rs) kena timeout gateway rs dan satu percobaan
+  Deepseek terpotong restart layanan (pemulihan yatim menandai
+  error jujur) — keduanya eksternal, bukan regresi.
+
+Bug ditemukan + diperbaiki saat verifikasi: banner pertanyaan
+(`.approval-banner`) menyusut saat ruang vertikal sempit tetapi
+isinya meluber menimpa composer sehingga tombol "Kirim jawaban"
+tidak bisa diklik (suite `frontend-heavy2-stress` gagal konsisten;
+bug lama dari fix mobile 30 Nov 14:44, bukan dari perubahan ini).
+Fix: `overflow-y:auto` pada banner + `flex-shrink:0` pada
+`.question-options`/`.question-free`. Sesudah fix: heavy2-stress
+18/18, mobile-ui 11, mobile-input 15, e2e 21, e2e-settings 20,
+a11y-heavy 16, perf 34 lulus; baseline visual diperbarui (baris
+rollout + field pengaturan baru) lalu visual 12 + heavy2-visual 8
+lulus.
+
+Deploy VM saja (cadangan `musehood-go.bak-20261130-book2ext-pre`),
+lokal + tunnel 200, `/api/tools` melaporkan 118 tool bawaan
+termasuk `send_input`. Tanpa rilis baru, VPS tidak disentuh.

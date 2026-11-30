@@ -42,11 +42,17 @@ Book 2, mana yang tidak cocok untuk harness kursi chat. Status per
   pesan + panggilan tool tersimpan di `data.json` (ruang = thread,
   pesan = rollout). Pekerjaan yatim pasca-restart ditandai error
   jujur, bukan hilang diam-diam.
-- **Tidak cocok / opsi:** rollout sebagai berkas replay terpisah dan
-  state DB bridge. Musehood Go satu biner dengan satu file data;
-  replay penuh butuh format peristiwa baru. Dicatat sebagai opsi,
-  bukan dikerjakan: manfaat utamanya (audit "apa yang terjadi")
-  sudah dilayani log audit tool + pesan tersimpan.
+- **Ditambah (30 Nov 2026, opsi lanjutan):** rollout persisten per
+  balasan (`harness_book2_ext.go: rolloutRecord`, disimpan di
+  `message.Rollout`): ringkasan terstruktur dari `turnState`
+  (putaran, tool, file diubah, pemulihan, verifikasi, alasan
+  berhenti) tanpa menduplikasi detail tool yang sudah ada di
+  `message.ToolCalls`. Diperiksa lewat `GET /api/rollout?messageId=`
+  (catatan + teks replay urutan kejadian) dan `GET /api/rollouts`
+  (daftar). Replay berarti membaca ulang catatan, bukan menjalankan
+  ulang tool — tool punya efek samping dan tidak aman diulang.
+  State DB bridge terpisah tetap tidak diambil: satu file data
+  cukup untuk satu biner.
 
 ## 3. Tool, sandbox, dan bahasa policy (bab 4)
 
@@ -58,11 +64,20 @@ Book 2, mana yang tidak cocok untuk harness kursi chat. Status per
   bubblewrap + mode fallback dengan persetujuan pemilik
   (`sandbox.go`); parameter eksekusi eksplisit (timeout/workdir
   shell, batas hasil tool).
-- **Sebagian:** policy masih per nama tool, belum aturan awalan
-  perintah ala execpolicy Codex (mis. izinkan awalan `git status`).
-  Shell di Musehood Go selalu butuh persetujuan pemilik, jadi
-  aturan awalan hanya mengurangi klik persetujuan. Opsi, bukan
-  dikerjakan.
+- **Ditambah (30 Nov 2026, opsi lanjutan):** aturan awalan perintah
+  shell ala execpolicy (`settings.ShellRules`, dievaluasi
+  `shellRuleDecision`): pencocokan token utuh dari awal perintah
+  (token pertama per nama dasar), deny menang atas aturan lain,
+  awalan terpanjang menang di antara allow/prompt (seri → prompt).
+  Berlaku untuk `run_shell` dan perintah server mode cadangan.
+  Default aman tidak berubah: tanpa aturan cocok, shell selalu
+  minta persetujuan pemilik seperti sebelumnya. Aturan allow hanya
+  melewati persetujuan untuk perintah sederhana tanpa metakarakter
+  rantai shell dan tanpa pola berbahaya — perintah kompleks selalu
+  kembali ke prompt, jadi awalan allow tidak bisa dipakai
+  menyelundupkan perintah kedua. Keputusan allow/deny dicatat ke
+  log. Diatur di Pengaturan → Tool agen (satu baris
+  `awalan=allow|prompt|deny`).
 - **Tidak diambil:** `additional_properties=false` untuk protokol
   teks. Argumen protokol teks memang string posisional yang
   dinormalisasi (`normalizeToolCall`); penolakan argumen asing
@@ -107,16 +122,30 @@ Book 2, mana yang tidak cocok untuk harness kursi chat. Status per
   bawaan 60), lalu mengembalikan hasil yang sama dengan
   `check_subagent`. Kursi induk tidak perlu polling antar-putaran.
   Tool ke-117; kelas Read (boleh di plan mode).
-- **Sebagian:** `send_input(interrupt=true)` (menyela sesi anak yang
-  sedang berjalan dengan masukan baru) belum ada; sesi anak
-  Musehood Go adalah pekerjaan ruang biasa yang tidak menerima
-  suntikan di tengah jalan. Opsi.
-- **Sebagian:** verifikasi masih oleh kursi yang sama (fase
-  verifikasi di loop sendiri), bukan kursi pemeriksa terpisah.
-  Book 2 menekankan verifier ≠ implementer. Musehood Go punya
-  kursi M02 (reviewer) dan hub antar-kursi, tetapi mewajibkan
-  verifikasi lintas-kursi untuk semua tugas kode menambah latensi
-  dan biaya tiap balasan. Opsi menunggu keputusan pemilik.
+- **Ditambah (30 Nov 2026, opsi lanjutan):** tool `send_input`
+  (tool ke-118) — padanan `send_input` Codex. Masukan ke sesi anak
+  yang sedang berjalan diantrekan (`room.PendingInputs`, maks 10)
+  dan dijalankan sebagai pekerjaan lanjutan sesudah pekerjaan saat
+  ini selesai; dengan `interrupt:true` pekerjaan lama dibatalkan
+  (konteks dibatalkan, pesan typing ditandai error jujur "Disela
+  oleh masukan baru dari kursi induk") dan masukan baru langsung
+  dijalankan. Sesi yang sedang diam langsung menerima pekerjaan
+  baru. Hanya untuk ruang subagent.
+- **Ditambah (30 Nov 2026, opsi lanjutan):** verifikasi wajib oleh
+  kursi pemeriksa terpisah (`crossVerifyReply`, Book 2 bab 6:
+  verifier ≠ implementer). Sesudah fase verifikasi kursi penulis,
+  balasan tugas kode diperiksa kursi lain (urutan pilihan:
+  `settings.VerifierSeat` → `ReviewerSeat` → integrator; harus
+  gateway dan bukan penulis) yang menjalankan verifikasi sendiri
+  lewat loop tool dan memberi putusan `PUTUSAN: OK/GAGAL`. Hasil
+  dicatat di rollout (`crossVerify`) dan ditempel sebagai catatan
+  pada balasan. Bila tidak ada kursi pemeriksa yang bisa dipakai,
+  verifikasi kursi penulis berlaku dengan catatan jujur; bila
+  panggilan pemeriksa gagal, catatan jujur juga ditempel (tidak
+  diklaim terverifikasi lintas-kursi). Saklar
+  `settings.CrossVerifyEnabled` (bawaan aktif). Catatan biaya:
+  verifikasi lintas-kursi menambah satu panggilan model per balasan
+  tugas kode.
 
 ## 6. Konvergensi dan pilihan jalan (bab 7–8)
 
@@ -128,10 +157,15 @@ perkuat sisi yang lemah, jangan menyalin kedua sisi penuh.
 Musehood Go kuat di sisi runtime (loop, pemulihan, verifikasi di
 tempat). Yang ditambah dari Book 2 adalah sisi eksplisit yang
 murah dan langsung berguna: fragmen teridentifikasi, peristiwa
-siklus hidup, protokol tunggu, fingerprint aset. Yang tidak
-diambil adalah infrastruktur khas Codex (rollout replay, bahasa
-policy awalan perintah, tipe fragmen penuh) karena harness kursi
-chat tidak membutuhkannya untuk menutup risiko yang sama.
+siklus hidup, protokol tunggu, fingerprint aset. Empat opsi
+lanjutan yang semula dicatat sebagai "tidak diambil" — rollout
+persisten, aturan awalan perintah, `send_input`, verifikasi
+lintas-kursi — dikerjakan 30 Nov 2026 atas persetujuan pemilik
+dengan syarat fitur berjalan sempurna (verifikasi menyeluruh:
+suite penuh + skenario kursi nyata). Yang tetap tidak diambil:
+tipe fragmen penuh per pesan dan state DB bridge terpisah, karena
+harness kursi chat tidak membutuhkannya untuk menutup risiko yang
+sama.
 
 ## Tes
 
@@ -140,3 +174,15 @@ dan gateway messages; `wait_subagent` mengembalikan hasil anak dan
 timeout jujur pada anak yang masih berjalan; fingerprint stabil
 untuk isi sama dan berubah untuk isi beda; peristiwa
 `message.submit` diterima webhook saat pesan pemilik masuk.
+
+`harness_book2_ext_test.go` (6 tes): keputusan aturan awalan
+(token utuh, deny menang, terpanjang menang, default prompt);
+perintah sederhana vs kompleks/berbahaya; skenario `run_shell`
+(allow jalan tanpa persetujuan, deny ditolak, allow kompleks
+kembali ke persetujuan, validasi pengaturan); skenario
+`send_input` (antre → pekerjaan lanjutan sesudah selesai,
+interrupt membatalkan + catatan jujur, error id/ruang/kosong);
+skenario rollout + verifikasi lintas-kursi lewat gateway skrip
+(penulis menulis + menjalankan, pemeriksa membaca + PUTUSAN: OK,
+endpoint `/api/rollout` + `/api/rollouts`, 404 jujur); jalur
+pemeriksa tidak tersedia dan fitur dimatikan.

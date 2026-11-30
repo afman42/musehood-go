@@ -80,6 +80,7 @@ Kursi gateway dapat bertindak memakai tool saat menjawab. Batas putaran tool per
 | `spawn_subagent` | Mulai sesi anak di ruang baru "Sub: …" (baris pertama opsional `seat:<kode>`, lalu prompt); kursi di ruang sub tidak boleh spawn lagi (kedalaman maks 1); ringkasan anak diposting ke ruang induk saat selesai |
 | `check_subagent` | Baca balasan terakhir sesi anak dari id yang diberikan `spawn_subagent` (atau status masih berjalan) |
 | `wait_subagent` | Tunggu sesi anak sampai selesai dengan timeout terparameter (5–300 detik, bawaan 60), lalu baca hasilnya |
+| `send_input` | Kirim masukan ke sesi anak yang sedang berjalan: diantrekan sampai pekerjaan selesai, atau menyela (`interrupt:true`) pekerjaan lama dan langsung menjalankan masukan baru |
 | `execute` | Code Mode: jalankan JavaScript di sandbox dengan jembatan RPC — kode memanggil `await tool("nama", "argumen")` dan host menjalankan tool itu dengan cek izin/allowlist/audit/persetujuan yang sama (maks 20 panggilan, timeout 30 dtk; `execute` bersarang dilarang) |
 | `browser_open` | Render halaman web dengan Chromium headless lalu ekstrak teks DOM hasil render (penjaga SSRF, timeout 45 dtk) |
 | `browser_screenshot` | Screenshot PNG halaman ter-render; gambar terlampir pada balasan |
@@ -335,12 +336,19 @@ Titik pada avatar kursi kini indikator nyata dari kesehatan provider+model kursi
 
 Rilis v1.12.6 (30 Nov 2026) menyamakan sistem skill dan MCP dengan OpenCode/pi serta memperkeras ketahanan server:
 
-- **Katalog skill + tool `skill`** (total **117 tool bawaan**): system prompt kursi memuat katalog `<available_skills>` (maks 40 entri paling relevan); tool `skill` memuat badan utuh satu skill (maks 30.000 karakter, dibungkus `<skill_content>`, dikecualikan dari batas hasil tool 4.000 karakter) agar kursi mengikuti skill multi-langkah sampai tuntas dalam satu balasan. Nama yang salah dibalas error + saran nama terdekat.
+- **Katalog skill + tool `skill`** (total **118 tool bawaan**): system prompt kursi memuat katalog `<available_skills>` (maks 40 entri paling relevan); tool `skill` memuat badan utuh satu skill (maks 30.000 karakter, dibungkus `<skill_content>`, dikecualikan dari batas hasil tool 4.000 karakter) agar kursi mengikuti skill multi-langkah sampai tuntas dalam satu balasan. Nama yang salah dibalas error + saran nama terdekat.
 - **MCP disamakan**: skema asli server (`inputSchema`) dipakai di `GET /api/tools`, definisi native `tools[]`, dan instruksi teks; transport **remote streamable HTTP** ditambahkan (POST JSON-RPC, respons JSON/SSE, `Mcp-Session-Id`, header statis yang tidak pernah ditampilkan); konfigurasi per server `disabled`/`timeoutSec`/`cwd`; pagination `nextCursor` diikuti; resources/prompts diekspos sebagai pseudo-tool `mcp_<srv>_list_resources`/`_read_resource`/`_list_prompts`/`_get_prompt`. Tanpa sampling/roots/OAuth MCP (keputusan sadar).
 - **@file, !cmd, slash command, hooks tool**: token `@<berkas>` yang cocok dengan berkas sandbox diperluas isinya ke pesan (mention kursi tidak disentuh); pesan diawali `!` menjalankan allowlist shell dan keluarannya dilampirkan; `/<nama-template> <teks>` menjalankan template diskusi; `settings.toolHooks` mengirim webhook `tool.pre`/`tool.post` di sekitar setiap panggilan tool.
 - **Flag `disabled` provider**: provider bisa dinonaktifkan tanpa dihapus — dilewati cek kesehatan otomatis dan resolusi `alias/model`, tidak bisa dijadikan provider aktif, dan provider aktif tidak bisa dinonaktifkan; API key tetap tersimpan. Di produksi VM dipakai untuk menonaktifkan provider xingchiapi (alias `as`); provider htfxid (alias `ht`) dijadikan provider aktif.
 - **Pemulihan pekerjaan yatim**: pesan/job yang menggantung `typing`/`processing` sesudah service restart kini ditandai `error` ("Balasan terhenti karena server dimulai ulang.") alih-alih menggantung selamanya.
 - **Jembatan free-pi** (eksternal, bukan bagian binary): proxy lokal OpenAI-compatible di VM pengembangan membungkus free-pi-cli menjadi provider kustom `fp` (model `particle`/Particle-1) — contoh bahwa CLI agen apa pun bisa dijadikan provider lewat proxy lokal; latensi ±10–60 dtk, satu model, tanpa streaming.
+
+### Harness Book 2 — 4 opsi lanjutan (30 Nov 2026)
+
+- **Rollout persisten per balasan**: tiap balasan kursi menyimpan catatan terstruktur (putaran, tool, file diubah, pemulihan, verifikasi, alasan berhenti) di `message.rollout`; detail tool tetap di `toolCalls`. Diperiksa lewat `GET /api/rollout?messageId=` (termasuk teks replay urutan kejadian) dan `GET /api/rollouts`; UI menampilkan ringkasan rollout di kartu pesan. Replay = membaca ulang catatan, bukan menjalankan ulang tool.
+- **Aturan awalan perintah shell** (`settings.shellRules`, Pengaturan → Tool agen): aturan `awalan=allow|prompt|deny` ala execpolicy. Deny menang; awalan terpanjang menang di antara allow/prompt; tanpa aturan cocok shell selalu minta persetujuan seperti sebelumnya. Allow hanya melewati persetujuan untuk perintah sederhana tanpa metakarakter rantai dan tanpa pola berbahaya.
+- **Tool `send_input`** (ke-118): masukan ke sesi subagent yang sedang berjalan — diantrekan sampai pekerjaan selesai, atau menyela (`interrupt:true`) pekerjaan lama dengan status jujur.
+- **Verifikasi lintas-kursi** (`settings.crossVerifyEnabled` bawaan aktif, `settings.verifierSeat`): tugas kode diverifikasi kursi pemeriksa terpisah (putusan `PUTUSAN: OK/GAGAL`, dicatat di rollout + catatan pada balasan). Bila tidak ada pemeriksa yang bisa dipakai, verifikasi kursi penulis berlaku dengan catatan jujur.
 
 ## PWA, tema, dan bahasa
 
