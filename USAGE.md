@@ -337,4 +337,4 @@ Panggil `POST /api/autoresearch` dengan `{"project":"latihan","script":"bench.sh
 - [docs/configuration.md](docs/configuration.md) — kursi AI, konfigurasi gateway, statistik pemakaian
 - [docs/features.md](docs/features.md) — fitur percakapan/ruang, referensi lengkap 116 tool
 - [docs/api.md](docs/api.md) — protokol pekerja Muse dan referensi endpoint HTTP
-- [TESTS.md](TESTS.md) — cakupan pengujian (522 fungsi tes Go `internal/musehood` + 5 `main`, termasuk 8 skenario agen gabungan)
+- [TESTS.md](TESTS.md) — cakupan pengujian (534 fungsi tes Go `internal/musehood` + 5 `main`, termasuk 8 skenario agen gabungan)

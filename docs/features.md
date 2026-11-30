@@ -326,7 +326,7 @@ Tool koding kini mengikuti pola argumen yang sama dengan OpenCode (`anomalyco/op
 Titik pada avatar kursi kini indikator nyata dari kesehatan provider+model kursi itu, bukan hiasan:
 
 - **Hijau** — cek terakhir OK. **Merah** — cek terakhir error atau circuit breaker provider terbuka. **Abu** — belum pernah dicek.
-- Provider kursi ditentukan dari awalan alias pada model (`alias/model`), selain itu provider aktif. Kursi Muse dinilai dari kesegaran poll pekerja antrean (`GET /api/queue/muse`): poll dalam 2 menit terakhir = sehat, lebih tua = bermasalah, belum pernah = abu.
+- Provider kursi ditentukan dari awalan alias pada model (`alias/model`), selain itu provider aktif. Provider yang dinonaktifkan (`disabled`) dilewati resolusi alias dan cek kesehatan, dan tidak bisa dijadikan provider aktif. Kursi Muse dinilai dari kesegaran poll pekerja antrean (`GET /api/queue/muse`): poll dalam 2 menit terakhir = sehat, lebih tua = bermasalah, belum pernah = abu.
 - Cek otomatis: semua provider diperiksa segera sesudah server start lalu tiap 5 menit (satu cek per provider, bukan per kursi); kegagalan gateway yang terhitung (429/5xx) memicu cek ulang provider itu, dibatasi sekali per 30 detik. Tombol **Cek Kesehatan** manual di Pengaturan → Provider memperbarui titik juga.
 - Status dikirim di payload state sebagai `seat.health` (`ok`, `latencyMs`, `checkedAt`, `error`, `circuit`) dan hanya hidup di memori (tidak disimpan ke data.json). Hitungan **Hadir x/y** di header = pemilik + kursi hijau. Judul titik jujur: "Sehat — dicek HH:MM", "Bermasalah: <error>", atau "Belum dicek".
 

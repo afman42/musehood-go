@@ -24,7 +24,7 @@ API: `POST /api/seats` (`{name, role, model}` → 201 kursi baru), `DELETE /api/
 
 ## Konfigurasi gateway
 
-Aplikasi mendukung **banyak provider gateway** sekaligus. Setiap provider punya nama, alias opsional, Base URL, API key, dan protokol (`openai`, `openai-responses`, `anthropic`, `gemini`, `ollama`). Satu provider aktif dipakai sebagai bawaan; Base URL boleh berakhiran `/v1` (dipotong otomatis). API key tidak pernah dikirim ke klien — tampilan hanya memuat `hasApiKey` dan status aktif.
+Aplikasi mendukung **banyak provider gateway** sekaligus. Setiap provider punya nama, alias opsional, Base URL, API key, dan protokol (`openai`, `openai-responses`, `anthropic`, `gemini`, `ollama`). Satu provider aktif dipakai sebagai bawaan; Base URL boleh berakhiran `/v1` (dipotong otomatis). API key tidak pernah dikirim ke klien — tampilan hanya memuat `hasApiKey` dan status aktif. Provider dapat **dinonaktifkan** (`disabled`, tombol Nonaktifkan di Pengaturan) tanpa dihapus: provider nonaktif dilewati cek kesehatan otomatis dan resolusi `alias/model` kursi, tidak bisa dijadikan provider aktif, dan provider yang sedang aktif tidak bisa dinonaktifkan — API key-nya tetap tersimpan.
 
 1. Buka ikon gir **Pengaturan grup**, bagian Provider Gateway. Tambah provider, isi Base URL dan API key melalui formulir password.
 2. Klik **Fetch Models** untuk melihat daftar model asli provider, dan **Tes Model** untuk menguji model terpilih (maksimal 10 model sekali tes). Hasil tes menampilkan **error asli dari gateway apa adanya** (mis. kredit habis, model tidak ada, upstream menolak — dipotong 300 karakter), bukan pesan generik, sehingga penyebab kegagalan langsung terlihat.
