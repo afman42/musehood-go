@@ -336,6 +336,10 @@ type gatewayProvider struct {
 	// untuk estimasi biaya di statistik. Nol = belum diisi.
 	PriceInputPer1M  float64 `json:"priceInputPer1M,omitempty"`
 	PriceOutputPer1M float64 `json:"priceOutputPer1M,omitempty"`
+	// Disabled menonaktifkan provider tanpa menghapusnya: dilewati cek
+	// kesehatan otomatis dan resolusi alias/model kursi, dan tidak bisa
+	// diaktifkan sebagai provider aktif. API key tetap tersimpan.
+	Disabled bool `json:"disabled,omitempty"`
 }
 
 // gatewayProviderView adalah tampilan aman satu provider untuk klien.
@@ -347,6 +351,7 @@ type gatewayProviderView struct {
 	Protocol         string          `json:"protocol"`
 	HasAPIKey        bool            `json:"hasApiKey"`
 	Active           bool            `json:"active"`
+	Disabled         bool            `json:"disabled"`
 	PriceInputPer1M  float64         `json:"priceInputPer1M,omitempty"`
 	PriceOutputPer1M float64         `json:"priceOutputPer1M,omitempty"`
 	Health           *providerHealth `json:"health,omitempty"`
@@ -845,9 +850,37 @@ func parseData(raw []byte) (data, error) {
 			return d, errors.New("provider data.json tidak valid")
 		}
 	}
+	d.recoverOrphanedWork()
 	d.migrateRooms()
 	d.migrateProviders()
 	return d, nil
+}
+
+// recoverOrphanedWork memulihkan pekerjaan yang terhenti di tengah jalan
+// (server dimulai ulang saat balasan sedang diproses, mis. rotasi tunnel
+// yang me-restart service): pesan kursi berstatus typing/waiting dan job
+// processing/waiting ditandai error agar tidak menggantung selamanya di UI.
+func (d *data) recoverOrphanedWork() {
+	for _, m := range d.Messages {
+		if m.Status == "typing" || m.Status == "waiting" {
+			m.Status = "error"
+			m.StatusText = ""
+			if m.Error == "" {
+				m.Error = "Balasan terhenti karena server dimulai ulang."
+			}
+		}
+	}
+	for _, j := range d.Jobs {
+		if j.Status == "processing" || j.Status == "waiting" {
+			j.Status = "error"
+			if j.CompletedAt == "" {
+				j.CompletedAt = now()
+			}
+		}
+	}
+	if d.Task != nil && (d.Task.Status == "processing" || d.Task.Status == "waiting") {
+		d.Task = nil
+	}
 }
 
 // migrateRooms memastikan selalu ada minimal satu ruang dan semua pesan,
@@ -1064,6 +1097,9 @@ func (d *data) resolveModelProviderLocked(cfg settings, model string) (settings,
 		return cfg, model
 	}
 	for i := range d.Providers {
+		if d.Providers[i].Disabled {
+			continue
+		}
 		if d.Providers[i].Alias != "" && d.Providers[i].Alias == prefix {
 			return d.providerConfig(cfg, d.Providers[i]), rest
 		}
@@ -1072,7 +1108,7 @@ func (d *data) resolveModelProviderLocked(cfg settings, model string) (settings,
 }
 
 func (d *data) providerView(p gatewayProvider) gatewayProviderView {
-	return gatewayProviderView{ID: p.ID, Name: p.Name, Alias: p.Alias, BaseURL: p.BaseURL, Protocol: p.Protocol, HasAPIKey: p.APIKey != "", Active: p.ID == d.Settings.ActiveProviderID, PriceInputPer1M: p.PriceInputPer1M, PriceOutputPer1M: p.PriceOutputPer1M}
+	return gatewayProviderView{ID: p.ID, Name: p.Name, Alias: p.Alias, BaseURL: p.BaseURL, Protocol: p.Protocol, HasAPIKey: p.APIKey != "", Active: p.ID == d.Settings.ActiveProviderID, Disabled: p.Disabled, PriceInputPer1M: p.PriceInputPer1M, PriceOutputPer1M: p.PriceOutputPer1M}
 }
 
 func (d *data) providerViews() []gatewayProviderView {
@@ -1135,6 +1171,7 @@ type providerInput struct {
 	Protocol         *string  `json:"protocol"`
 	PriceInputPer1M  *float64 `json:"priceInputPer1M"`
 	PriceOutputPer1M *float64 `json:"priceOutputPer1M"`
+	Disabled         *bool    `json:"disabled"`
 	ClearAPIKey      bool     `json:"clearApiKey"`
 }
 
@@ -1210,9 +1247,16 @@ func (a *App) createProviderLocked(input providerInput) (gatewayProviderView, er
 	if input.PriceOutputPer1M != nil {
 		p.PriceOutputPer1M = *input.PriceOutputPer1M
 	}
+	if input.Disabled != nil {
+		p.Disabled = *input.Disabled
+	}
 	next := a.data
 	next.Providers = append(slices.Clone(next.Providers), p)
 	if len(next.Providers) == 1 {
+		// Provider pertama otomatis menjadi provider aktif, jadi tidak
+		// boleh lahir dalam keadaan nonaktif.
+		p.Disabled = false
+		next.Providers[0].Disabled = false
 		next.syncSettingsFromProvider(p)
 		next.Connection = nil
 	}
@@ -1286,6 +1330,12 @@ func (a *App) updateProviderLocked(id string, input providerInput) (gatewayProvi
 	if input.PriceOutputPer1M != nil {
 		p.PriceOutputPer1M = *input.PriceOutputPer1M
 	}
+	if input.Disabled != nil {
+		if *input.Disabled && p.ID == next.Settings.ActiveProviderID {
+			return gatewayProviderView{}, problem(400, "Provider aktif tidak bisa dinonaktifkan; aktifkan provider lain dulu.")
+		}
+		p.Disabled = *input.Disabled
+	}
 	changed := false
 	if p.ID == next.Settings.ActiveProviderID {
 		if next.Settings.BaseURL != p.BaseURL || next.Settings.APIKey != p.APIKey || next.Settings.ProviderName != p.Name || next.Settings.GatewayProtocol != p.Protocol {
@@ -1348,6 +1398,9 @@ func (a *App) activateProviderLocked(id string) error {
 	p := next.findProvider(id)
 	if p == nil {
 		return problem(404, "Provider tidak ditemukan.")
+	}
+	if p.Disabled {
+		return problem(400, "Provider nonaktif tidak bisa diaktifkan; aktifkan kembali (disabled=false) dulu.")
 	}
 	if next.Settings.ActiveProviderID != p.ID {
 		next.syncSettingsFromProvider(*p)

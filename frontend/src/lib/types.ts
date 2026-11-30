@@ -73,7 +73,7 @@ export type UsageStat = { requests: number; success: number; failed: number; tot
 export type SearchResult = { id: string; roomId: string; roomName: string; author: string; text: string; createdAt: string };
 export type SearchFilters = { seat: string; room: string; from: string; to: string; hasImage: boolean; includeArchived: boolean; tag: string };
 export const emptySearchFilters = (): SearchFilters => ({ seat: '', room: '', from: '', to: '', hasImage: false, includeArchived: false, tag: '' });
-export type GatewayProvider = { id: string; name: string; alias?: string; baseUrl: string; protocol: GatewayProtocol; hasApiKey: boolean; active: boolean; priceInputPer1M?: number; priceOutputPer1M?: number; health?: ProviderHealth };
+export type GatewayProvider = { id: string; name: string; alias?: string; baseUrl: string; protocol: GatewayProtocol; hasApiKey: boolean; active: boolean; disabled?: boolean; priceInputPer1M?: number; priceOutputPer1M?: number; health?: ProviderHealth };
 export type ProviderModelTest = { model: string; ok: boolean; latencyMs?: number; reply?: string; error?: string };
 export type Connection = { models: string[]; testedAt: string };
 export type Approval = { id: string; seatCode: string; seatName: string; kind: 'code' | 'shell' | 'delete' | 'http' | 'git' | 'mcp'; language?: string; detail: string; createdAt: string };

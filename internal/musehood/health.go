@@ -61,6 +61,9 @@ func (a *App) healthLoop() {
 		providers := slices.Clone(a.data.Providers)
 		a.mu.Unlock()
 		for _, p := range providers {
+			if p.Disabled {
+				continue
+			}
 			a.checkProviderHealth(a.ctx, p)
 		}
 	}
@@ -120,6 +123,9 @@ func (d *data) seatProviderLocked(s seat) *gatewayProvider {
 	}
 	if prefix, rest, found := strings.Cut(model, "/"); found && prefix != "" && rest != "" {
 		for i := range d.Providers {
+			if d.Providers[i].Disabled {
+				continue
+			}
 			if d.Providers[i].Alias != "" && d.Providers[i].Alias == prefix {
 				return &d.Providers[i]
 			}
