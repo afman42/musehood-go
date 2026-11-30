@@ -30,16 +30,25 @@ func TestWebhookOnCompleted(t *testing.T) {
 	f.api("POST", "/api/settings", object{"settings": object{"webhookUrl": server.URL, "webhookEnabled": true}}, 200)
 	f.api("POST", "/api/message", object{"text": "@M01 halo webhook"}, 202)
 	f.finish(2)
-	select {
-	case payload := <-received:
-		if payload["event"] != "message.completed" || payload["seat"] != "M01" {
-			t.Fatal(payload)
+	// Peristiwa message.submit (Book 2) datang sebelum completed;
+	// lewati peristiwa lain sampai message.completed tiba.
+	deadline := time.After(5 * time.Second)
+	for {
+		select {
+		case payload := <-received:
+			if payload["event"] != "message.completed" {
+				continue
+			}
+			if payload["seat"] != "M01" {
+				t.Fatal(payload)
+			}
+			if text, _ := payload["text"].(string); text == "" {
+				t.Fatal(payload)
+			}
+			return
+		case <-deadline:
+			t.Fatal("webhook tidak terkirim")
 		}
-		if text, _ := payload["text"].(string); text == "" {
-			t.Fatal(payload)
-		}
-	case <-time.After(5 * time.Second):
-		t.Fatal("webhook tidak terkirim")
 	}
 }
 
