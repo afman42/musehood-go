@@ -95,6 +95,7 @@ func TestHeavyAllBuiltinTools(t *testing.T) {
 
 	// Persiapan berkas sandbox: teks, CSV, gambar PNG.
 	run("write_file", "catatan.txt\nisi catatan uji")
+	run("manage_skill", "create skill_sweep\nDeskripsi skill sweep.\nIsi skill sweep untuk dimuat tool skill.")
 	// Proyek Go terpisah yang terkompilasi untuk kasus debug (proyek
 	// uji-proyek punya main ganda dari kasus copy_file).
 	run("create_project", "uji-debug\ngo")
@@ -229,6 +230,7 @@ func TestHeavyAllBuiltinTools(t *testing.T) {
 		{"memory_reflect", "sweep", "", "", "Error"},
 		{"memory_edit", "delete id-aneh", "Error", "perintah-aneh", "Error"},
 		{"learn", "Pelajaran sweep\nIsi pelajaran sweep.", "tersimpan", "satu baris", "Error"},
+		{"skill", "skill_sweep", "skill_content", "skill-tidak-ada", "Error"},
 		{"manage_skill", "list", "", "perintah-aneh", "Error"},
 		{"todo_add", "tugas sweep", "ditambahkan", "", "Error"},
 		{"todo_update", "1\ndone", "done", "1\nstatus-aneh", "Error"},

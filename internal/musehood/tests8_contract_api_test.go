@@ -12,8 +12,9 @@ import (
 
 // --- Pendalaman tes 8 kategori (29 Nov 2026): Contract + API ---
 
-// TestContractToolsShape115: GET /api/tools mengembalikan 115 tool
-// bawaan (termasuk 4 tool pendalaman) + daftar custom/mcp.
+// TestContractToolsShape115: GET /api/tools mengembalikan 116 tool
+// bawaan (115 sebelumnya + tool skill untuk memuat skill on-demand)
+// + daftar custom/mcp.
 func TestContractToolsShape115(t *testing.T) {
 	f := setup(t, nil)
 	out := f.api("GET", "/api/tools", nil, 200)
@@ -21,8 +22,8 @@ func TestContractToolsShape115(t *testing.T) {
 	if !ok {
 		t.Fatalf("builtin bukan array: %T", out["builtin"])
 	}
-	if len(builtin) != 115 {
-		t.Fatalf("jumlah builtin = %d, mau 115", len(builtin))
+	if len(builtin) != 116 {
+		t.Fatalf("jumlah builtin = %d, mau 116", len(builtin))
 	}
 	names := map[string]bool{}
 	for _, n := range builtin {
@@ -30,7 +31,7 @@ func TestContractToolsShape115(t *testing.T) {
 			names[s] = true
 		}
 	}
-	for _, want := range []string{"browser_capture", "hub_inbox", "hub_delegate", "hub_delegation", "memory_recall", "eval"} {
+	for _, want := range []string{"browser_capture", "hub_inbox", "hub_delegate", "hub_delegation", "memory_recall", "eval", "skill"} {
 		if !names[want] {
 			t.Fatalf("tool %q tidak ada di /api/tools", want)
 		}
