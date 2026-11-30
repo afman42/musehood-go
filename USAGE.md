@@ -7,7 +7,7 @@ Panduan praktis memakai Musehood Go: grup chat lokal untuk Arman dan tujuh kursi
 Kamu tidak perlu memanggil tool satu per satu. Alurnya selalu sama:
 
 1. **Sebut kursi** dengan `@Nama` atau kode, misalnya `@Plamo` atau `@M01`. Gunakan tombol **@ Kursi** atau tekan avatar kursi untuk menyisipkan mention. Beberapa mention ditangani sesuai urutan kursi.
-2. **Beri tugas** dalam bahasa biasa. Kursi gateway memilih sendiri tool yang dipakai dan menjalankannya di server, meneruskan sampai tugas tuntas dalam satu balasan (bawaan maksimal 12 putaran tool per balasan; bisa diubah di Pengaturan → "Putaran tool maksimum per balasan", rentang 1–25). Untuk tugas membuat program, kursi menulis kode, menjalankannya, memperbaiki error, dan memverifikasi output sebelum melapor; bila batas putaran habis sebelum tuntas, kursi menyatakannya dengan jujur di balasan akhir.
+2. **Beri tugas** dalam bahasa biasa. Kursi gateway memilih sendiri tool yang dipakai dan menjalankannya di server, meneruskan sampai tugas tuntas dalam satu balasan (bawaan maksimal 12 putaran tool per balasan; bisa diubah di Pengaturan → "Putaran tool maksimum per balasan", rentang 1–25). Untuk tugas membuat program, kursi menulis kode, menjalankannya, memperbaiki error, dan memverifikasi output sebelum melapor; bila batas putaran habis sebelum tuntas, server menjalankan satu putaran ringkasan akhir tanpa tool (model merangkum pekerjaan + sisa tugas), dan bila putaran itu gagal, balasan akhir memuat catatan jujur bahwa tugas mungkin belum selesai. Balasan yang terpotong batas token dilanjutkan otomatis, dan balasan kosong dicoba sekali lagi.
 3. **Pantau aktivitas**: selama tool berjalan, status mengetik menampilkan aktivitasnya, misalnya "Plamo menjalankan web_search…". Hasil tiap tool tampil sebagai **kartu tool** di bawah balasan — klik untuk melihat argumen dan hasil lengkapnya.
 
 **Titik warna pada avatar kursi** menunjukkan kesehatan nyata provider+model kursi itu: **hijau** = cek terakhir OK, **merah** = cek terakhir error / circuit breaker terbuka, **abu** = belum pernah dicek. Provider diperiksa otomatis sesudah server start lalu tiap 5 menit, dan dicek ulang sesudah kegagalan gateway; tombol **Cek Kesehatan** di Pengaturan → Provider memperbaruinya manual. Kursi Muse dinilai dari poll pekerja antrean (segar ≤2 menit = hijau). Arahkan kursor ke titik untuk detail ("Sehat — dicek HH:MM" / "Bermasalah: …" / "Belum dicek"). Angka **Hadir x/y** di header menghitung pemilik + kursi hijau.
@@ -105,11 +105,11 @@ Semua tool tunduk pada saklar tool utama, allowlist per kursi dan per ruang, ser
 | --- | --- | --- |
 | `create_project` | Buat proyek baru dari template `go`/`node`/`python`/`web` | `latihan go` |
 | `list_tree` | Pohon folder proyek (kedalaman maks 6, 500 entri) | `project:latihan` |
-| `read_file_lines` | Baca rentang baris file (1-based, maks 500 baris) | `main.go 1 40` |
+| `read_file_lines` | Baca rentang baris file (1-based, maks 2000 baris; selektor inline `path:A-B`/`:-N` diterima) | `main.go 1 40` |
 | `move_file` / `copy_file` / `mkdir` | Pindah/salin file (tidak menimpa), buat folder bersarang | `a.txt b.txt` |
-| `search_code` | Grep regex RE2 lintas proyek dengan 2 baris konteks (maks 100 hasil) | `func Tambah` |
-| `find_files` | Cari file dengan glob termasuk `**` (maks 200 hasil) | `**/*_test.go` |
-| `apply_patch` | Terapkan unified diff format git secara atomik (snapshot otomatis dulu) | isi diff |
+| `search_code` | Grep regex RE2 lintas proyek dengan 2 baris konteks (bawaan 100 hasil; `skip` untuk halaman berikut, `case` = peka huruf, pratinjau baris maks 2000 karakter) | `func Tambah` |
+| `find_files` | Cari file dengan glob termasuk `**` (bawaan 200 hasil; `hidden` untuk file tersembunyi) | `**/*_test.go` |
+| `apply_patch` | Terapkan patch secara atomik (snapshot otomatis dulu): amplop `*** Begin Patch` (Add/Delete/Update File, Move to) atau unified diff git | isi patch |
 | `edit_many` | Banyak edit `<<<OLD>>>`/`<<<NEW>>>` per file dalam satu panggilan (atomik per file, snapshot otomatis) | blok edit per file |
 | `project_snapshot` | Snapshot folder proyek: `create [label]`/`list`/`restore <id>`/`delete <id>` (restore = persetujuan) | `create sebelum-refactor` |
 | `run_build` | Build proyek di sandbox tanpa jaringan (timeout 120 dtk) | `project:latihan` |
@@ -152,7 +152,7 @@ Semua tool tunduk pada saklar tool utama, allowlist per kursi dan per ruang, ser
 | Tool | Kegunaan | Contoh argumen |
 | --- | --- | --- |
 | `run_code` | Jalankan Python/JavaScript di sandbox terisolasi (timeout 10 dtk) | kode + bahasa |
-| `run_shell` | Perintah shell di sandbox yang sama — **selalu persetujuan pemilik** | perintah |
+| `run_shell` | Perintah shell di sandbox yang sama — **selalu persetujuan pemilik**; menerima `timeout` detik (bawaan 120, dibatasi 1–600) dan `workdir` subfolder di dalam folder kerja | perintah |
 | `eval` | Kernel persisten Python/JavaScript per (ruang+kursi+bahasa): state bertahan antar-panggilan, timeout 30 dtk/panggilan, maks 8 sesi, idle >10 menit dimatikan, argumen `reset` untuk sesi baru | `python` + kode |
 | `execute` | Code Mode: JavaScript di sandbox dengan jembatan RPC — kode memanggil `await tool("nama", "argumen")` dan host menjalankan tool itu dengan cek izin/allowlist/audit/persetujuan yang sama (maks 20 panggilan, timeout 30 dtk; `execute` bersarang dilarang) | skrip JS |
 
@@ -318,7 +318,7 @@ Panggil `POST /api/autoresearch` dengan `{"project":"latihan","script":"bench.sh
 
 ## 8. Batas jujur
 
-- **Browser**: `browser_snapshot` adalah teks DOM ringkas (judul + teks terlihat), bukan pohon aksesibilitas penuh. Tidak ada Lighthouse. Tool browser butuh Chromium terpasang (dicari dari env `MUSEHOOD_CHROMIUM`/`CHROME_BIN`, PATH, lalu cache Playwright).
+- **Browser**: `browser_snapshot` adalah teks DOM ringkas (judul + teks terlihat), bukan pohon aksesibilitas penuh. Tidak ada Lighthouse. Tool browser butuh Chromium terpasang (dicari dari env `MUSEHOOD_CHROMIUM`/`CHROME_BIN`, PATH, lalu cache Playwright). Bila egress hanya lewat proxy berkredensial (env `HTTPS_PROXY`/`HTTP_PROXY` ber-userinfo), tool browser memakai **proxy penerus lokal** bawaan aplikasi yang menambahkan kredensial proxy ke proxy egress (Chromium menolak URL proxy ber-userinfo); screenshot dan render DOM mengutamakan jalur CDP dengan fallback CLI sekali jalan.
 - **LSP/debug**: nyata untuk Go (`gopls`/`dlv`). Bahasa lain butuh language server/debug adapter terpasang + diatur di `settings.lspServers` — tanpa itu tool memberi pesan instalasi, tidak mengarang hasil. Debug: satu sesi per ruang.
 - **Vibe mode**: flag + instruksi direktur untuk kursi integrator, bukan runtime pekerja persisten baru.
 - **Autoresearch**: mencatat metrik per iterasi; tidak mengubah kode otomatis dan tanpa reset destruktif.
@@ -336,4 +336,4 @@ Panggil `POST /api/autoresearch` dengan `{"project":"latihan","script":"bench.sh
 - [docs/configuration.md](docs/configuration.md) — kursi AI, konfigurasi gateway, statistik pemakaian
 - [docs/features.md](docs/features.md) — fitur percakapan/ruang, referensi lengkap 115 tool
 - [docs/api.md](docs/api.md) — protokol pekerja Muse dan referensi endpoint HTTP
-- [TESTS.md](TESTS.md) — cakupan pengujian (338 fungsi tes Go, termasuk 8 skenario agen gabungan)
+- [TESTS.md](TESTS.md) — cakupan pengujian (522 fungsi tes Go `internal/musehood` + 5 `main`, termasuk 8 skenario agen gabungan)

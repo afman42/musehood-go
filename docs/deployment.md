@@ -26,7 +26,7 @@ Image dibangun lokal dari `Dockerfile` (tidak di-push ke Docker Hub):
 VERSION=v1.12.4 docker compose up -d --build
 ```
 
-Buka **http://127.0.0.1:3001**. Data persisten di volume `musehood-data`. Tool kode (`run_code`/`run_shell`/`run_build`/`run_tests`/`run_server`) memakai bubblewrap di dalam container — aktifkan `privileged: true` di `docker-compose.yml` agar sandbox bekerja; tanpa itu tool kode jatuh ke mode terbatas (pesan error jelas), fitur chat lain tetap jalan.
+Buka **http://127.0.0.1:3001**. Data persisten di volume `musehood-data`. Tool kode (`run_code`/`run_shell`/`run_build`/`run_tests`/`run_server`) memakai bubblewrap di dalam container — aktifkan `privileged: true` di `docker-compose.yml` agar sandbox bekerja; tanpa itu tool kode jatuh ke **mode cadangan** (eksekusi berjalan tanpa isolasi bwrap dan selalu butuh persetujuan pemilik — lihat [Sandbox kode](#sandbox-kode-bubblewrap--mode-cadangan)), fitur chat lain tetap jalan.
 
 ### systemd (Linux)
 

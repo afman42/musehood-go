@@ -20,8 +20,8 @@ Backend ditulis dengan Go (standard library + satu dependensi: driver SQLite pur
 
 - **Tujuh kursi AI + kursi kustom** — nama, peran, prompt, provider, model, rantai fallback, dan skill per kursi dapat diubah dari Pengaturan
 - **115 tool bawaan** untuk kursi gateway: web, file, kode sandbox, proyek coding, browser CDP, GitHub, LSP, debugger DAP, memori semantik lokal, hub antar-kursi, subagen, dan server MCP
-- **Loop agen satu balasan** — kursi meneruskan memakai tool sampai tugas tuntas (batas putaran bisa diatur, bawaan 12), termasuk menulis → menjalankan → memperbaiki → memverifikasi kode
-- **Banyak provider gateway** sekaligus (OpenAI, OpenAI Responses, Anthropic, Gemini, Ollama) dengan streaming, fallback berantai, dan routing `alias/model`
+- **Loop agen satu balasan** — kursi meneruskan memakai tool sampai tugas tuntas (batas putaran bisa diatur, bawaan 12; bila batas tercapai, satu putaran ringkasan akhir tanpa tool), termasuk menulis → menjalankan → memperbaiki → memverifikasi kode
+- **Banyak provider gateway** sekaligus (OpenAI, OpenAI Responses, Anthropic, Gemini, Ollama) dengan streaming, tool-calling native (termasuk saat streaming) + fallback protokol teks, fallback berantai, dan routing `alias/model`
 - **Multi-ruang, pencarian lintas ruang, ekspor, cadangan/pulihkan**, ringkasan otomatis, dan template diskusi
 - **Keamanan**: PIN login, persetujuan pemilik untuk aksi berisiko, sandbox bubblewrap untuk eksekusi kode (dengan mode cadangan otomatis bila user namespace tidak tersedia, mis. di VPS/container), penjaga SSRF
 - **PWA** yang dapat di-install, tema terang/gelap/otomatis, antarmuka Indonesia/English
