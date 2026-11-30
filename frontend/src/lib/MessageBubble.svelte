@@ -114,6 +114,13 @@
     {:else if message.toolsUsed?.length}
       <div class="tools-used" aria-label="Tool yang dipakai">{#each message.toolsUsed as tool, toolIndex (toolIndex)}<span class="tool-chip">🔧 {tool}</span>{/each}</div>
     {/if}
+    {#if message.rollout}
+      <details class="tool-card" aria-label="Rollout balasan">
+        <summary>🧾 Rollout: {message.rollout.rounds} putaran · {message.rollout.stopReason}{#if message.rollout.wroteCode} · verifikasi {message.rollout.verified ? (message.rollout.verifyOk ? 'OK' : 'belum OK') : 'belum jalan'}{/if}{#if message.rollout.crossVerify} · lintas-kursi: {message.rollout.crossVerify.verdict}{/if}</summary>
+        <p class="tool-arg">Model: {message.rollout.model || '-'} · durasi {message.rollout.durationMs} ms{#if message.rollout.filesChanged?.length} · file diubah: {message.rollout.filesChanged.join(', ')}{/if}{#if message.rollout.recoveries} · pemulihan: {message.rollout.recoveries}{/if}</p>
+        {#if message.rollout.crossVerify?.summary}<pre class="tool-result">{message.rollout.crossVerify.summary}</pre>{/if}
+      </details>
+    {/if}
     {#if message.tags?.length}
       <div class="tag-bar" aria-label="Tag pesan">{#each message.tags as tag (tag)}<span class="tool-chip">🏷 {tag}</span>{/each}</div>
     {/if}

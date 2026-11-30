@@ -32,8 +32,20 @@ export type Settings = {
   hasGithubToken?: boolean;
   memoryEnabled?: boolean;
   toolPolicies?: Record<string, string>;
+  shellRules?: ShellRule[];
+  crossVerifyEnabled?: boolean;
+  verifierSeat?: string;
   onDemandTools?: boolean;
   maxToolRounds?: number;
+};
+export type ShellRule = { prefix: string; decision: 'allow' | 'prompt' | 'deny' };
+export type CrossVerifyRecord = { seat?: string; seatName?: string; verdict: string; summary?: string; toolsUsed?: string[] };
+export type RolloutRecord = {
+  version: number; seat: string; seatName?: string; model?: string;
+  startedAt: string; finishedAt: string; durationMs: number; rounds: number; stopReason: string;
+  toolsUsed?: string[]; filesChanged?: string[]; wroteCode: boolean; verified: boolean; verifyOk: boolean;
+  recoveries?: number; nudges?: number; lengthContinuations?: number; emptyRetries?: number;
+  verifyNudges?: number; contextCompactTried?: boolean; crossVerify?: CrossVerifyRecord;
 };
 export type SkillDef = { name: string; description: string; source?: string; usage?: number };
 export type Reaction = { emoji: string; count: number; byOwner: boolean };
@@ -44,6 +56,7 @@ export type Message = {
   attachment?: Attachment; replyTo?: string; editedAt?: string; reactions?: Reaction[] | null;
   roomId?: string; pinned?: boolean; votes?: number; bestAnswer?: boolean; toolsUsed?: string[];
   toolCalls?: ToolCallRecord[];
+  rollout?: RolloutRecord;
   branchId?: string; tags?: string[];
   author?: string; model?: string;
   abGroup?: string; abLabel?: string; abWinner?: boolean;

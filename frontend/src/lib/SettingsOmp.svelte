@@ -10,10 +10,12 @@
 
   let githubToken = $state('');
   let lspText = $state('');
+  let shellRulesText = $state('');
   // Penjaga muatan sekali jalan: sengaja NON-reaktif agar $effect
   // tidak berlangganan variabel yang ditulisnya sendiri (fetch ganda
   // saat reload()).
   let lspLoaded = false;
+  let shellRulesLoaded = false;
   let tools = $state<string[]>([]);
   let memories = $state<DurableMemory[]>([]);
   let loaded = false;
@@ -48,10 +50,18 @@
     if (settings) lspText = Object.entries(settings.lspServers ?? {}).map(([lang, cmd]) => `${lang}=${cmd}`).join('\n');
   }
 
+  function fillShellRulesText() {
+    if (settings) shellRulesText = (settings.shellRules ?? []).map((rule) => `${rule.prefix}=${rule.decision}`).join('\n');
+  }
+
   $effect(() => {
     if (!lspLoaded && settings) {
       fillLspText();
       lspLoaded = true;
+    }
+    if (!shellRulesLoaded && settings) {
+      fillShellRulesText();
+      shellRulesLoaded = true;
     }
   });
 
@@ -62,6 +72,8 @@
     // non-reaktif tidak lagi memicu $effect di atas.
     fillLspText();
     lspLoaded = true;
+    fillShellRulesText();
+    shellRulesLoaded = true;
     void load();
   }
 
@@ -94,9 +106,34 @@
     finally { saving = false; }
   }
 
-  async function toggleSetting(key: 'memoryEnabled' | 'onDemandTools', value: boolean) {
+  async function toggleSetting(key: 'memoryEnabled' | 'onDemandTools' | 'crossVerifyEnabled', value: boolean) {
     try {
       await mutate('/api/settings', { settings: { [key]: value } });
+    } catch (error) { notify(errorText(error), true); }
+  }
+
+  async function saveShellRules() {
+    const rules: { prefix: string; decision: string }[] = [];
+    for (const line of shellRulesText.split('\n')) {
+      const entry = line.trim();
+      if (!entry) continue;
+      const eq = entry.lastIndexOf('=');
+      if (eq <= 0) { notify(`Baris aturan shell tidak valid: "${entry}" (format awalan=allow|prompt|deny).`, true); return; }
+      const decision = entry.slice(eq + 1).trim();
+      if (!['allow', 'prompt', 'deny'].includes(decision)) { notify(`Keputusan aturan shell harus allow, prompt, atau deny: "${entry}".`, true); return; }
+      rules.push({ prefix: entry.slice(0, eq).trim(), decision });
+    }
+    saving = true;
+    try {
+      await mutate('/api/settings', { settings: { shellRules: rules } });
+      notify('Aturan awalan shell tersimpan.');
+    } catch (error) { notify(errorText(error), true); }
+    finally { saving = false; }
+  }
+
+  async function setVerifierSeat(code: string) {
+    try {
+      await mutate('/api/settings', { settings: { verifierSeat: code } });
     } catch (error) { notify(errorText(error), true); }
   }
 
@@ -143,6 +180,24 @@
   <label class="toggle-row">
     <span><strong>Katalog tool on-demand</strong><small>System prompt hanya memuat deskripsi tool inti; sisanya diambil lewat tool_info.</small></span>
     <input type="checkbox" checked={settings?.onDemandTools ?? false} onchange={(e) => void toggleSetting('onDemandTools', (e.currentTarget as HTMLInputElement).checked)} />
+  </label>
+
+  <label>Aturan awalan perintah shell (satu per baris: awalan=allow|prompt|deny)
+    <textarea class="omp-textarea" bind:value={shellRulesText} placeholder="git status=allow&#10;rm=deny" rows="3"></textarea>
+  </label>
+  <span class="field-hint">allow = jalan tanpa persetujuan (hanya perintah sederhana non-berbahaya), prompt = minta persetujuanmu, deny = dilarang. Tanpa aturan cocok, shell selalu minta persetujuan.</span>
+  <button class="secondary-button" type="button" disabled={saving} onclick={saveShellRules}>Simpan aturan shell</button>
+
+  <label class="toggle-row">
+    <span><strong>Verifikasi lintas-kursi</strong><small>Tugas kode diverifikasi kursi pemeriksa terpisah sebelum balasan ditutup; bila tidak ada pemeriksa, verifikasi kursi penulis berlaku dengan catatan jujur.</small></span>
+    <input type="checkbox" checked={settings?.crossVerifyEnabled ?? true} onchange={(e) => void toggleSetting('crossVerifyEnabled', (e.currentTarget as HTMLInputElement).checked)} />
+  </label>
+
+  <label>Kursi pemeriksa
+    <select aria-label="Kursi pemeriksa" value={settings?.verifierSeat ?? ''} onchange={(e) => void setVerifierSeat((e.currentTarget as HTMLSelectElement).value)}>
+      <option value="">Otomatis (kursi peninjau / integrator)</option>
+      {#each current?.seats ?? [] as item (item.code)}<option value={item.code}>{item.name} ({item.code})</option>{/each}
+    </select>
   </label>
 
   <h4 class="omp-subtitle">Kebijakan per tool</h4>
