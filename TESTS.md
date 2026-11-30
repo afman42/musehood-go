@@ -31,7 +31,7 @@ node tests/frontend-e2e-mobile-input.mjs # input mobile: tap tidak melompat, tap
 
 Suite backend (`internal/musehood/*_test.go` + `main_test.go`, 544 fungsi tes `internal/musehood` + 5 `main` + 23 benchmark + 2 fuzz) mencakup: unit (parsing, tool, gambar, ruang), API/endpoint + kontrak respons (status, bentuk JSON, redaksi kredensial, validasi), database/penyimpanan (roundtrip `data.json`, data rusak, migrasi, konkurensi, restore termasuk penolakan file >32MB), keamanan (matriks SSRF, traversal sandbox, zip-slip, pola kode berbahaya, gerbang persetujuan), integrasi/E2E layanan (injeksi skill, fallback model + rantai fallback, persetujuan via API, tool kustom, voting, isolasi ruang, streaming SSE + fallback, regenerate, pesan terjadwal + jadwal berulang, template diskusi, ringkasan + kompaksi konteks, pencarian berfilter, sematan ruang + tema), jalur sukses tool jaringan (`fetch_url`, `web_search`, `http_get` kustom, terjemahan, kurs, QR, RSS, transkrip YouTube, `http_post` berpersetujuan — resolver DNS di-stub ke IP publik dan URL API diganti server lokal dalam tes, penjaga SSRF produksi tidak dilemahkan), pengetesan berat (konkurensi 100 POST bersamaan, fuzz 31 endpoint × 23 payload, 5000 pesan, semua 116 tool bawaan dengan argumen valid + invalid, SQLite 1000 pesan), tool gaya OpenCode (alur tanya-jawab + timeout, spawn/check subagent + penolakan kedalaman 2, Code Mode RPC + batas panggilan, worktree git nyata, degradasi + render Chromium nyata, server MCP palsu stdio + persetujuan + redaksi env), penyelarasan tool koding dengan kode referensi OpenCode + oh-my-pi (selektor baris inline di path, batas read 2000 baris + baca direktori, edit mempertahankan CRLF + petunjuk baris terdekat/sudah-diterapkan, grep skip/case/batas pratinjau 2000 karakter, glob hidden + catatan pemotongan + glob-di-path, shell timeout/workdir + persetujuan, patch amplop `*** Begin Patch` atomik + tingkatan pencocokan konteks, deskripsi skema native), tool-calling native streaming + kelanjutan loop agen (akumulasi delta `tool_calls`, argumen objek, id kosong lokal, fallback streaming→teks, kelanjutan `finish_reason: length`, coba ulang balasan kosong, dorongan kelanjutan, putaran ringkasan akhir saat batas putaran tercapai), tool gaya omp (ast-grep nyata + pratinjau/apply, LSP gopls nyata + server LSP palsu, kernel eval persisten, DAP delve nyata + server DAP palsu, CDP Chromium nyata, API GitHub palsu lokal, pemindaian keamanan, hub/checkpoint/todo/memori, kebijakan deny/prompt, katalog on-demand) dan **skenario agen gabungan** (8 alur multi-tool lewat dispatch penuh: coding, riset, orkestrasi, Code Mode, plan mode, MCP dalam rantai, eval persisten, kebijakan), dan performa/beban/stres (300 request konkuren, 24 pesan konkuren, state 3.000 pesan, throughput `run_code` — dilewati pada `go test -short`).
 
-Suite frontend mencakup: unit (83 tes: `frontend/tests/unit/`, helper format/API, parser Markdown, lazy-load syntax highlighting + composable `chat.svelte.ts` yang dikompilasi dan dijalankan di Node dengan fetch/document stub, via `node --test`), komponen (48 tes: `frontend/tests/component/`, render SSR komponen Svelte), E2E UI (`tests/frontend-e2e.mjs` 21 + `frontend-e2e-depth.mjs` 23 + `frontend-e2e-depth-settings.mjs` 10: chat, mention + modal info kursi, render Markdown + syntax highlighting, pengaturan, pin, ruang, pencarian, voting, persetujuan tool, alur PIN, debat, fork, rerun, reaksi, arsip, ekspor, urutan kursi, shortcut; `tests/frontend-e2e-settings.mjs` 20: CRUD provider + fetch/test models, toggle, kursi custom, kelola ruang, preset, statistik, backup/restore, ekspor; `tests/frontend-e2e-actions.mjs` 10: edit/hapus pesan, reaksi, balas/kutip, unggah gambar & file), aksesibilitas (`tests/frontend-a11y.mjs` 20 + `frontend-a11y-depth.mjs` 18: audit axe-core mode terang + gelap, nama aksesibel, alt, keyboard/fokus, kontras WCAG, target sentuh), visual regression (`tests/frontend-visual.mjs`: screenshot 12 skenario vs baseline piksel di `tests/visual-baselines/`), cross-browser/performance (`tests/frontend-perf.mjs` 33: viewport 320–1920px, emulasi sentuh iPhone, anggaran timing/bundle/polling — Chromium saja karena unduhan browser lain diblokir di VM pengembangan), pengetesan berat UI (`frontend-e2e-heavy.mjs` 26 + `frontend-heavy-stress.mjs` 16 + `frontend-a11y-heavy.mjs` 16 + `frontend-visual-heavy.mjs` 8 baseline), dan performa tombol (`tests/frontend-buttons-perf.mjs` 10: tema <300 ms tanpa longtask, rating optimistis, spinner dialog malas, prefetch tanpa fetch tool-log, spinner ganti ruang).
+Suite frontend mencakup: unit (101 tes: `frontend/tests/unit/`, helper format/API, parser Markdown, lazy-load syntax highlighting + composable `chat.svelte.ts` yang dikompilasi dan dijalankan di Node dengan fetch/document stub, via `node --test`), komponen (51 tes: `frontend/tests/component/`, render SSR komponen Svelte), E2E UI (`tests/frontend-e2e.mjs` 21 + `frontend-e2e-markdown.mjs` 11: semua sintaks dasar Markdown ter-render di bubble + `frontend-e2e-depth.mjs` 23 + `frontend-e2e-depth-settings.mjs` 10: chat, mention + modal info kursi, render Markdown + syntax highlighting, pengaturan, pin, ruang, pencarian, voting, persetujuan tool, alur PIN, debat, fork, rerun, reaksi, arsip, ekspor, urutan kursi, shortcut; `tests/frontend-e2e-settings.mjs` 20: CRUD provider + fetch/test models, toggle, kursi custom, kelola ruang, preset, statistik, backup/restore, ekspor; `tests/frontend-e2e-actions.mjs` 10: edit/hapus pesan, reaksi, balas/kutip, unggah gambar & file), aksesibilitas (`tests/frontend-a11y.mjs` 20 + `frontend-a11y-depth.mjs` 18: audit axe-core mode terang + gelap, nama aksesibel, alt, keyboard/fokus, kontras WCAG, target sentuh), visual regression (`tests/frontend-visual.mjs`: screenshot 12 skenario vs baseline piksel di `tests/visual-baselines/`), cross-browser/performance (`tests/frontend-perf.mjs` 33: viewport 320–1920px, emulasi sentuh iPhone, anggaran timing/bundle/polling — Chromium saja karena unduhan browser lain diblokir di VM pengembangan), pengetesan berat UI (`frontend-e2e-heavy.mjs` 26 + `frontend-heavy-stress.mjs` 16 + `frontend-a11y-heavy.mjs` 16 + `frontend-visual-heavy.mjs` 8 baseline), dan performa tombol (`tests/frontend-buttons-perf.mjs` 10: tema <300 ms tanpa longtask, rating optimistis, spinner dialog malas, prefetch tanpa fetch tool-log, spinner ganti ruang).
 
 ## Hover mobile + palet teal + Plus Jakarta Sans (30 Nov 2026)
 
@@ -762,3 +762,36 @@ lulus.
 Deploy VM saja (cadangan `musehood-go.bak-20261130-book2ext-pre`),
 lokal + tunnel 200, `/api/tools` melaporkan 118 tool bawaan
 termasuk `send_input`. Tanpa rilis baru, VPS tidak disentuh.
+
+## Render Markdown sintaks dasar lengkap (30 Nov 2026)
+
+Keluhan Arman dari ruang Coding (VPS): ada Markdown yang belum
+ter-render. Pemeriksaan pesan ruang Coding menemukan tabel GFM
+dipakai tiga kali dan daftar bersarang empat kali; parser lama tidak
+punya tabel sama sekali (tampil sebagai teks pipa) dan memecah daftar
+bersarang jadi blok terpisah sehingga penomoran mulai ulang.
+
+Parser (`frontend/src/lib/markdown.ts`) kini mendukung semua sintaks
+dasar: heading ATX + setext, bold/italic/bold+italic/strike
+(termasuk `__` dan `___`), kode inline (termasuk backtick ganda),
+blok kode fence ``` / ~~~ + indentasi 4 spasi, blockquote termasuk
+kelanjutan malas, daftar ul/ol bersarang + checkbox + nomor awal,
+tabel GFM (perataan, pipa ter-escape, pipa di dalam kode), tautan
+(judul opsional, teks berformat, kurung seimbang di URL), gambar,
+autolink `<url>`, URL polos, `www.`, email, garis horizontal
+termasuk bentuk berjarak, dan escape. HTML mentah tetap teks;
+skema tautan/gambar berbahaya tetap ditolak.
+
+Bukti: unit frontend 101 lulus (18 tes Markdown baru), komponen 51
+lulus (3 tes render baru: tabel, daftar bersarang + checkbox,
+gambar + autolink + setext), `svelte-check` 0 error, E2E baru
+`tests/frontend-e2e-markdown.mjs` 11 PASS (pesan berisi semua
+sintaks dikirim lewat komposer, DOM diperiksa, screenshot di
+`/tmp/md-e2e.png`). Regresi: e2e 21 PASS, mobile-ui 26 PASS,
+visual 12 PASS (satu kegagalan pertama pada baseline log tool
+0,179% adalah flake lama angka durasi; lulus pada jalan ulang).
+Parser dijalankan atas 25 pesan terakhir ruang Coding: 3 tabel
+terdeteksi, 4 item bersub-blok, nol sisa sintaks tabel di paragraf.
+
+Deploy VM saja (cadangan `musehood-go.bak-20261130-markdown-pre`),
+tanpa rilis baru, VPS tidak disentuh.
