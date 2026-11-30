@@ -452,7 +452,7 @@ func TestMCPToolsListRaw(t *testing.T) {
 		t.Fatal(err)
 	}
 	cfg := mcpServerConfig{Name: "uji", Command: "python3", Args: []string{script}}
-	tools, err := mcpListToolsRaw(context.Background(), cfg)
+	tools, _, err := mcpListToolsRaw(context.Background(), cfg)
 	if err != nil {
 		t.Fatalf("tools/list gagal: %v", err)
 	}
@@ -468,7 +468,7 @@ func TestMCPToolsListRaw(t *testing.T) {
 	}
 	// Perintah tidak ada → error, bukan panic.
 	bad := mcpServerConfig{Name: "uji", Command: "/tidak/ada/binary-ini"}
-	if _, err := mcpListToolsRaw(context.Background(), bad); err == nil {
+	if _, _, err := mcpListToolsRaw(context.Background(), bad); err == nil {
 		t.Fatal("perintah tidak ada harus error")
 	}
 	// Nama terekspos tersanitasi.
