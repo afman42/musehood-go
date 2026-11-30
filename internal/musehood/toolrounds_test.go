@@ -51,8 +51,9 @@ func TestSettingsMaxToolRoundsValidation(t *testing.T) {
 }
 
 // Mock yang selalu meminta tool yang sama: dengan batas 2 putaran, loop
-// teks harus berhenti sesudah 2 eksekusi tool dan balasan akhir memuat
-// catatan jujur bahwa batas tercapai.
+// teks harus berhenti sesudah 2 eksekusi tool, mencoba satu putaran
+// ringkasan akhir tanpa tool (mock tetap membalas blok tool), dan
+// balasan akhir memuat catatan jujur bahwa batas tercapai.
 func TestChatWithToolsRoundLimitHonestNote(t *testing.T) {
 	calls := 0
 	var sawContinueUntilDone, sawLastRound bool
@@ -95,8 +96,8 @@ func TestChatWithToolsRoundLimitHonestNote(t *testing.T) {
 	if strings.Contains(text, "<<TOOL:") {
 		t.Fatalf("blok tool tidak boleh bocor ke balasan: %q", text)
 	}
-	if calls != 3 {
-		t.Fatalf("panggilan gateway = %d, mau 3 (awal + 2 lanjutan)", calls)
+	if calls != 4 {
+		t.Fatalf("panggilan gateway = %d, mau 4 (awal + 2 lanjutan + 1 ringkasan akhir)", calls)
 	}
 	if !sawContinueUntilDone {
 		t.Fatal("pesan lanjutan harus meminta model meneruskan tugas sampai selesai")
@@ -212,7 +213,9 @@ func TestChatWithToolsCodingFlowOneReply(t *testing.T) {
 }
 
 // Jalur native: mock selalu mengembalikan tool_calls; dengan batas 2,
-// hanya 2 tool yang dijalankan dan balasan akhir memuat catatan jujur.
+// hanya 2 tool yang dijalankan, putaran ringkasan akhir tanpa tool
+// dicoba (mock tetap membalas tool_calls kosong) sehingga balasan
+// akhir memuat catatan jujur.
 func TestNativeToolRoundLimit(t *testing.T) {
 	calls := 0
 	gateway := func(w http.ResponseWriter, r *http.Request) {
@@ -236,7 +239,7 @@ func TestNativeToolRoundLimit(t *testing.T) {
 	if !strings.Contains(text, "batas 2 putaran tool") {
 		t.Fatalf("balasan native harus memuat catatan jujur batas putaran: %q", text)
 	}
-	if calls != 3 {
-		t.Fatalf("panggilan gateway = %d, mau 3 (2 putaran tool + 1 penutup)", calls)
+	if calls != 4 {
+		t.Fatalf("panggilan gateway = %d, mau 4 (2 putaran tool + 1 penutup + 1 ringkasan akhir)", calls)
 	}
 }
