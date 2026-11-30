@@ -50,6 +50,7 @@ var coreToolNames = map[string]bool{
 	"edit_file": true, "list_files": true, "current_time": true, "ask_question": true,
 	"run_code": true, "run_shell": true, "search_code": true, "read_file_lines": true,
 	"list_tree": true, "run_tests": true, "run_build": true, "tool_info": true,
+	"skill": true,
 }
 
 // enforceToolPolicy menegakkan settings.ToolPolicies. Mengembalikan

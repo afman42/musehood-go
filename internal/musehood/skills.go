@@ -2,11 +2,13 @@ package musehood
 
 import (
 	"cmp"
+	"fmt"
 	"os"
 	"path/filepath"
 	"slices"
 	"strings"
 	"time"
+	"unicode"
 )
 
 // Skill adalah instruksi tambahan per kursi dalam format SKILL.md yang sama
@@ -17,6 +19,15 @@ import (
 
 const maxSkillBodyChars = 6000
 const maxSkillsPromptChars = 12000
+
+// maxSkillStoredChars membatasi badan skill yang disimpan di memori saat
+// pemindaian. Badan TIDAK lagi dipotong ke maxSkillBodyChars saat parse:
+// pemotongan 6000 karakter membuang langkah-langkah akhir skill panjang
+// sehingga skill tidak pernah bisa dijalankan tuntas. Pemotongan hanya
+// berlaku saat badan disisipkan ke system prompt (skillsPrompt); tool
+// skill memuat badan utuh sampai maxSkillLoadChars.
+const maxSkillStoredChars = 60000
+const maxSkillLoadChars = 30000
 
 type skillDef struct {
 	Name        string `json:"name"`
@@ -81,8 +92,8 @@ func parseSkill(fallbackName string, content string) skillDef {
 		}
 	}
 	body = strings.TrimSpace(body)
-	if len(body) > maxSkillBodyChars {
-		body = body[:maxSkillBodyChars] + "\n…(dipotong)"
+	if len(body) > maxSkillStoredChars {
+		body = body[:maxSkillStoredChars] + "\n…(dipotong)"
 	}
 	skill.Body = body
 	return skill
@@ -159,7 +170,11 @@ func (a *App) skillsPrompt(s seat) string {
 		if !ok {
 			continue
 		}
-		builder.WriteString("\n\n## Skill: " + skill.Name + "\n" + skill.Body)
+		body := skill.Body
+		if len(body) > maxSkillBodyChars {
+			body = body[:maxSkillBodyChars] + "\n…(dipotong; muat badan utuh dengan tool skill)"
+		}
+		builder.WriteString("\n\n## Skill: " + skill.Name + "\n" + body)
 		// Statistik pemakaian skill (fitur 27): semua pemanggil
 		// skillsPrompt memegang a.mu, jadi aman menaikkan hitungan.
 		if a.data.SkillUsage == nil {
@@ -178,4 +193,119 @@ func (a *App) skillsPrompt(s seat) string {
 		return ""
 	}
 	return "\n\nSkill aktif yang harus kamu ikuti:" + text
+}
+
+// findSkill mencari skill berdasarkan nama (tidak peka huruf besar/kecil).
+func (a *App) findSkill(name string) (skillDef, bool) {
+	name = strings.ToLower(strings.TrimSpace(name))
+	if name == "" {
+		return skillDef{}, false
+	}
+	for _, skill := range a.loadSkills() {
+		if strings.ToLower(skill.Name) == name {
+			return skill, true
+		}
+	}
+	return skillDef{}, false
+}
+
+// skillTokens memecah teks menjadi token kata untuk pencocokan relevansi.
+func skillTokens(text string) map[string]bool {
+	tokens := map[string]bool{}
+	for _, field := range strings.FieldsFunc(strings.ToLower(text), func(r rune) bool {
+		return !unicode.IsLetter(r) && !unicode.IsDigit(r)
+	}) {
+		if len(field) >= 3 {
+			tokens[field] = true
+		}
+	}
+	return tokens
+}
+
+// skillRelevance memberi skor kecocokan skill terhadap teks tugas:
+// token nama berbobot 3, token deskripsi berbobot 1, dan nama skill yang
+// disebut utuh dalam tugas mendapat bonus besar.
+func skillRelevance(skill skillDef, taskTokens map[string]bool, taskLower string) int {
+	score := 0
+	for token := range skillTokens(skill.Name) {
+		if taskTokens[token] {
+			score += 3
+		}
+	}
+	for token := range skillTokens(skill.Description) {
+		if taskTokens[token] {
+			score++
+		}
+	}
+	if taskLower != "" && strings.Contains(taskLower, strings.ToLower(skill.Name)) {
+		score += 20
+	}
+	return score
+}
+
+const maxSkillCatalogEntries = 40
+const maxSkillCatalogDescChars = 160
+
+// skillCatalogPrompt menyusun katalog skill tersedia untuk system prompt
+// (pola progressive disclosure OpenCode/pi: hanya nama + deskripsi yang
+// ditampilkan; badan utuh dimuat model dengan tool skill saat tugas
+// cocok). Karena instalasi bisa punya ratusan skill, katalog diurutkan
+// berdasarkan relevansi terhadap permintaan saat ini dan dibatasi
+// maxSkillCatalogEntries entri; skill yang sudah aktif di kursi ditandai
+// dan selalu disertakan.
+func (a *App) skillCatalogPrompt(s seat, task string) string {
+	skills := a.loadSkills()
+	if len(skills) == 0 {
+		return ""
+	}
+	active := map[string]bool{}
+	for _, name := range s.Skills {
+		active[strings.ToLower(strings.TrimSpace(name))] = true
+	}
+	taskTokens := skillTokens(task)
+	taskLower := strings.ToLower(task)
+	type scored struct {
+		skill skillDef
+		score int
+	}
+	var ranked []scored
+	for _, skill := range skills {
+		score := skillRelevance(skill, taskTokens, taskLower)
+		if active[strings.ToLower(skill.Name)] {
+			score += 1000
+		}
+		if score > 0 {
+			ranked = append(ranked, scored{skill, score})
+		}
+	}
+	slices.SortFunc(ranked, func(x, y scored) int {
+		if x.score != y.score {
+			return cmp.Compare(y.score, x.score)
+		}
+		return cmp.Compare(x.skill.Name, y.skill.Name)
+	})
+	if len(ranked) > maxSkillCatalogEntries {
+		ranked = ranked[:maxSkillCatalogEntries]
+	}
+	var builder strings.Builder
+	builder.WriteString("\n\nSkill menyediakan instruksi dan alur kerja khusus untuk tugas tertentu. Muat skill dengan tool skill bila tugas cocok dengan deskripsinya, lalu ikuti langkah-langkahnya sampai tuntas dalam balasan ini. Skill yang sudah aktif di kursimu tidak perlu dimuat lagi.")
+	if len(ranked) == 0 {
+		builder.WriteString(fmt.Sprintf("\nTidak ada skill yang tampak relevan dengan permintaan ini (%d skill terpasang; muat dengan tool skill memakai namanya bila pemilik menyebut nama skill).", len(skills)))
+		return builder.String()
+	}
+	builder.WriteString("\n<available_skills>")
+	for _, item := range ranked {
+		desc := strings.TrimSpace(item.skill.Description)
+		if len(desc) > maxSkillCatalogDescChars {
+			desc = desc[:maxSkillCatalogDescChars] + "…"
+		}
+		builder.WriteString("\n  <skill>\n    <name>" + item.skill.Name + "</name>\n    <description>" + desc + "</description>")
+		if active[strings.ToLower(item.skill.Name)] {
+			builder.WriteString("\n    <active>true</active>")
+		}
+		builder.WriteString("\n  </skill>")
+	}
+	builder.WriteString("\n</available_skills>")
+	builder.WriteString(fmt.Sprintf("\nTotal %d skill terpasang; daftar di atas adalah yang paling relevan dengan permintaan ini. Skill lain tetap bisa dimuat dengan tool skill memakai namanya.", len(skills)))
+	return builder.String()
 }

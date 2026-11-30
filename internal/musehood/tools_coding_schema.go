@@ -181,6 +181,7 @@ var codingToolSchemas = map[string]map[string]any{
 	"debug_breakpoint": schemaObj(map[string]any{"path": strProp("Path file."), "line": intProp("Nomor baris (1-based)."), "condition": strProp("Kondisi breakpoint (opsional)."), "project": strProp("Nama proyek (opsional).")}, "path", "line"),
 	"debug_step":       schemaObj(map[string]any{"action": strProp("continue, next, stepIn, atau stepOut.")}, "action"),
 	"security_scan":    schemaObj(map[string]any{"project": strProp("Nama proyek (opsional).")}),
+	"skill":            schemaObj(map[string]any{"name": strProp("The name of an available skill from the available_skills catalog, or a skill explicitly referenced by the user")}, "name"),
 }
 
 func schemaObj(props map[string]any, required ...string) map[string]any {

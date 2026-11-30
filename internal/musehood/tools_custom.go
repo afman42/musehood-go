@@ -132,7 +132,7 @@ var builtinToolNames = map[string]bool{
 	"hub_message":   true, "hub_inbox": true, "hub_delegate": true, "hub_delegation": true, "hub_processes": true, "hub_stop": true,
 	"checkpoint": true, "rewind": true,
 	"memory_recall": true, "memory_retain": true, "memory_reflect": true, "memory_edit": true,
-	"learn": true, "manage_skill": true,
+	"learn": true, "manage_skill": true, "skill": true,
 	"todo_add": true, "todo_update": true, "todo_list": true,
 	"tool_info": true,
 }

@@ -7,6 +7,7 @@ import (
 	"path/filepath"
 	"slices"
 	"strings"
+	"time"
 )
 
 // --- Memori durable + learn (fitur omp 10) ---
@@ -228,7 +229,13 @@ func (a *App) writeManagedSkill(name, description, body string) error {
 		return err
 	}
 	content := "---\nname: " + name + "\ndescription: " + description + "\n---\n\n" + body + "\n"
-	return os.WriteFile(filepath.Join(dir, "SKILL.md"), []byte(content), 0o644)
+	if err := os.WriteFile(filepath.Join(dir, "SKILL.md"), []byte(content), 0o644); err != nil {
+		return err
+	}
+	a.skillsMu.Lock()
+	a.skillsCacheAt = time.Time{}
+	a.skillsMu.Unlock()
+	return nil
 }
 
 func (a *App) toolLearn(cfg settings, s seat, arg string) string {
@@ -273,6 +280,47 @@ func (a *App) toolLearn(cfg settings, s seat, arg string) string {
 		return fmt.Sprintf("Pelajaran tersimpan dan skill %q dibuat (id memori %s).", skillName, mem.ID)
 	}
 	return "Pelajaran tersimpan (id memori " + mem.ID + ")."
+}
+
+// toolSkillLoad memuat badan utuh satu skill (pola tool skill OpenCode):
+// hasil dibungkus <skill_content> agar model memperlakukannya sebagai
+// instruksi yang harus diikuti sampai tuntas. Badan tidak melewati
+// truncateToolResult (4000 karakter) karena skill panjang akan kehilangan
+// langkah-langkah akhirnya; batasnya maxSkillLoadChars.
+func (a *App) toolSkillLoad(arg string) string {
+	name := strings.TrimSpace(arg)
+	if name == "" {
+		return "Error: format skill adalah nama skill (lihat katalog available_skills), mis. {\"name\":\"golang-testing\"}."
+	}
+	skill, ok := a.findSkill(name)
+	if !ok {
+		taskTokens := skillTokens(name)
+		var close []string
+		for _, candidate := range a.loadSkills() {
+			if skillRelevance(candidate, taskTokens, strings.ToLower(name)) > 0 {
+				close = append(close, candidate.Name)
+			}
+			if len(close) >= 5 {
+				break
+			}
+		}
+		hint := ""
+		if len(close) > 0 {
+			hint = " Mungkin maksudmu: " + strings.Join(close, ", ") + "."
+		}
+		return fmt.Sprintf("Error: skill %q tidak ditemukan.%s", name, hint)
+	}
+	a.mu.Lock()
+	if a.data.SkillUsage == nil {
+		a.data.SkillUsage = map[string]int{}
+	}
+	a.data.SkillUsage[skill.Name]++
+	a.mu.Unlock()
+	body := skill.Body
+	if len(body) > maxSkillLoadChars {
+		body = body[:maxSkillLoadChars] + "\n…(dipotong pada batas muat skill)"
+	}
+	return "<skill_content name=\"" + skill.Name + "\">\n" + body + "\n</skill_content>\nIkuti instruksi skill di atas sampai tuntas dalam balasan ini: kerjakan setiap langkahnya dengan tool yang tersedia, verifikasi hasilnya, dan jangan berhenti di tengah."
 }
 
 func (a *App) toolManageSkill(arg string) string {
@@ -341,6 +389,9 @@ func (a *App) toolManageSkill(arg string) string {
 		if err := os.Rename(dir, dir+".retired"); err != nil {
 			return "Error: gagal memensiunkan skill: " + err.Error()
 		}
+		a.skillsMu.Lock()
+		a.skillsCacheAt = time.Time{}
+		a.skillsMu.Unlock()
 		return fmt.Sprintf("Skill %q dipensiunkan (folder diganti nama .retired).", name)
 	default:
 		return "Error: format manage_skill — list, create <nama>, update <nama>, atau retire <nama>."

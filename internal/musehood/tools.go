@@ -170,6 +170,7 @@ Tool proyek coding bekerja pada proyek bernama. Awali argumen dengan baris "proj
 - memory_reflect: ambil memori terkait untuk kamu sintesis. Argumen: topik.
 - memory_edit: ubah/hapus memori durable. Argumen: "delete <id>" atau "update <id>\n<teks baru>".
 - learn: simpan pelajaran reusable; opsional jadikan skill. Baris 1: judul pelajaran; baris berikutnya: isi; awali baris pertama dengan "skill:<nama>" untuk juga membuat skill terkelola.
+- skill: muat instruksi utuh satu skill terpasang ke percakapan ini bila tugas cocok dengan deskripsinya di katalog available_skills, lalu ikuti langkah-langkahnya sampai tuntas. JSON: {"name":"nama-skill"}. Bentuk lama: nama skill saja.
 - manage_skill: kelola skill terkelola. Argumen: "list", "create <nama>\n<deskripsi>\n<isi>", "update <nama>\n<isi baru>", atau "retire <nama>".
 - todo_add: tambah item checklist ruang. Argumen: teks item.
 - todo_update: ubah status item checklist. Baris 1: id atau nomor item; baris 2: status (pending, active, done, blocked).
@@ -847,6 +848,8 @@ func (a *App) runToolInner(ctx context.Context, cfg settings, s seat, name, arg 
 		return a.toolMemoryEdit(cfg, arg), ""
 	case "learn":
 		return a.toolLearn(cfg, s, arg), ""
+	case "skill":
+		return a.toolSkillLoad(arg), ""
 	case "manage_skill":
 		return a.toolManageSkill(arg), ""
 	case "todo_add":

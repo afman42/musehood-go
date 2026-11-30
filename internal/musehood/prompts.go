@@ -157,6 +157,12 @@ func (a *App) gatewayMessages(s seat, d data, j *job) []gatewayMessage {
 	if d.Settings.toolsOn() {
 		system += a.buildToolInstructions(d.Settings.codeToolOn(), s, d.Settings.MCPServers, d.Settings.onDemandOn())
 	}
+	// Katalog skill (progressive disclosure ala OpenCode/pi): model
+	// melihat nama + deskripsi skill yang relevan dengan permintaan ini
+	// dan memuat badan utuhnya dengan tool skill bila cocok.
+	if d.Settings.skillsOn() {
+		system += a.skillCatalogPrompt(s, j.Prompt)
+	}
 	// Goal/plan/vibe mode ruang (fitur omp 12): objektif persisten dan
 	// mode kerja disuntikkan ke system prompt.
 	if j.RoomID != "" {
