@@ -21,6 +21,7 @@ Skill model-tips (setup review), disesuaikan ke Musehood Go. Tidak ada perubahan
 ## Temuan
 
 1. **Konsentrasi provider**: 5 dari 6 kursi gateway di hc. Bila gateway hc tumbang, hampir semua kursi ikut tumbang (sudah terlihat: timeout hc kambuh-kambuhan 30 Nov). Opsi: pindahkan 1–2 kursi ke ht (mis. grok-4.6 yang lolos tes) untuk diversifikasi — menunggu pilihan Arman.
+   - **Dicoba 30 Nov 2026 atas persetujuan Arman, lalu dikembalikan**: Argon + Fable dipindah ke `ht/grok-4.6` (fetch + tes model lolos, 5,1 dtk). Skenario nyata koding prima: Argon menulis file yang benar lalu gateway ht timeout saat membaca respons (`context deadline exceeded`, ±12 menit, balasan error); Fable menggantung >5 menit tanpa file. Keduanya tidak tuntas dalam satu balasan → kursi dikembalikan ke hc (`hc/auto`, `hc/spark-x2.5`, tes ulang OK). Diversifikasi ke ht menunggu gateway ht stabil untuk alur tool multi-putaran.
 2. **Verifikasi kerja sudah kuat**: skenario kursi wajib verifikasi kode (run_tests/run_code) — sesuai urutan panduan model (verifikasi dulu, baru naikkan effort/model).
 3. **Effort**: tidak ada pengaturan effort per kursi di Musehood Go; yang ada MaxToolRounds. Menaikkan batas putaran hanya untuk tugas besar tertentu lebih murah daripada mengganti model — sudah bisa diatur di Pengaturan (1–25).
 

@@ -21,4 +21,4 @@ Skill long-run-tips (slow-computer audit), dry-run: tidak ada yang diubah tanpa 
 
 ## Menunggu persetujuan Arman
 
-- Pembersihan 15 binary cadangan lama (±345 MB) ke trash.
+- ~~Pembersihan 15 binary cadangan lama (±345 MB) ke trash.~~ — **selesai 30 Nov 2026** (disetujui Arman): 16 binary cadangan lama (377.540.686 byte) dipindah ke trash Muse sebagai satu entri `old-binary-backups-20261130/` (trash_id `20261130-094847-f1e8ad7226bb4f069dd0c8f97ff17da8`, bisa dipulihkan sampai 30 Des 2026); 3 cadangan terbaru disimpan di repo. Ruang repo bebas ±361 MB; ruang disk fisik bebas sesudah entri trash kedaluwarsa/dihapus permanen.
