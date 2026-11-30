@@ -328,11 +328,12 @@ func toolResultOK(result string) bool {
 // belum tuntas.
 func (a *App) chatWithTools(ctx context.Context, cfg settings, s seat, history []gatewayMessage, tools, code, stream bool, onActivity func(toolName string), onDelta func(partial string)) (workerReply, error) {
 	// Tool-calling native (fitur 10): untuk protokol openai, kirim
-	// tools[] dan parse tool_calls. Bila provider menolak, jatuh ke
-	// protokol teks di bawah. Jalur native non-streaming, jadi hanya
-	// dipakai bila streaming tidak diminta.
-	if tools && !stream && protocolOf(cfg) == protoOpenAI && a.nativeToolsEnabled() {
-		if reply, ok, err := a.chatWithNativeTools(ctx, cfg, s, history, code, onActivity, onDelta); ok {
+	// tools[] dan parse tool_calls — jalur utama seperti
+	// opencode/oh-my-pi, termasuk saat streaming (tool_calls
+	// diakumulasi dari delta SSE). Bila provider menolak, jatuh ke
+	// protokol teks di bawah.
+	if tools && protocolOf(cfg) == protoOpenAI && a.nativeToolsEnabled() {
+		if reply, ok, err := a.chatWithNativeTools(ctx, cfg, s, history, code, stream, onActivity, onDelta); ok {
 			return reply, err
 		}
 	}
@@ -390,9 +391,21 @@ func (a *App) chatWithTools(ctx context.Context, cfg settings, s seat, history [
 	}
 	finalText := stripToolBlocks(text)
 	if _, _, stillWantsTool := parseToolBlock(text); exhausted && stillWantsTool {
-		// Batas putaran habis selagi model masih ingin memakai tool:
-		// jangan klaim tugas beres, beri catatan jujur.
-		finalText = strings.TrimSpace(finalText + "\n\n" + toolLimitNote(limit))
+		// Batas putaran habis selagi model masih ingin memakai
+		// tool: satu putaran ringkasan akhir tanpa tool (pola
+		// MAX_STEPS_PROMPT opencode); bila gagal, catatan jujur.
+		summaryHistory := append(append([]gatewayMessage{}, history...),
+			gatewayMessage{"assistant", text},
+			gatewayMessage{"user", maxStepsPrompt},
+		)
+		if summary, err := chatFn(ctx, cfg, s, summaryHistory); err == nil && strings.TrimSpace(stripToolBlocks(summary)) != "" {
+			finalText = stripToolBlocks(summary)
+		} else {
+			if err != nil {
+				log.Printf("putaran ringkasan akhir kursi %s gagal: %v", s.Code, err)
+			}
+			finalText = strings.TrimSpace(finalText + "\n\n" + toolLimitNote(limit))
+		}
 	}
 	return workerReply{Text: finalText, ImageURL: imageURL, ToolsUsed: used, ToolCalls: calls}, nil
 }
@@ -414,6 +427,12 @@ func toolContinuationPrompt(name, result string, lastRound bool) string {
 func toolLimitNote(limit int) string {
 	return fmt.Sprintf("(Catatan: batas %d putaran tool per balasan tercapai, jadi tugas di atas mungkin belum sepenuhnya tuntas. Balas lagi untuk melanjutkannya, atau naikkan batas putaran tool di Pengaturan.)", limit)
 }
+
+// maxStepsPrompt adalah instruksi putaran ringkasan akhir saat batas
+// putaran tool tercapai (pola MAX_STEPS_PROMPT opencode): tool
+// dimatikan, model wajib menjawab teks saja berisi ringkasan pekerjaan
+// dan sisa tugas.
+const maxStepsPrompt = "PENTING - BATAS PUTARAN TOOL TERCAPAI\n\nBatas maksimum putaran tool untuk balasan ini sudah tercapai. Tool dimatikan sampai pesan pengguna berikutnya. Jawab dengan teks saja.\n\nWAJIB:\n1. JANGAN memanggil tool apa pun\n2. Berikan ringkasan teks pekerjaan yang sudah dilakukan sejauh ini\n3. Sebutkan bagian tugas yang belum selesai (bila ada) dan rekomendasi langkah berikutnya\n\nJawaban teks saja, tanpa blok tool."
 
 func (a *App) sandboxDir() string {
 	return filepath.Join(a.dir, "sandbox")

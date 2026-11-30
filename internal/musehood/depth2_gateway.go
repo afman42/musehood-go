@@ -294,15 +294,6 @@ func nativeToolDefinitions(instructions string) []map[string]any {
 	return defs
 }
 
-// stripTextToolInstructions membuang blok instruksi tool protokol teks
-// dari konten system untuk jalur native.
-func stripTextToolInstructions(system string) string {
-	if idx := strings.Index(system, "\n\nKamu dapat memakai tool berikut."); idx >= 0 {
-		return system[:idx]
-	}
-	return system
-}
-
 // nativeToolCall adalah satu panggilan tool dari respons native.
 type nativeToolCall struct {
 	id   string
@@ -335,12 +326,18 @@ func parseNativeToolCalls(raw []byte) ([]nativeToolCall, string) {
 			continue
 		}
 		id, _ := field(item, "id").(string)
+		if id == "" {
+			// Sebagian provider tidak mengirim id; provider ketat
+			// menolak pesan hasil tool tanpa tool_call_id, jadi buat
+			// id lokal yang konsisten untuk gema + hasil tool.
+			id = fmt.Sprintf("call_%d", len(calls))
+		}
 		arg := ""
 		switch args := field(fn, "arguments").(type) {
 		case string:
 			var parsed map[string]any
 			if json.Unmarshal([]byte(args), &parsed) == nil {
-				if v, ok := parsed["arg"].(string); ok {
+				if v, ok := parsed["arg"].(string); ok && len(parsed) == 1 {
 					arg = v
 				}
 			}
@@ -348,8 +345,12 @@ func parseNativeToolCalls(raw []byte) ([]nativeToolCall, string) {
 				arg = args
 			}
 		case map[string]any:
-			if v, ok := args["arg"].(string); ok {
+			if v, ok := args["arg"].(string); ok && len(args) == 1 {
 				arg = v
+			} else if raw, err := json.Marshal(args); err == nil {
+				// Argumen terstruktur (tool koding) yang dikirim
+				// provider sebagai objek, bukan string JSON.
+				arg = string(raw)
 			}
 		}
 		calls = append(calls, nativeToolCall{id: id, name: name, arg: arg})
@@ -362,11 +363,117 @@ func parseNativeToolCalls(raw []byte) ([]nativeToolCall, string) {
 	return calls, content
 }
 
+// nativeStreamRound menjalankan satu putaran native dengan streaming SSE
+// (pola opencode/oh-my-pi: tool_calls diakumulasi per index stream,
+// argumen JSON digabung sebagai string mentah, konten diteruskan ke
+// onDelta). Provider yang mengabaikan stream:true dan membalas JSON
+// polos tetap ditangani: baris non-SSE digabung lalu diurai seperti
+// respons non-streaming.
+func (a *App) nativeStreamRound(ctx context.Context, target string, body map[string]any, headers map[string]string, onDelta func(partial string)) ([]nativeToolCall, string, int64, int64, error) {
+	var content strings.Builder
+	var rawLines []string
+	sawSSE := false
+	type pending struct {
+		id, name, args string
+	}
+	pendingByIndex := map[int]*pending{}
+	var order []int
+	promptTokens, completionTokens := int64(0), int64(0)
+	err := a.gatewayStream(ctx, target, body, headers, func(line string) {
+		if !strings.HasPrefix(line, "data:") {
+			rawLines = append(rawLines, line)
+			return
+		}
+		sawSSE = true
+		payload := strings.TrimSpace(strings.TrimPrefix(line, "data:"))
+		if payload == "" || payload == "[DONE]" {
+			return
+		}
+		var chunk map[string]any
+		if json.Unmarshal([]byte(payload), &chunk) != nil {
+			return
+		}
+		if usage := field(chunk, "usage"); usage != nil {
+			promptTokens, completionTokens = extractUsage([]byte(payload))
+		}
+		choice := first(field(chunk, "choices"))
+		delta := field(choice, "delta")
+		if delta == nil {
+			delta = field(choice, "message")
+		}
+		if text := contentText(field(delta, "content")); text != "" {
+			content.WriteString(text)
+			if onDelta != nil {
+				onDelta(content.String())
+			}
+		}
+		rawCalls, _ := field(delta, "tool_calls").([]any)
+		for i, item := range rawCalls {
+			idx := i
+			if v, ok := field(item, "index").(float64); ok {
+				idx = int(v)
+			}
+			p, ok := pendingByIndex[idx]
+			if !ok {
+				p = &pending{}
+				pendingByIndex[idx] = p
+				order = append(order, idx)
+			}
+			if id, _ := field(item, "id").(string); id != "" && p.id == "" {
+				p.id = id
+			}
+			fn := field(item, "function")
+			if name, _ := field(fn, "name").(string); name != "" {
+				p.name = name
+			}
+			switch args := field(fn, "arguments").(type) {
+			case string:
+				p.args += args
+			case map[string]any:
+				if raw, err := json.Marshal(args); err == nil {
+					p.args += string(raw)
+				}
+			}
+		}
+	})
+	if err != nil {
+		return nil, "", 0, 0, err
+	}
+	if !sawSSE {
+		// Provider membalas JSON polos walau diminta streaming.
+		calls, text := parseNativeToolCalls([]byte(strings.Join(rawLines, "\n")))
+		return calls, text, promptTokens, completionTokens, nil
+	}
+	var calls []nativeToolCall
+	for _, idx := range order {
+		p := pendingByIndex[idx]
+		if p.name == "" {
+			continue
+		}
+		id := p.id
+		if id == "" {
+			id = fmt.Sprintf("call_%d", len(calls))
+		}
+		arg := p.args
+		var parsed map[string]any
+		if json.Unmarshal([]byte(arg), &parsed) == nil && len(parsed) == 1 {
+			if v, ok := parsed["arg"].(string); ok {
+				arg = v
+			}
+		}
+		calls = append(calls, nativeToolCall{id: id, name: p.name, arg: arg})
+	}
+	if content.Len() == 0 && len(calls) == 0 {
+		return nil, "", 0, 0, errors.New("Stream native tidak menghasilkan teks atau tool call.")
+	}
+	return calls, content.String(), promptTokens, completionTokens, nil
+}
+
 // chatWithNativeTools menjalankan chat dengan tool-calling native OpenAI.
 // Mengembalikan ok=false (tanpa error) bila jalur native tidak bisa dipakai
 // (permintaan pertama gagal, mis. provider menolak tools[]) sehingga
 // pemanggil jatuh ke protokol teks.
-func (a *App) chatWithNativeTools(ctx context.Context, cfg settings, s seat, history []gatewayMessage, code bool, onActivity func(toolName string), onDelta func(partial string)) (workerReply, bool, error) {
+func (a *App) chatWithNativeTools(ctx context.Context, cfg settings, s seat, history []gatewayMessage, code bool, stream bool, onActivity func(toolName string), onDelta func(partial string)) (workerReply, bool, error) {
 	if s.Model == nil || *s.Model == "" {
 		return workerReply{}, false, nil
 	}
@@ -378,7 +485,12 @@ func (a *App) chatWithNativeTools(ctx context.Context, cfg settings, s seat, his
 	for i, m := range history {
 		content := m.Content
 		if i == 0 && m.Role == "system" {
-			content = stripTextToolInstructions(content) + nativeToolNote
+			// Instruksi protokol teks SENGAJA tidak dibuang:
+			// provider yang mengabaikan tools[] (mis. jembatan CLI
+			// cmc) tetap bisa memakai blok <<TOOL>>, yang
+			// dijalankan cabang teks di loop native ini. Model
+			// native-capable memakai tools[] seperti biasa.
+			content = content + nativeToolNote
 		}
 		messages = append(messages, map[string]any{"role": m.Role, "content": content})
 	}
@@ -399,9 +511,26 @@ func (a *App) chatWithNativeTools(ctx context.Context, cfg settings, s seat, his
 	limit := cfg.maxToolRounds()
 	for round := 0; round <= limit; round++ {
 		start := time.Now()
-		raw, err := a.gatewayDo(ctx, http.MethodPost, target, map[string]any{
-			"model": *s.Model, "messages": messages, "tools": defs, "tool_choice": "auto", "stream": false,
-		}, headers)
+		var toolCalls []nativeToolCall
+		var content string
+		var promptTokens, completionTokens int64
+		var err error
+		if stream {
+			// Jalur native streaming (pola opencode/oh-my-pi):
+			// tool_calls diakumulasi dari delta SSE.
+			toolCalls, content, promptTokens, completionTokens, err = a.nativeStreamRound(ctx, target, map[string]any{
+				"model": *s.Model, "messages": messages, "tools": defs, "tool_choice": "auto", "stream": true,
+			}, headers, onDelta)
+		} else {
+			var raw []byte
+			raw, err = a.gatewayDo(ctx, http.MethodPost, target, map[string]any{
+				"model": *s.Model, "messages": messages, "tools": defs, "tool_choice": "auto", "stream": false,
+			}, headers)
+			if err == nil {
+				promptTokens, completionTokens = extractUsage(raw)
+				toolCalls, content = parseNativeToolCalls(raw)
+			}
+		}
 		if err != nil {
 			if round == 0 {
 				// Provider menolak jalur native: jatuh ke protokol teks.
@@ -410,9 +539,7 @@ func (a *App) chatWithNativeTools(ctx context.Context, cfg settings, s seat, his
 			a.recordStat(s, cfg, *s.Model, false, time.Since(start), 0, 0)
 			return workerReply{}, true, err
 		}
-		promptTokens, completionTokens := extractUsage(raw)
 		a.recordStat(s, cfg, *s.Model, true, time.Since(start), promptTokens, completionTokens)
-		toolCalls, content := parseNativeToolCalls(raw)
 		if len(toolCalls) == 0 {
 			// Model menjawab dengan blok tool protokol teks (provider
 			// mengabaikan tools[]): jalankan tool-nya dan lanjutkan
@@ -455,8 +582,30 @@ func (a *App) chatWithNativeTools(ctx context.Context, cfg settings, s seat, his
 		}
 		if round == limit {
 			// Batas putaran habis selagi model masih meminta tool:
-			// jangan jalankan tool lagi, beri catatan jujur.
-			text := strings.TrimSpace(stripToolBlocks(content) + "\n\n" + toolLimitNote(limit))
+			// jangan jalankan tool lagi. Satu putaran ringkasan
+			// akhir tanpa tools[] (pola MAX_STEPS_PROMPT
+			// opencode); bila gagal, catatan jujur.
+			summaryMessages := append(append([]map[string]any{}, messages...),
+				map[string]any{"role": "assistant", "content": content},
+				map[string]any{"role": "user", "content": maxStepsPrompt},
+			)
+			text := ""
+			if stream {
+				_, summary, _, _, serr := a.nativeStreamRound(ctx, target, map[string]any{
+					"model": *s.Model, "messages": summaryMessages, "stream": true,
+				}, headers, onDelta)
+				if serr == nil {
+					text = stripToolBlocks(summary)
+				}
+			} else if raw, serr := a.gatewayDo(ctx, http.MethodPost, target, map[string]any{
+				"model": *s.Model, "messages": summaryMessages, "stream": false,
+			}, headers); serr == nil {
+				_, summary := parseNativeToolCalls(raw)
+				text = stripToolBlocks(summary)
+			}
+			if strings.TrimSpace(text) == "" {
+				text = strings.TrimSpace(stripToolBlocks(content) + "\n\n" + toolLimitNote(limit))
+			}
 			if onDelta != nil && text != "" {
 				onDelta(text)
 			}
