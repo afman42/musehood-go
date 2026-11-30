@@ -251,7 +251,11 @@ func (b *cdpBrowser) evaluateOnce(target cdpTarget, navigateTo, expression strin
 	if _, err := client.call("Page.enable", nil); err != nil {
 		return nil, err
 	}
-	if navigateTo != "" && target.URL != navigateTo {
+	client.enableProxyAuth()
+	// Dengan kredensial proxy, navigasi HARUS diulang sesudah
+	// Fetch.enable: tab yang dibuat tabForURL sudah mulai memuat (dan
+	// gagal CONNECT) sebelum handler auth terpasang.
+	if navigateTo != "" && (target.URL != navigateTo || client.proxyUser != "") {
 		if _, err := client.call("Page.navigate", map[string]any{"url": navigateTo}); err != nil {
 			return nil, err
 		}
@@ -277,6 +281,60 @@ func (b *cdpBrowser) evaluateOnce(target cdpTarget, navigateTo, expression strin
 type cdpClient struct {
 	conn   *wsConn
 	nextID int
+	// Kredensial proxy egress (bila ada) untuk Fetch.authRequired.
+	proxyUser string
+	proxyPass string
+}
+
+// enableProxyAuth mengaktifkan domain Fetch dengan penanganan auth agar
+// Chromium bisa melewati proxy egress yang butuh kredensial (userinfo
+// di --proxy-server ditolak Chromium). Tanpa kredensial: no-op.
+func (c *cdpClient) enableProxyAuth() {
+	// Bila proxy penerus lokal aktif, kredensial sudah ditangani di
+	// sana; intercept Fetch tidak perlu (dan hanya menambah risiko).
+	if localProxyAddr != "" {
+		return
+	}
+	user, pass := proxyCredentials()
+	if user == "" {
+		return
+	}
+	c.proxyUser, c.proxyPass = user, pass
+	_, _ = c.call("Fetch.enable", map[string]any{"handleAuthRequests": true})
+}
+
+// handleFetchEvent menjawab event Fetch.authRequired/Fetch.requestPaused
+// yang muncul di tengah loop baca. Mengembalikan true bila pesan adalah
+// event Fetch (bukan respons perintah yang ditunggu).
+func (c *cdpClient) handleFetchEvent(parsed map[string]any) bool {
+	method, _ := parsed["method"].(string)
+	params, _ := parsed["params"].(map[string]any)
+	switch method {
+	case "Fetch.authRequired":
+		requestID, _ := params["requestId"].(string)
+		c.nextID++
+		payload := map[string]any{"id": c.nextID, "method": "Fetch.continueWithAuth", "params": map[string]any{
+			"requestId": requestID,
+			"authChallengeResponse": map[string]any{
+				"response": "ProvideCredentials",
+				"username": c.proxyUser,
+				"password": c.proxyPass,
+			},
+		}}
+		raw, _ := json.Marshal(payload)
+		_ = c.conn.writeText(string(raw))
+		return true
+	case "Fetch.requestPaused":
+		requestID, _ := params["requestId"].(string)
+		c.nextID++
+		payload := map[string]any{"id": c.nextID, "method": "Fetch.continueRequest", "params": map[string]any{
+			"requestId": requestID,
+		}}
+		raw, _ := json.Marshal(payload)
+		_ = c.conn.writeText(string(raw))
+		return true
+	}
+	return false
 }
 
 func (c *cdpClient) call(method string, params map[string]any) (map[string]any, error) {
@@ -299,6 +357,9 @@ func (c *cdpClient) call(method string, params map[string]any) (map[string]any, 
 		if err := json.Unmarshal([]byte(msg), &parsed); err != nil {
 			continue
 		}
+		if c.handleFetchEvent(parsed) {
+			continue
+		}
 		if msgID, ok := parsed["id"].(float64); ok && int(msgID) == id {
 			if rpcErr, ok := parsed["error"].(map[string]any); ok {
 				return nil, fmt.Errorf("CDP %s: %v", method, rpcErr["message"])
@@ -318,8 +379,13 @@ func (c *cdpClient) waitEvent(method string, timeout time.Duration) {
 			return
 		}
 		var parsed map[string]any
-		if json.Unmarshal([]byte(msg), &parsed) == nil && parsed["method"] == method {
-			return
+		if json.Unmarshal([]byte(msg), &parsed) == nil {
+			if c.handleFetchEvent(parsed) {
+				continue
+			}
+			if parsed["method"] == method {
+				return
+			}
 		}
 	}
 }
@@ -541,7 +607,8 @@ func (b *cdpBrowser) captureScreenshotOnce(target cdpTarget, navigateTo string, 
 	if _, err := client.call("Page.enable", nil); err != nil {
 		return nil, err
 	}
-	if navigateTo != "" && target.URL != navigateTo {
+	client.enableProxyAuth()
+	if navigateTo != "" && (target.URL != navigateTo || client.proxyUser != "") {
 		if _, err := client.call("Page.navigate", map[string]any{"url": navigateTo}); err != nil {
 			return nil, err
 		}

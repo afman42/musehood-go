@@ -93,6 +93,19 @@ func (a *App) toolScreenshotURL(ctx context.Context, arg string) (string, string
 	if chrome == "" {
 		return chromiumMissingError, ""
 	}
+	// Jalur CDP dulu (autentikasi proxy egress via Fetch.authRequired);
+	// fallback one-shot --screenshot di bawah.
+	if browser, err := startCDPBrowser(); err == nil {
+		if target, err := browser.tabForURL(raw); err == nil {
+			if rawImage, err := browser.captureScreenshot(target, raw, false); err == nil {
+				url, err := a.saveImage(rawImage, "images")
+				if err != nil {
+					return "Error: " + err.Error(), ""
+				}
+				return "Screenshot " + raw + " terlampir pada balasan.", url
+			}
+		}
+	}
 	dir := a.sandboxDir()
 	if err := os.MkdirAll(dir, 0700); err != nil {
 		return "Error: folder kerja tidak tersedia.", ""
@@ -101,9 +114,7 @@ func (a *App) toolScreenshotURL(ctx context.Context, arg string) (string, string
 	runCtx, cancel := context.WithTimeout(ctx, 45*time.Second)
 	defer cancel()
 	cmd := exec.CommandContext(runCtx, chrome,
-		"--headless=new", "--disable-gpu", "--no-sandbox", "--ignore-certificate-errors",
-		"--window-size=1280,800", "--virtual-time-budget=8000",
-		"--screenshot="+shotPath, raw)
+		append(chromiumBaseArgs(), "--screenshot="+shotPath, raw)...)
 	cmd.Env = os.Environ()
 	out, err := cmd.CombinedOutput()
 	if err != nil {

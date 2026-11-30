@@ -1,15 +1,21 @@
 package musehood
 
 import (
+	"bufio"
 	"context"
+	"encoding/base64"
 	"fmt"
 	"html"
+	"io"
+	"net"
+	"net/http"
 	"net/url"
 	"os"
 	"os/exec"
 	"path/filepath"
 	"regexp"
 	"strings"
+	"sync"
 	"time"
 )
 
@@ -29,14 +35,122 @@ const maxBrowserLinks = 50
 
 // chromiumProxyArgs mengembalikan argumen --proxy-server dari variabel
 // lingkungan proxy bila ada (egress VM hanya lewat proxy; Chromium
-// tidak membaca variabel lingkungan proxy sendiri).
+// tidak membaca variabel lingkungan proxy sendiri). Bila proxy butuh
+// kredensial, Chromium diarahkan ke proxy penerus lokal
+// (localForwardProxy) yang menambahkan Proxy-Authorization: Chromium
+// menolak URL proxy ber-userinfo (ERR_NO_SUPPORTED_PROXIES) dan tidak
+// punya cara CLI lain untuk kredensial proxy.
 func chromiumProxyArgs() []string {
 	for _, name := range []string{"HTTPS_PROXY", "https_proxy", "HTTP_PROXY", "http_proxy"} {
 		if value := strings.TrimSpace(os.Getenv(name)); value != "" {
+			if u, err := url.Parse(value); err == nil && u.Host != "" {
+				if u.User != nil {
+					if addr := localForwardProxy(u); addr != "" {
+						return []string{"--proxy-server=http://" + addr}
+					}
+				}
+				scheme := u.Scheme
+				if scheme == "" {
+					scheme = "http"
+				}
+				return []string{"--proxy-server=" + scheme + "://" + u.Host}
+			}
 			return []string{"--proxy-server=" + value}
 		}
 	}
 	return nil
+}
+
+var (
+	localProxyOnce sync.Once
+	localProxyAddr string
+)
+
+// localForwardProxy menjalankan proxy HTTP lokal sekali (127.0.0.1:0)
+// yang meneruskan CONNECT + request HTTP polos ke proxy egress dengan
+// header Proxy-Authorization dari userinfo URL proxy. Mengembalikan
+// alamat lokal, atau "" bila gagal.
+func localForwardProxy(upstream *url.URL) string {
+	localProxyOnce.Do(func() {
+		listener, err := net.Listen("tcp", "127.0.0.1:0")
+		if err != nil {
+			return
+		}
+		localProxyAddr = listener.Addr().String()
+		upstreamHost := upstream.Host
+		auth := ""
+		if upstream.User != nil {
+			pass, _ := upstream.User.Password()
+			auth = "Basic " + base64.StdEncoding.EncodeToString([]byte(upstream.User.Username()+":"+pass))
+		}
+		go func() {
+			for {
+				conn, err := listener.Accept()
+				if err != nil {
+					return
+				}
+				go forwardProxyConn(conn, upstreamHost, auth)
+			}
+		}()
+	})
+	return localProxyAddr
+}
+
+// forwardProxyConn meneruskan satu koneksi proxy lokal ke proxy egress.
+func forwardProxyConn(client net.Conn, upstreamHost, auth string) {
+	defer client.Close()
+	reader := bufio.NewReader(client)
+	req, err := http.ReadRequest(reader)
+	if err != nil {
+		return
+	}
+	upstream, err := net.DialTimeout("tcp", upstreamHost, 15*time.Second)
+	if err != nil {
+		return
+	}
+	defer upstream.Close()
+	if req.Method == http.MethodConnect {
+		fmt.Fprintf(upstream, "CONNECT %s HTTP/1.1\r\nHost: %s\r\n", req.Host, req.Host)
+		if auth != "" {
+			fmt.Fprintf(upstream, "Proxy-Authorization: %s\r\n", auth)
+		}
+		fmt.Fprintf(upstream, "\r\n")
+		uresp, err := http.ReadResponse(bufio.NewReader(upstream), req)
+		if err != nil || uresp.StatusCode != 200 {
+			_, _ = client.Write([]byte("HTTP/1.1 502 Bad Gateway\r\n\r\n"))
+			return
+		}
+		_, _ = client.Write([]byte("HTTP/1.1 200 Connection Established\r\n\r\n"))
+		go func() { _, _ = io.Copy(upstream, reader) }()
+		_, _ = io.Copy(client, upstream)
+		return
+	}
+	// HTTP polos: tulis ulang request dengan URI absolut + auth.
+	req.RequestURI = req.URL.String()
+	if auth != "" {
+		req.Header.Set("Proxy-Authorization", auth)
+	}
+	if err := req.Write(upstream); err != nil {
+		return
+	}
+	go func() { _, _ = io.Copy(upstream, reader) }()
+	_, _ = io.Copy(client, upstream)
+}
+
+// proxyCredentials mengambil user/pass dari variabel lingkungan proxy
+// untuk autentikasi proxy Chromium via CDP. Kosong bila proxy tidak
+// memakai kredensial.
+func proxyCredentials() (user, pass string) {
+	for _, name := range []string{"HTTPS_PROXY", "https_proxy", "HTTP_PROXY", "http_proxy"} {
+		if value := strings.TrimSpace(os.Getenv(name)); value != "" {
+			if u, err := url.Parse(value); err == nil && u.User != nil {
+				p, _ := u.User.Password()
+				return u.User.Username(), p
+			}
+			return "", ""
+		}
+	}
+	return "", ""
 }
 
 func chromiumBaseArgs() []string {
@@ -55,6 +169,19 @@ func (a *App) browserDumpDOM(ctx context.Context, rawURL string) (string, error)
 	chrome := findChromium()
 	if chrome == "" {
 		return "", fmt.Errorf("chromium tidak ditemukan")
+	}
+	// Jalur CDP dulu: bisa autentikasi proxy egress (Fetch.authRequired)
+	// yang tidak bisa dilakukan one-shot --dump-dom.
+	if strings.HasPrefix(rawURL, "http://") || strings.HasPrefix(rawURL, "https://") {
+		if browser, err := startCDPBrowser(); err == nil {
+			if target, err := browser.tabForURL(rawURL); err == nil {
+				if value, err := browser.evaluate(target, rawURL, "document.documentElement.outerHTML"); err == nil {
+					if html, ok := value.(string); ok && html != "" {
+						return html, nil
+					}
+				}
+			}
+		}
 	}
 	runCtx, cancel := context.WithTimeout(ctx, browserTimeout)
 	defer cancel()
@@ -92,10 +219,24 @@ func (a *App) toolBrowserScreenshot(ctx context.Context, arg string) (string, st
 	if err := checkPublicURL(ctx, raw); err != nil {
 		return "Error: " + err.Error(), ""
 	}
-	chrome := findChromium()
-	if chrome == "" {
+	if findChromium() == "" {
 		return chromiumMissingError, ""
 	}
+	// Jalur CDP dulu: satu-satunya jalur yang bisa autentikasi proxy
+	// egress (Fetch.authRequired). Fallback one-shot --screenshot bila
+	// CDP tidak tersedia.
+	if browser, err := startCDPBrowser(); err == nil {
+		if target, err := browser.tabForURL(raw); err == nil {
+			if rawImage, err := browser.captureScreenshot(target, raw, false); err == nil {
+				imageURL, err := a.saveImage(rawImage, "images")
+				if err != nil {
+					return "Error: " + err.Error(), ""
+				}
+				return "Screenshot halaman ter-render " + raw + " terlampir pada balasan.", imageURL
+			}
+		}
+	}
+	chrome := findChromium()
 	dir := a.sandboxDir()
 	if err := os.MkdirAll(dir, 0700); err != nil {
 		return "Error: folder kerja tidak tersedia.", ""

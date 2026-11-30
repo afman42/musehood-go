@@ -1619,7 +1619,10 @@ func (a *App) testProviderModels(ctx context.Context, id string, models []string
 		}
 		latency, reply, err := a.testOneModel(ctx, cfg, model)
 		if err != nil {
-			results = append(results, map[string]any{"model": model, "ok": false, "error": publicError(err)})
+			// Tampilkan error gateway asli (terpotong): publicError
+			// menyamarkannya menjadi pesan penyimpanan yang menyesatkan
+			// sehingga model mati tidak bisa didiagnosis dari UI.
+			results = append(results, map[string]any{"model": model, "ok": false, "error": truncateRunes(err.Error(), 300)})
 			continue
 		}
 		results = append(results, map[string]any{"model": model, "ok": true, "latencyMs": latency, "reply": reply})
