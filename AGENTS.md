@@ -43,6 +43,98 @@ Peta lengkapnya ada di `docs/harness-book1.md`.
   gagal, balasan menyatakan bagian yang belum selesai. Tidak ada
   klaim selesai untuk pekerjaan yang belum terbukti.
 
+## Validasi per jenis perubahan
+
+Tiap jenis perubahan punya validasi wajib sendiri. Jangan jalankan
+semua suite untuk perubahan kecil, dan jangan lewati validasi yang
+sesuai jenisnya.
+
+| Jenis perubahan | Validasi wajib | Tidak dicakup |
+|---|---|---|
+| Backend Go (`internal/musehood`, `main.go`) | `go test ./...`, `go vet ./...`, `gofmt -l .` bersih, `govulncheck ./...` | Perilaku browser nyata; latensi gateway eksternal |
+| Frontend (`frontend/src`, `frontend/static`) | `cd frontend && npm run check`, `npm run test:unit`, `npm run test:component`, suite `node tests/frontend-e2e*.mjs` yang terkait | Kebenaran backend; suite browser butuh Chromium terpasang |
+| Docs saja (`*.md`) | Baca ulang hasilnya; pastikan file yang disebut benar-benar ada | — |
+| Rilis | Semua di atas + build multi-arch + verifikasi hash aset | Deploy dan update VPS tetap butuh perintah pemilik |
+
+`go test ./...` default tidak menjalankan benchmark (`-bench`), fuzz
+lama, tes browser frontend, dan skenario kursi nyata terhadap
+gateway eksternal. Perubahan pada loop agen, tool, atau MCP wajib
+ditambah skenario kursi nyata, bukan hanya unit test.
+
+## Budget konteks
+
+Tiap lapisan prompt punya pemilik dan cap token (estimasi 4 rune per
+token). Nilai yang berlaku ada di `layerBudgets`
+(`internal/musehood/harness_book1_ext.go`) dan `contextBudgetChars`
+(`internal/musehood/harness_book1.go`):
+
+| Lapisan | Pemilik | Cap |
+|---|---|---|
+| Sistem (identitas + peran) | `prompts.go` | 6.000 token |
+| Instruksi tool | `prompts.go` / skema tool | 8.000 token |
+| Skill aktif | pemuat skill | 3.000 token |
+| Katalog skill | pemuat skill | 2.000 token |
+| Dokumen | pemuat dokumen | 2.000 token |
+| Memori | pemuat memori | 1.500 token |
+| Mode ruang | pengaturan ruang | 1.000 token |
+| Riwayat (total) | `applyContextBudget` | 100.000 karakter |
+
+Lapisan yang lewat cap dipangkas dengan penanda jujur dan dicatat ke
+log. Menaikkan cap mana pun butuh review ekstra: sebut alasannya,
+lapisan mana yang dikurangi sebagai gantinya, dan bukti skenario
+tidak regresi.
+
+## File generated
+
+File berikut hasil build. Jangan edit langsung; edit sumbernya lalu
+build ulang.
+
+- `frontend/build/` — hasil `cd frontend && npm run build` dari
+  `frontend/src/` dan `frontend/static/`. Di-embed ke binary lewat
+  `//go:embed all:frontend/build` di `main.go`.
+- `frontend/.svelte-kit/` — hasil `svelte-kit sync`.
+- `dist/` — hasil build rilis multi-arch.
+- Binary `musehood-go` dan cadangan `musehood-go.bak-*` — hasil
+  `go build`.
+
+Urutan build: build frontend dulu, baru `go build`. Binary yang
+dibangun tanpa `frontend/build` segar akan menyajikan UI lama.
+
+## Larangan ("never")
+
+- Never tampilkan nilai API key, token, password, atau cookie sesi
+  di chat, log, atau commit. Alternatif: sebut nama file
+  penyimpannya (mode 600) tanpa nilainya.
+- Never rilis versi baru, deploy, atau update VPS tanpa perintah
+  pemilik. Alternatif: build lokal dan laporkan siap.
+- Never jalankan `makefun claim` tanpa perintah pemilik dan tanpa
+  entry yang menang.
+- Never edit file generated (lihat bagian di atas). Alternatif:
+  edit sumbernya, build ulang.
+- Never naikkan izin tool dari prompt. Alternatif: minta pemilik
+  mengubah kebijakan di Pengaturan.
+- Never jalankan dua proses berat bersamaan di VM (build pi, suite
+  penuh, ffmpeg). Alternatif: antrekan satu per satu.
+- Never pakai provider yang sedang dilarang pemilik untuk agent
+  (atmorouter; agentrouter di pi). Alternatif: pakai urutan
+  provider yang berlaku dan tes model dulu.
+
+## Ratchet
+
+Baseline hanya boleh membaik:
+
+- Coverage backend: minimal 81,8% (baseline di
+  `scripts/ratchet-baseline.txt`).
+- File Go di atas 1.900 baris: hanya yang tercatat di baseline, dan
+  jumlah barisnya tidak boleh naik.
+
+Jalankan `bash scripts/ratchet.sh` untuk memeriksa. Skrip gagal
+(exit bukan 0) bila ada file baru melewati 1.900 baris, file
+baseline bertambah baris, atau coverage yang diberikan
+(`bash scripts/ratchet.sh coverage.txt`) berada di bawah baseline.
+Menurunkan baseline butuh alasan tertulis di commit; menaikkan
+baseline karena membaik selalu boleh.
+
 ## Laporan kemajuan
 
 Kalimat biasa: apa yang berubah, apa yang gagal, apa berikutnya. Mulai dari tiga baris; tambah detail hanya bila mengubah tindakan berikutnya.
