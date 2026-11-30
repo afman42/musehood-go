@@ -126,11 +126,11 @@ Tool coding bekerja pada **proyek bernama** di folder `projects/<nama>/` di dire
 | --- | --- |
 | `create_project` | Buat proyek baru dari template `go`/`node`/`python`/`web` (menolak bila sudah ada) |
 | `list_tree` | Pohon folder proyek (kedalaman maks 6, 500 entri; `node_modules`/`.git`/`vendor`/`dist` diabaikan) |
-| `read_file_lines` | Baca rentang baris file (1-based, maks 500 baris) |
+| `read_file_lines` | Baca rentang baris file (1-based, maks 2000 baris; selektor inline `path:A-B`/`:-N` diterima) |
 | `move_file` / `copy_file` / `mkdir` | Pindah/salin file (tidak menimpa), buat folder bersarang |
-| `search_code` | Grep regex RE2 lintas proyek dengan 2 baris konteks (maks 100 hasil) |
-| `find_files` | Cari file dengan pola glob termasuk `**` (maks 200 hasil) |
-| `apply_patch` | Terapkan unified diff format git secara atomik (snapshot otomatis dulu) |
+| `search_code` | Grep regex RE2 lintas proyek dengan 2 baris konteks (bawaan 100 hasil; `skip` untuk halaman berikut) |
+| `find_files` | Cari file dengan pola glob termasuk `**` (bawaan 200 hasil; `hidden` untuk file tersembunyi) |
+| `apply_patch` | Terapkan patch secara atomik (snapshot otomatis dulu): format amplop `*** Begin Patch` (Add/Delete/Update File, Move to) atau unified diff git |
 | `edit_many` | Banyak edit `<<<OLD>>>`/`<<<NEW>>>` per file dalam satu panggilan (atomik per file, snapshot otomatis) |
 | `project_snapshot` | Snapshot folder proyek: `create [label]`/`list`/`restore <id>`/`delete <id>` (maks 10, FIFO; restore = persetujuan pemilik) |
 | `run_build` | Build proyek di sandbox tanpa jaringan (go build / npm run build / compileall; timeout 120 dtk) |
@@ -161,7 +161,7 @@ Beberapa tool memakai binary sistem bila tersedia dan gagal dengan pesan jelas b
 
 ### Sandbox kode dan persetujuan pemilik
 
-`run_code` dan `run_shell` berjalan di sandbox bubblewrap sebagai user `nobody`: filesystem di luar folder `sandbox/` tidak terlihat sama sekali, tanpa jaringan, dengan batas CPU/memori/proses (cgroup lewat `systemd-run --scope`), timeout 10 detik, dan output dibatasi 4.000 karakter. Keduanya dikendalikan toggle terpisah **"Tool coding (run_code & run_shell)"** (bawaan aktif).
+`run_code` dan `run_shell` berjalan di sandbox bubblewrap sebagai user `nobody`: filesystem di luar folder `sandbox/` tidak terlihat sama sekali, tanpa jaringan, dengan batas CPU/memori/proses (cgroup lewat `systemd-run --scope`), dan output dibatasi 4.000 karakter. `run_code` ber-timeout 10 detik; `run_shell` menerima `timeout` (detik, bawaan 120, dibatasi 1–600) dan `workdir` (subfolder di dalam folder sandbox) gaya shell OpenCode/bash oh-my-pi. Keduanya dikendalikan toggle terpisah **"Tool coding (run_code & run_shell)"** (bawaan aktif).
 
 Bila bubblewrap tidak bisa jalan di server (user namespace dimatikan host, mis. sebagian VPS/container), Musehood Go mendeteksinya otomatis dan beralih ke **mode cadangan**: eksekusi berjalan langsung tanpa bwrap dengan batas waktu/direktori/env yang sama, `run_code`/`eval`/`execute`/`run_server` selalu memerlukan persetujuan pemilik, dan hasil tool diberi catatan bahwa sandbox tidak tersedia (status di `GET /api/tools` → `sandbox`; paksa dengan env `MUSEHOOD_NO_BWRAP=1`). Cara mengaktifkan user namespace di VPS: lihat [deployment.md](deployment.md#sandbox-kode-bubblewrap--mode-cadangan).
 
@@ -309,10 +309,13 @@ Tool koding kini mengikuti pola argumen yang sama dengan OpenCode (`anomalyco/op
 
 - **Skema JSON terstruktur** di jalur tool-calling native: tool koding mengirim `tools[]` dengan field standar (`path`, `content`, `oldString`/`newString`/`replaceAll`, `offset`/`limit`, `pattern`/`include`/`literal`/`caseSensitive`, `command`, `language`/`code`, `project`, …), bukan lagi satu field generik `arg`. Di jalur teks, argumen di dalam blok `<<TOOL:nama>>` juga boleh JSON objek dengan field yang sama; server menerjemahkannya ke format internal. Bentuk posisional lama tetap diterima.
 - **Alias nama tool**: `read`/`view` → `read_file`, `write` → `write_file`, `edit` → `edit_file`, `bash`/`shell` → `run_shell`, `grep` → `search_code`, `glob` → `find_files`, `ls` → `list_tree`, `patch` → `apply_patch`, `multi_edit` → `edit_many`.
-- **File tool sadar-proyek**: `read_file`/`write_file`/`append_file`/`edit_file` menerima `project` + path relatif (boleh subfolder); `read_file` mode proyek mengembalikan baris bernomor dengan `offset`/`limit` (maks 500 baris + petunjuk kelanjutan). Tanpa proyek, perilaku folder kerja lama tidak berubah.
-- **Edit unik + fuzzy**: `oldString` harus cocok tepat satu kali (kecuali `replaceAll:true`); bila cocok persis gagal, dicoba pencocokan per baris yang dinormalkan (spasi akhir baris, kutip melengkung, dash Unicode). Error menyebut jumlah kemunculan dan cara memperbaikinya.
+- **File tool sadar-proyek**: `read_file`/`write_file`/`append_file`/`edit_file` menerima `project` + path relatif (boleh subfolder); `read_file` mode proyek mengembalikan baris bernomor dengan `offset`/`limit` (maks 2000 baris + petunjuk kelanjutan) dan membaca direktori sebagai daftar entri. Rentang baris boleh inline di path gaya oh-my-pi (`main.py:10-20`, `:7`, `:7-`, `:-5`, `:7+10`, akhiran `:raw`). Tanpa proyek, perilaku folder kerja lama tidak berubah.
+- **Edit unik + fuzzy**: `oldString` harus cocok tepat satu kali (kecuali `replaceAll:true`); bila cocok persis gagal, dicoba pencocokan per baris yang dinormalkan (spasi akhir baris, kutip melengkung, dash Unicode). Akhir baris file (CRLF/LF) dipertahankan. Error menyebut jumlah kemunculan dan cara memperbaikinya; bila `oldString` tidak ditemukan, error menyertakan petunjuk "sudah diterapkan" atau baris-baris terdekat di file.
 - **Error yang mengarahkan**: argumen JSON yang tidak lengkap ditolak dengan pesan berisi field yang hilang + contoh panggilan yang benar, sehingga model memperbaiki sendiri dalam putaran berikutnya.
-- **Pencarian terarah**: `search_code` menerima `path`, `include` (glob), `literal`, `caseSensitive`, `limit`; `find_files` menerima `path`/`limit`; `list_tree` menerima subpath/`limit`.
+- **Pencarian terarah**: `search_code` menerima `path`, `include` (glob), `literal`, `caseSensitive` (alias `case`), `limit`, `skip` (pagination), pratinjau baris maks 2000 karakter + catatan bila hasil dipotong; `find_files` menerima `path`/`limit`/`hidden` (bawaan false) dan glob boleh ditulis di `path`; `list_tree` menerima subpath/`limit`.
+- **Patch amplop**: `apply_patch` menerima format `*** Begin Patch` OpenCode/oh-my-pi (`*** Add File`, `*** Delete File`, `*** Update File` + `*** Move to`, hunk `@@`) selain unified diff git; pencocokan konteks bertingkat (persis → spasi akhir dipangkas → kedua ujung dipangkas → normalisasi Unicode) dan atomik.
+- **Shell**: `run_shell` menerima `timeout` detik (bawaan 120, dibatasi 1–600; 0 = bawaan, tidak pernah tanpa batas) dan `workdir` subfolder sandbox.
+- **Deskripsi skema**: deskripsi field tool koding pada `tools[]` native mengikuti teks OpenCode (mis. "Exact text to find and replace", "The maximum number of lines or directory entries to read (defaults to and capped at 2000)").
 - Keamanan tidak berubah: persetujuan pemilik, sandbox/mode cadangan, dan allowlist tetap berlaku persis seperti sebelumnya.
 
 ### Titik kesehatan kursi (hijau/merah/abu)
