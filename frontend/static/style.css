@@ -199,7 +199,7 @@ html.dark .messages::-webkit-scrollbar-thumb{background:#3a4a3f}
 html.dark .tool-chip{background:#243528;color:#9db8a2;border-color:#33473a}
 
 /* Banner persetujuan kode berbahaya */
-.approval-banner{margin:10px 14px 0;padding:12px 14px;border:1px solid #e5c07b;background:#fff8e6;border-radius:12px;animation:msg-in .25s ease both;display:flex;flex-direction:column;max-height:45dvh;min-height:0;flex-shrink:1}
+.approval-banner{margin:10px 14px 0;padding:12px 14px;border:1px solid #e5c07b;background:#fff8e6;border-radius:12px;animation:msg-in .25s ease both;display:flex;flex-direction:column;max-height:45dvh;min-height:0;flex-shrink:1;overflow-y:auto}
 .approval-title{font-size:12px;font-weight:650;color:#7a5a12;margin-bottom:8px;flex-shrink:0}
 .approval-code{font-family:ui-monospace,SFMono-Regular,Consolas,monospace;font-size:11px;line-height:1.6;background:#2b2118;color:#f5e6c8;border-radius:8px;padding:10px;max-height:180px;overflow:auto;white-space:pre-wrap;overflow-wrap:anywhere;margin-bottom:10px;flex:1 1 auto;min-height:0}
 .approval-actions{display:flex;gap:8px;justify-content:flex-end;flex-shrink:0}
@@ -208,8 +208,8 @@ html.dark .approval-title{color:#e8c97a}
 .question-banner{border-color:#9db8e8;background:#eef4ff}
 html.dark .question-banner{background:#16233c;border-color:#39548a}
 .question-text{font-size:13px;margin:0 0 10px;white-space:pre-wrap;flex:1 1 auto;min-height:0;overflow-y:auto}
-.question-options{display:flex;flex-wrap:wrap;gap:8px;margin-bottom:10px}
-.question-free{display:flex;gap:8px}
+.question-options{display:flex;flex-wrap:wrap;gap:8px;margin-bottom:10px;flex-shrink:0}
+.question-free{display:flex;gap:8px;flex-shrink:0}
 .question-free input{flex:1;min-width:0}
 
 /* Utilitas jarak (pengganti inline style agar lolos CSP style-src-attr) */
