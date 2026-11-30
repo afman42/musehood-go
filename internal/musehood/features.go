@@ -285,6 +285,8 @@ func (a *App) deleteRoomLocked(id string) (any, error) {
 			cancel()
 			delete(a.running, j)
 		}
+		// Propagasi abort (Book 1 opsi 3): subagent ruang ini ikut batal.
+		a.cancelSubagentsOfLocked(j.RoomID)
 		for _, s := range j.Steps {
 			if s.QueueID != "" {
 				queueIDs[s.QueueID] = true

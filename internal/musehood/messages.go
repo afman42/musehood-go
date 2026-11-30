@@ -277,6 +277,8 @@ func (a *App) truncateAndRerunLocked(msg *message) (*job, error) {
 			cancel()
 			delete(a.running, old)
 		}
+		// Propagasi abort (Book 1 opsi 3): subagent pekerjaan lama ikut batal.
+		a.cancelSubagentsOfLocked(old.RoomID)
 		for _, s := range old.Steps {
 			if s.QueueID != "" {
 				queueIDs[s.QueueID] = true

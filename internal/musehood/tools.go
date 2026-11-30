@@ -344,14 +344,28 @@ func (a *App) chatWithTools(ctx context.Context, cfg settings, s seat, history [
 			return a.chatStream(ctx, cfg, s, history, onDelta)
 		}
 	}
+	// State lintas-putaran (Book 1 opsi 5): satu struct membawa tugas,
+	// tool dipakai, file diubah, dan status verifikasi antar-putaran.
+	state := &turnState{}
+	if len(history) > 0 {
+		state.Task = history[len(history)-1].Content
+	}
+	summarize := func(sctx context.Context, input []gatewayMessage) (string, error) {
+		return chatFn(sctx, cfg, s, input)
+	}
 	text, err := chatFn(ctx, cfg, s, history)
-	if err != nil && isContextTooLongError(err) {
-		// Pemulihan reaktif prompt-too-long (Book 1 bab 6): potong
-		// riwayat ke sistem + pesan terakhir, coba sekali lagi.
+	if err != nil && isContextTooLongError(err) && !state.ContextCompactTried {
+		// Pemulihan reaktif prompt-too-long (Book 1 bab 6 + opsi 1):
+		// ringkas riwayat lama (reactive compact penuh), bukan hanya
+		// memotong; pemotongan adalah fallback bila ringkas gagal.
 		// Penjaga anti-loop: hanya satu percobaan pemulihan.
-		log.Printf("konteks terlalu panjang untuk kursi %s; memotong riwayat dan mencoba sekali lagi", s.Code)
-		if retry, rerr := chatFn(ctx, cfg, s, trimHistoryForRetry(history)); rerr == nil {
+		state.ContextCompactTried = true
+		state.Recoveries++
+		log.Printf("konteks terlalu panjang untuk kursi %s; reactive compact dan mencoba sekali lagi", s.Code)
+		compacted := reactiveCompactHistory(ctx, history, summarize)
+		if retry, rerr := chatFn(ctx, cfg, s, compacted); rerr == nil {
 			text, err = retry, nil
+			history = compacted
 		}
 	}
 	if err != nil && tools && strings.Contains(err.Error(), "tidak berisi teks") {
@@ -375,17 +389,15 @@ func (a *App) chatWithTools(ctx context.Context, cfg settings, s seat, history [
 			text = retry
 		}
 	}
-	var used []string
 	var calls []toolCallRecord
 	var imageURL string
-	wroteCode := false
 	limit := cfg.maxToolRounds()
 	exhausted := true
-	nudges := 0
 	for round := 0; round < limit; round++ {
+		state.Round = round + 1
 		name, arg, found := parseToolBlock(text)
 		if !found {
-			if len(used) > 0 && nudges < 2 && round < limit-1 && announcesContinuation(text) {
+			if len(state.ToolsUsed) > 0 && state.Nudges < 2 && round < limit-1 && announcesContinuation(text) {
 				// Model berhenti di tengah tugas sambil
 				// mengumumkan langkah berikutnya tanpa
 				// memanggil tool: beri dorongan kelanjutan
@@ -402,7 +414,7 @@ func (a *App) chatWithTools(ctx context.Context, cfg settings, s seat, history [
 					break
 				}
 				text = next
-				nudges++
+				state.Nudges++
 				continue
 			}
 			exhausted = false
@@ -415,10 +427,7 @@ func (a *App) chatWithTools(ctx context.Context, cfg settings, s seat, history [
 		if image != "" {
 			imageURL = image
 		}
-		if looksLikeCodeWrite(name, arg) {
-			wroteCode = true
-		}
-		used = append(used, name)
+		state.recordTool(name, arg, result)
 		calls = append(calls, toolCallRecord{
 			Name:   name,
 			Arg:    truncateRunes(redactToolArg(name, arg), 300),
@@ -427,16 +436,21 @@ func (a *App) chatWithTools(ctx context.Context, cfg settings, s seat, history [
 		})
 		history = append(history,
 			gatewayMessage{"assistant", text},
-			gatewayMessage{"user", toolContinuationPrompt(name, result, round == limit-1)},
+			gatewayMessage{"user", toolContinuationPromptWithState(name, result, round == limit-1, state)},
 		)
 		next, err := chatFn(ctx, cfg, s, history)
-		if err != nil && isContextTooLongError(err) {
-			// Pemulihan reaktif di tengah loop (Book 1 bab 6): riwayat
-			// tumbuh tiap putaran; potong dan coba sekali lagi sebelum
-			// menyerah ke degradasi anggun.
-			log.Printf("konteks terlalu panjang di putaran lanjutan kursi %s; memotong riwayat dan mencoba sekali lagi", s.Code)
-			if retry, rerr := chatFn(ctx, cfg, s, trimHistoryForRetry(history)); rerr == nil {
+		if err != nil && isContextTooLongError(err) && !state.ContextCompactTried {
+			// Pemulihan reaktif di tengah loop (Book 1 bab 6 + opsi 1):
+			// riwayat tumbuh tiap putaran; ringkas riwayat lama
+			// (reactive compact, fallback potong) dan coba sekali lagi
+			// sebelum menyerah ke degradasi anggun.
+			state.ContextCompactTried = true
+			state.Recoveries++
+			log.Printf("konteks terlalu panjang di putaran lanjutan kursi %s; reactive compact dan mencoba sekali lagi", s.Code)
+			compacted := reactiveCompactHistory(ctx, history, summarize)
+			if retry, rerr := chatFn(ctx, cfg, s, compacted); rerr == nil {
 				next, err = retry, nil
+				history = compacted
 			}
 		}
 		if err != nil {
@@ -448,46 +462,67 @@ func (a *App) chatWithTools(ctx context.Context, cfg settings, s seat, history [
 		}
 		text = next
 	}
-	// Gerbang verifikasi (Book 1 bab 7): runtime menegakkan verifikasi,
-	// bukan prompt. Bila kursi menulis file tetapi tidak menjalankan
-	// apa pun dan loop berhenti wajar, beri satu dorongan verifikasi
-	// (maksimal satu tool + satu panggilan penutup).
-	if !exhausted && code && needsVerificationNudge(used, wroteCode) {
+	// Fase verifikasi terpisah yang wajib untuk tugas kode (Book 1
+	// bab 7 + opsi 4): dibangun di atas gerbang verifikasi lama, kini
+	// menjadi fase eksplisit sesudah loop utama — maksimal
+	// verificationPhaseMaxRounds putaran. Bila kode ditulis tetapi
+	// belum diverifikasi, fase ini mewajibkan verifikasi; bila
+	// verifikasi jalan tetapi belum OK, satu putaran perbaikan +
+	// verifikasi ulang. Bila fase berakhir tanpa verifikasi, catatan
+	// jujur ditempel di bawah (appendVerificationNote).
+	if !exhausted && code && state.WroteCode {
 		if _, _, wantsTool := parseToolBlock(text); !wantsTool {
-			verifyHistory := append(append([]gatewayMessage{}, history...),
-				gatewayMessage{"assistant", text},
-				gatewayMessage{"user", verificationNudgePrompt},
-			)
-			if vtext, verr := chatFn(ctx, cfg, s, verifyHistory); verr == nil {
-				if vname, varg, vfound := parseToolBlock(vtext); vfound {
-					if onActivity != nil {
-						onActivity(vname)
-					}
-					vresult, vimage := a.runTool(ctx, cfg, s, vname, varg, code)
-					if vimage != "" {
-						imageURL = vimage
-					}
-					used = append(used, vname)
-					calls = append(calls, toolCallRecord{
-						Name:   vname,
-						Arg:    truncateRunes(redactToolArg(vname, varg), 300),
-						Result: truncateRunes(vresult, 600),
-						OK:     toolResultOK(vresult),
-					})
-					verifyHistory = append(verifyHistory,
-						gatewayMessage{"assistant", vtext},
-						gatewayMessage{"user", toolContinuationPrompt(vname, vresult, true)},
-					)
-					if final, ferr := chatFn(ctx, cfg, s, verifyHistory); ferr == nil && strings.TrimSpace(stripToolBlocks(final)) != "" {
-						text = final
-					} else {
+			verifyHistory := append([]gatewayMessage{}, history...)
+			for phase := 0; phase < verificationPhaseMaxRounds; phase++ {
+				needsVerify := needsVerificationNudge(state.ToolsUsed, state.WroteCode)
+				needsFix := state.Verified && !state.VerifyOK
+				if !needsVerify && !needsFix {
+					break
+				}
+				prompt := verificationPhasePrompt(state)
+				if needsFix {
+					prompt = verificationFixPrompt
+				}
+				state.VerifyNudges++
+				verifyHistory = append(verifyHistory,
+					gatewayMessage{"assistant", text},
+					gatewayMessage{"user", prompt},
+				)
+				vtext, verr := chatFn(ctx, cfg, s, verifyHistory)
+				if verr != nil {
+					log.Printf("fase verifikasi kursi %s gagal: %v", s.Code, verr)
+					break
+				}
+				vname, varg, vfound := parseToolBlock(vtext)
+				if !vfound {
+					if strings.TrimSpace(stripToolBlocks(vtext)) != "" {
 						text = vtext
 					}
-				} else if strings.TrimSpace(stripToolBlocks(vtext)) != "" {
+					break
+				}
+				if onActivity != nil {
+					onActivity(vname)
+				}
+				vresult, vimage := a.runTool(ctx, cfg, s, vname, varg, code)
+				if vimage != "" {
+					imageURL = vimage
+				}
+				state.recordTool(vname, varg, vresult)
+				calls = append(calls, toolCallRecord{
+					Name:   vname,
+					Arg:    truncateRunes(redactToolArg(vname, varg), 300),
+					Result: truncateRunes(vresult, 600),
+					OK:     toolResultOK(vresult),
+				})
+				verifyHistory = append(verifyHistory,
+					gatewayMessage{"assistant", vtext},
+					gatewayMessage{"user", toolContinuationPromptWithState(vname, vresult, true, state)},
+				)
+				if final, ferr := chatFn(ctx, cfg, s, verifyHistory); ferr == nil && strings.TrimSpace(stripToolBlocks(final)) != "" {
+					text = final
+				} else {
 					text = vtext
 				}
-			} else {
-				log.Printf("dorongan verifikasi kursi %s gagal: %v", s.Code, verr)
 			}
 		}
 	}
@@ -509,7 +544,12 @@ func (a *App) chatWithTools(ctx context.Context, cfg settings, s seat, history [
 			finalText = strings.TrimSpace(finalText + "\n\n" + toolLimitNote(limit))
 		}
 	}
-	return workerReply{Text: finalText, ImageURL: imageURL, ToolsUsed: used, ToolCalls: calls}, nil
+	// Kejujuran verifikasi: kode yang ditulis tanpa verifikasi tidak
+	// ditutup sebagai selesai (fase verifikasi, Book 1 opsi 4).
+	if code {
+		finalText = appendVerificationNote(finalText, state)
+	}
+	return workerReply{Text: finalText, ImageURL: imageURL, ToolsUsed: state.ToolsUsed, ToolCalls: calls}, nil
 }
 
 // toolContinuationPrompt adalah pesan lanjutan sesudah hasil tool:

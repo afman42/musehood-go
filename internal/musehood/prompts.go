@@ -49,10 +49,12 @@ func (a *App) systemPrompt(s seat, d data) string {
 		prompt += " Level Review " + d.Settings.ReviewLevel + ": " + review[d.Settings.ReviewLevel]
 	}
 	if memory := strings.TrimSpace(s.Memory); memory != "" {
-		prompt += " Memori kursi (catatan persisten yang harus kamu ingat dan pakai): " + memory
+		// Budget token per lapisan (Book 1 bab 5): memori kursi punya
+		// anggaran sendiri agar tidak menelan lapisan lain.
+		prompt += " Memori kursi (catatan persisten yang harus kamu ingat dan pakai): " + trimToTokenBudget(memory, layerBudgets.Memory, "memori")
 	}
 	if d.Settings.skillsOn() {
-		prompt += a.skillsPrompt(s)
+		prompt += trimToTokenBudget(a.skillsPrompt(s), layerBudgets.Skills, "skill aktif")
 	}
 	// Preset peran kursi (fitur 22): prompt perilaku tambahan digabung
 	// setelah Memory/Skills.
@@ -146,28 +148,31 @@ type gatewayMessage struct {
 }
 
 func (a *App) gatewayMessages(s seat, d data, j *job) []gatewayMessage {
-	system := a.systemPrompt(s, d)
+	// Budget token per lapisan konteks (Book 1 bab 5): tiap lapisan
+	// system prompt dipangkas ke anggarannya sendiri sebelum digabung,
+	// agar satu lapisan besar tidak menelan lapisan lain.
+	system := trimToTokenBudget(a.systemPrompt(s, d), layerBudgets.System, "sistem")
 	// Konteks dokumen terlampir (fitur 26): chunk paling relevan dengan
 	// pesan pemilik terakhir disisipkan ke system prompt.
 	if j.RoomID != "" {
 		if chunks := relevantDocumentChunks(d, j.RoomID, j.Prompt, 3); len(chunks) > 0 {
-			system += "\n\nDokumen terlampir (kutipan yang relevan dengan permintaan; gunakan sebagai sumber bila membantu):\n" + strings.Join(chunks, "\n---\n")
+			system += "\n\nDokumen terlampir (kutipan yang relevan dengan permintaan; gunakan sebagai sumber bila membantu):\n" + trimToTokenBudget(strings.Join(chunks, "\n---\n"), layerBudgets.Documents, "dokumen")
 		}
 	}
 	if d.Settings.toolsOn() {
-		system += a.buildToolInstructions(d.Settings.codeToolOn(), s, d.Settings.MCPServers, d.Settings.onDemandOn())
+		system += trimToTokenBudget(a.buildToolInstructions(d.Settings.codeToolOn(), s, d.Settings.MCPServers, d.Settings.onDemandOn()), layerBudgets.Tools, "instruksi tool")
 	}
 	// Katalog skill (progressive disclosure ala OpenCode/pi): model
 	// melihat nama + deskripsi skill yang relevan dengan permintaan ini
 	// dan memuat badan utuhnya dengan tool skill bila cocok.
 	if d.Settings.skillsOn() {
-		system += a.skillCatalogPrompt(s, j.Prompt)
+		system += trimToTokenBudget(a.skillCatalogPrompt(s, j.Prompt), layerBudgets.SkillCatalog, "katalog skill")
 	}
 	// Goal/plan/vibe mode ruang (fitur omp 12): objektif persisten dan
 	// mode kerja disuntikkan ke system prompt.
 	if j.RoomID != "" {
 		if r := d.findRoom(j.RoomID); r != nil {
-			system += roomModePrompt(r, s, d.Settings)
+			system += trimToTokenBudget(roomModePrompt(r, s, d.Settings), layerBudgets.RoomMode, "mode ruang")
 		}
 	}
 	history := []gatewayMessage{{"system", system}}

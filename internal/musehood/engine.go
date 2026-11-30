@@ -895,11 +895,15 @@ func (a *App) clearLocked(roomID string) error {
 			cancel()
 			delete(a.running, j)
 		}
+		// Propagasi abort (Book 1 opsi 3): pekerjaan subagent di ruang
+		// anak ruang ini ikut dibatalkan dengan status jujur.
+		a.cancelSubagentsOfLocked(j.RoomID)
 		for _, s := range j.Steps {
 			if s.QueueID != "" {
 				queueIDs[s.QueueID] = true
 			}
 		}
 	}
+	a.saveJobLocked()
 	return a.cancelQueueIDsLocked(queueIDs)
 }

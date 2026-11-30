@@ -540,17 +540,18 @@ func (a *App) chatWithNativeTools(ctx context.Context, cfg settings, s seat, his
 	}
 	target := openAIBase(cfg) + "/v1/chat/completions"
 	headers := map[string]string{"Authorization": "Bearer " + cfg.APIKey}
-	var used []string
 	var calls []toolCallRecord
 	var imageURL string
 	limit := cfg.maxToolRounds()
-	lengthContinuations := 0
-	emptyRetries := 0
-	nudges := 0
-	contextTrimTried := false
-	verifyNudged := false
-	wroteCode := false
+	// State lintas-putaran (Book 1 opsi 5): struct yang sama dengan
+	// loop teks membawa penghitung pemulihan, tool dipakai, file
+	// diubah, dan status verifikasi antar-putaran native.
+	state := &turnState{}
+	if len(history) > 0 {
+		state.Task = history[len(history)-1].Content
+	}
 	for round := 0; round <= limit; round++ {
+		state.Round = round + 1
 		start := time.Now()
 		var toolCalls []nativeToolCall
 		var content string
@@ -575,18 +576,27 @@ func (a *App) chatWithNativeTools(ctx context.Context, cfg settings, s seat, his
 			}
 		}
 		if err != nil {
-			if isContextTooLongError(err) && !contextTrimTried {
-				// Pemulihan reaktif prompt-too-long (Book 1 bab 6):
-				// potong pesan ke sistem + 8 terakhir, coba sekali lagi
-				// di jalur yang sama sebelum menyerah. Penjaga anti-loop:
-				// satu percobaan pemulihan per balasan.
-				contextTrimTried = true
-				log.Printf("konteks terlalu panjang (native) untuk kursi %s; memotong pesan dan mencoba sekali lagi", s.Code)
-				if len(messages) > 9 {
-					trimmed := make([]map[string]any, 0, 9)
-					trimmed = append(trimmed, messages[0])
-					trimmed = append(trimmed, messages[len(messages)-8:]...)
-					messages = trimmed
+			if isContextTooLongError(err) && !state.ContextCompactTried {
+				// Pemulihan reaktif prompt-too-long (Book 1 bab 6 +
+				// opsi 1): ringkas pesan lama (reactive compact penuh
+				// via jalur teks a.chat), bukan hanya memotong;
+				// pemotongan adalah fallback bila ringkas gagal.
+				// Penjaga anti-loop: satu percobaan pemulihan per balasan.
+				state.ContextCompactTried = true
+				state.Recoveries++
+				log.Printf("konteks terlalu panjang (native) untuk kursi %s; reactive compact dan mencoba sekali lagi", s.Code)
+				gw := make([]gatewayMessage, 0, len(messages))
+				for _, m := range messages {
+					role, _ := m["role"].(string)
+					content, _ := m["content"].(string)
+					gw = append(gw, gatewayMessage{role, content})
+				}
+				compacted := reactiveCompactHistory(ctx, gw, func(sctx context.Context, input []gatewayMessage) (string, error) {
+					return a.chat(sctx, cfg, s, input)
+				})
+				messages = make([]map[string]any, 0, len(compacted))
+				for _, m := range compacted {
+					messages = append(messages, map[string]any{"role": m.Role, "content": m.Content})
 				}
 				continue
 			}
@@ -598,7 +608,7 @@ func (a *App) chatWithNativeTools(ctx context.Context, cfg settings, s seat, his
 			return workerReply{}, true, err
 		}
 		a.recordStat(s, cfg, *s.Model, true, time.Since(start), promptTokens, completionTokens)
-		if finishReason == "length" && lengthContinuations < 2 && round < limit {
+		if finishReason == "length" && state.LengthContinuations < 2 && round < limit {
 			// Balasan terpotong batas token output (pola
 			// CONTINUE_AFTER_OUTPUT_LIMIT opencode): tool call
 			// yang ikut terpotong TIDAK dijalankan (argumennya
@@ -609,14 +619,14 @@ func (a *App) chatWithNativeTools(ctx context.Context, cfg settings, s seat, his
 				messages = append(messages, map[string]any{"role": "assistant", "content": content})
 			}
 			messages = append(messages, map[string]any{"role": "user", "content": lengthContinuationPrompt})
-			lengthContinuations++
+			state.LengthContinuations++
 			continue
 		}
-		if len(toolCalls) == 0 && strings.TrimSpace(content) == "" && emptyRetries < 1 && round < limit {
+		if len(toolCalls) == 0 && strings.TrimSpace(content) == "" && state.EmptyRetries < 1 && round < limit {
 			// Balasan kosong tanpa error (provider/proxy
 			// mengembalikan konten kosong): coba sekali lagi
 			// putaran yang sama sebelum menyerah.
-			emptyRetries++
+			state.EmptyRetries++
 			continue
 		}
 		if len(toolCalls) == 0 {
@@ -632,10 +642,7 @@ func (a *App) chatWithNativeTools(ctx context.Context, cfg settings, s seat, his
 				if image != "" {
 					imageURL = image
 				}
-				if looksLikeCodeWrite(name, arg) {
-					wroteCode = true
-				}
-				used = append(used, name)
+				state.recordTool(name, arg, result)
 				calls = append(calls, toolCallRecord{
 					Name:   name,
 					Arg:    truncateRunes(redactToolArg(name, arg), 300),
@@ -644,22 +651,29 @@ func (a *App) chatWithNativeTools(ctx context.Context, cfg settings, s seat, his
 				})
 				messages = append(messages,
 					map[string]any{"role": "assistant", "content": content},
-					map[string]any{"role": "user", "content": toolContinuationPrompt(name, result, round == limit-1)},
+					map[string]any{"role": "user", "content": toolContinuationPromptWithState(name, result, round == limit-1, state)},
 				)
 				continue
 			}
-			if !found && !verifyNudged && code && round < limit && needsVerificationNudge(used, wroteCode) {
-				// Gerbang verifikasi (Book 1 bab 7): kursi menulis file
-				// tetapi belum menjalankan apa pun; runtime memberi satu
-				// dorongan verifikasi sebelum balasan ditutup.
+			if !found && code && round < limit && state.VerifyNudges < verificationPhaseMaxRounds && (needsVerificationNudge(state.ToolsUsed, state.WroteCode) || (state.Verified && !state.VerifyOK)) {
+				// Fase verifikasi terpisah yang wajib untuk tugas kode
+				// (Book 1 bab 7 + opsi 4): kursi menulis file tetapi
+				// belum menjalankan apa pun (atau verifikasi belum OK);
+				// runtime menjalankan fase verifikasi eksplisit,
+				// maksimal verificationPhaseMaxRounds putaran, sebelum
+				// balasan ditutup.
+				prompt := verificationPhasePrompt(state)
+				if state.Verified && !state.VerifyOK {
+					prompt = verificationFixPrompt
+				}
 				messages = append(messages,
 					map[string]any{"role": "assistant", "content": content},
-					map[string]any{"role": "user", "content": verificationNudgePrompt},
+					map[string]any{"role": "user", "content": prompt},
 				)
-				verifyNudged = true
+				state.VerifyNudges++
 				continue
 			}
-			if !found && len(used) > 0 && nudges < 2 && round < limit && announcesContinuation(content) {
+			if !found && len(state.ToolsUsed) > 0 && state.Nudges < 2 && round < limit && announcesContinuation(content) {
 				// Model berhenti di tengah tugas sambil
 				// mengumumkan langkah berikutnya tanpa
 				// memanggil tool: beri satu dorongan
@@ -669,7 +683,7 @@ func (a *App) chatWithNativeTools(ctx context.Context, cfg settings, s seat, his
 					map[string]any{"role": "assistant", "content": content},
 					map[string]any{"role": "user", "content": continuationNudgePrompt},
 				)
-				nudges++
+				state.Nudges++
 				continue
 			}
 			text := stripToolBlocks(content)
@@ -678,13 +692,18 @@ func (a *App) chatWithNativeTools(ctx context.Context, cfg settings, s seat, his
 				// tool (blok teks): beri catatan jujur.
 				text = strings.TrimSpace(text + "\n\n" + toolLimitNote(limit))
 			}
+			// Kejujuran verifikasi (Book 1 opsi 4): kode tanpa
+			// verifikasi tidak ditutup sebagai selesai.
+			if code {
+				text = appendVerificationNote(text, state)
+			}
 			if onDelta != nil && text != "" {
 				onDelta(text)
 			}
-			if cacheKey != "" && text != "" && len(used) == 0 {
+			if cacheKey != "" && text != "" && len(state.ToolsUsed) == 0 {
 				a.cachePut(cacheKey, text)
 			}
-			return workerReply{Text: text, ImageURL: imageURL, ToolsUsed: used, ToolCalls: calls}, true, nil
+			return workerReply{Text: text, ImageURL: imageURL, ToolsUsed: state.ToolsUsed, ToolCalls: calls}, true, nil
 		}
 		if round == limit {
 			// Batas putaran habis selagi model masih meminta tool:
@@ -712,10 +731,13 @@ func (a *App) chatWithNativeTools(ctx context.Context, cfg settings, s seat, his
 			if strings.TrimSpace(text) == "" {
 				text = strings.TrimSpace(stripToolBlocks(content) + "\n\n" + toolLimitNote(limit))
 			}
+			if code {
+				text = appendVerificationNote(text, state)
+			}
 			if onDelta != nil && text != "" {
 				onDelta(text)
 			}
-			return workerReply{Text: text, ImageURL: imageURL, ToolsUsed: used, ToolCalls: calls}, true, nil
+			return workerReply{Text: text, ImageURL: imageURL, ToolsUsed: state.ToolsUsed, ToolCalls: calls}, true, nil
 		}
 		assistantCalls := make([]map[string]any, 0, len(toolCalls))
 		for _, call := range toolCalls {
@@ -737,10 +759,7 @@ func (a *App) chatWithNativeTools(ctx context.Context, cfg settings, s seat, his
 			if image != "" {
 				imageURL = image
 			}
-			if looksLikeCodeWrite(call.name, call.arg) {
-				wroteCode = true
-			}
-			used = append(used, call.name)
+			state.recordTool(call.name, call.arg, result)
 			calls = append(calls, toolCallRecord{
 				Name:   call.name,
 				Arg:    truncateRunes(redactToolArg(call.name, call.arg), 300),
