@@ -273,24 +273,25 @@ func (a *App) toolReadFileLines(arg string) string {
 	if err != nil {
 		return "Error: " + err.Error()
 	}
-	start, end := 1, 500
+	start, end := 1, 2000
 	if len(lines) >= 2 {
 		n, err := strconv.Atoi(lines[1])
-		if err != nil || n < 1 {
+		if err != nil || n == 0 {
 			return fmt.Sprintf("Error: baris awal %q tidak valid; gunakan angka >= 1, mis. {\"path\":\"main.py\",\"offset\":1,\"limit\":100}.", lines[1])
 		}
 		start = n
-		end = start + 499
+		if start > 0 {
+			end = start + 1999
+		} else {
+			end = -1
+		}
 	}
 	if len(lines) >= 3 {
 		n, err := strconv.Atoi(lines[2])
-		if err != nil || n < start {
+		if err != nil || (n != -1 && n < start) {
 			return fmt.Sprintf("Error: baris akhir %q tidak valid; harus angka >= baris awal (%d).", lines[2], start)
 		}
 		end = n
-	}
-	if end-start+1 > 500 {
-		end = start + 499
 	}
 	raw, err := os.ReadFile(full)
 	if err != nil {
@@ -303,9 +304,7 @@ func (a *App) toolReadFileLines(arg string) string {
 	if start > len(all) {
 		return fmt.Sprintf("Error: baris awal %d melebihi jumlah baris file (%d).", start, len(all))
 	}
-	if end > len(all) {
-		end = len(all)
-	}
+	start, end = windowRange(start, end, len(all))
 	var out []string
 	for i := start; i <= end; i++ {
 		out = append(out, fmt.Sprintf("%d: %s", i, all[i-1]))
@@ -398,12 +397,13 @@ func (a *App) toolMkdir(arg string) string {
 
 // parseSearchDirectives memisahkan pola pencarian (baris pertama) dari
 // baris direktif opsional gaya OpenCode: "path:", "include:",
-// "literal:true", "caseSensitive:false", "limit:<n>".
-func parseSearchDirectives(rest string) (pattern, pathFilter, include string, literal, caseInsensitive bool, limit int) {
+// "literal:true", "caseSensitive:false" (alias "case:false" gaya
+// oh-my-pi), "limit:<n>", "skip:<n>".
+func parseSearchDirectives(rest string) (pattern, pathFilter, include string, literal, caseInsensitive bool, limit, skip int) {
 	limit = 100
 	lines := strings.Split(rest, "\n")
 	if len(lines) == 0 {
-		return "", "", "", false, false, limit
+		return "", "", "", false, false, limit, 0
 	}
 	pattern = strings.TrimSpace(lines[0])
 	for _, line := range lines[1:] {
@@ -415,23 +415,27 @@ func parseSearchDirectives(rest string) (pattern, pathFilter, include string, li
 			include = strings.TrimSpace(strings.TrimPrefix(line, "include:"))
 		case line == "literal:true":
 			literal = true
-		case line == "caseSensitive:false":
+		case line == "caseSensitive:false" || line == "case:false":
 			caseInsensitive = true
 		case strings.HasPrefix(line, "limit:"):
 			if n, err := strconv.Atoi(strings.TrimSpace(strings.TrimPrefix(line, "limit:"))); err == nil && n > 0 {
 				limit = n
+			}
+		case strings.HasPrefix(line, "skip:"):
+			if n, err := strconv.Atoi(strings.TrimSpace(strings.TrimPrefix(line, "skip:"))); err == nil && n > 0 {
+				skip = n
 			}
 		}
 	}
 	if limit > 500 {
 		limit = 500
 	}
-	return pattern, pathFilter, include, literal, caseInsensitive, limit
+	return pattern, pathFilter, include, literal, caseInsensitive, limit, skip
 }
 
 func (a *App) toolSearchCode(arg string) string {
 	project, rest := parseProjectArg(arg)
-	pattern, pathFilter, include, literal, caseInsensitive, limit := parseSearchDirectives(rest)
+	pattern, pathFilter, include, literal, caseInsensitive, limit, skip := parseSearchDirectives(rest)
 	if pattern == "" {
 		return "Error: pola pencarian kosong. Contoh benar (JSON): {\"pattern\":\"func main\",\"include\":\"**/*.go\"}."
 	}
@@ -452,6 +456,8 @@ func (a *App) toolSearchCode(arg string) string {
 	}
 	var out []string
 	matches := 0
+	seen := 0
+	truncated := false
 	walkProject(dir, 5000, func(rel, full string, info os.FileInfo) bool {
 		if matches >= limit {
 			return false
@@ -471,11 +477,16 @@ func (a *App) toolSearchCode(arg string) string {
 		}
 		lines := strings.Split(string(raw), "\n")
 		for i, line := range lines {
-			if matches >= limit {
-				break
-			}
 			if !re.MatchString(line) {
 				continue
+			}
+			seen++
+			if seen <= skip {
+				continue
+			}
+			if matches >= limit {
+				truncated = true
+				break
 			}
 			matches++
 			for c := i - 2; c <= i+2; c++ {
@@ -486,16 +497,22 @@ func (a *App) toolSearchCode(arg string) string {
 				if c == i {
 					marker = ">"
 				}
-				out = append(out, fmt.Sprintf("%s %s:%d: %s", marker, rel, c+1, lines[c]))
+				// Pratinjau baris dibatasi 2000 karakter (pola
+				// MAX_LINE_CHARS OpenCode).
+				out = append(out, fmt.Sprintf("%s %s:%d: %s", marker, rel, c+1, truncateRunes(lines[c], 2000)))
 			}
 			out = append(out, "--")
 		}
-		return true
+		return !truncated
 	})
 	if matches == 0 {
 		return fmt.Sprintf("Tidak ada hasil untuk %q di proyek %q. Coba pola yang lebih longgar, literal:true untuk teks persis, atau periksa daftar file dengan find_files.", pattern, project)
 	}
-	return truncateToolResult(fmt.Sprintf("%d hasil untuk %q di proyek %q:\n%s", matches, pattern, project, strings.Join(out, "\n")))
+	result := fmt.Sprintf("%d hasil untuk %q di proyek %q:\n%s", matches, pattern, project, strings.Join(out, "\n"))
+	if truncated {
+		result += fmt.Sprintf("\n(Hasil dipotong: menampilkan %d hasil pertama. Gunakan path atau pola yang lebih spesifik, atau skip untuk halaman berikutnya.)", matches)
+	}
+	return truncateToolResult(result)
 }
 
 // matchGlob mencocokkan pola glob dengan dukungan segmen "**".
@@ -544,11 +561,14 @@ func (a *App) toolFindFiles(arg string) string {
 	}
 	pathFilter := ""
 	limit := 200
+	hidden := false
 	for _, line := range lines[1:] {
 		line = strings.TrimSpace(line)
 		switch {
 		case strings.HasPrefix(line, "path:"):
 			pathFilter = strings.TrimSpace(strings.TrimPrefix(line, "path:"))
+		case line == "hidden:true":
+			hidden = true
 		case strings.HasPrefix(line, "limit:"):
 			if n, err := strconv.Atoi(strings.TrimSpace(strings.TrimPrefix(line, "limit:"))); err == nil && n > 0 {
 				limit = n
@@ -562,19 +582,44 @@ func (a *App) toolFindFiles(arg string) string {
 	if err != nil {
 		return "Error: " + err.Error()
 	}
+	// File tersembunyi (segmen path berawalan ".") dilewati kecuali
+	// hidden:true atau pola sendiri menyebut segmen tersembunyi
+	// (pola glob OpenCode; oh-my-pi memakai bawaan true — di sini
+	// dipilih bawaan false yang lebih aman).
+	patternHasHidden := false
+	for _, seg := range strings.Split(pattern, "/") {
+		if strings.HasPrefix(seg, ".") && seg != "." && seg != ".." {
+			patternHasHidden = true
+		}
+	}
 	var found []string
+	total := 0
 	walkProject(dir, 5000, func(rel, full string, info os.FileInfo) bool {
 		if pathFilter != "" && !strings.HasPrefix(rel, strings.TrimSuffix(pathFilter, "/")+"/") {
 			return true
 		}
-		if matchGlob(pattern, rel) {
-			found = append(found, rel)
+		if !hidden && !patternHasHidden {
+			for _, seg := range strings.Split(rel, "/") {
+				if strings.HasPrefix(seg, ".") {
+					return true
+				}
+			}
 		}
-		return len(found) < limit
+		if matchGlob(pattern, rel) {
+			total++
+			if len(found) < limit {
+				found = append(found, rel)
+			}
+		}
+		return true
 	})
 	if len(found) == 0 {
 		return fmt.Sprintf("Tidak ada file cocok dengan %q di proyek %q. Coba pola lebih longgar, mis. \"**/*\", atau lihat list_tree.", pattern, project)
 	}
 	slices.Sort(found)
-	return truncateToolResult(fmt.Sprintf("%d file cocok dengan %q di proyek %q:\n%s", len(found), pattern, project, strings.Join(found, "\n")))
+	result := fmt.Sprintf("%d file cocok dengan %q di proyek %q:\n%s", len(found), pattern, project, strings.Join(found, "\n"))
+	if total > len(found) {
+		result += fmt.Sprintf("\n(Hasil dipotong: menampilkan %d dari %d hasil. Gunakan pola atau path yang lebih spesifik.)", len(found), total)
+	}
+	return truncateToolResult(result)
 }

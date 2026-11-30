@@ -44,22 +44,22 @@ var codingToolAliases = map[string]string{
 // apa pun bisa mengisinya tanpa menebak format posisional.
 var codingToolSchemas = map[string]map[string]any{
 	"read_file": schemaObj(map[string]any{
-		"path":    strProp("Path file relatif terhadap proyek (atau nama file di folder kerja). Alias: filePath."),
+		"path":    strProp("File or directory to read. Path relatif terhadap proyek (atau nama file di folder kerja); rentang baris boleh inline di path, mis. \"main.py:10-20\", \"main.py:7\", \"main.py:-5\". Alias: filePath."),
 		"project": strProp("Nama proyek (opsional; bawaan \"default\")."),
-		"offset":  intProp("Nomor baris awal (1-based, opsional)."),
-		"limit":   intProp("Jumlah baris maksimum (opsional, maks 500)."),
+		"offset":  intProp("The line or directory entry to start reading from (1-based)"),
+		"limit":   intProp("The maximum number of lines or directory entries to read (defaults to and capped at 2000)"),
 	}, "path"),
 	"read_file_lines": schemaObj(map[string]any{
-		"path":    strProp("Path file relatif terhadap proyek."),
+		"path":    strProp("File or directory to read. Path relatif terhadap proyek; rentang baris boleh inline di path, mis. \"main.py:10-20\"."),
 		"project": strProp("Nama proyek (opsional)."),
-		"offset":  intProp("Baris awal (1-based)."),
-		"limit":   intProp("Jumlah baris (opsional, maks 500)."),
+		"offset":  intProp("The line or directory entry to start reading from (1-based)"),
+		"limit":   intProp("The maximum number of lines or directory entries to read (defaults to and capped at 2000)"),
 		"start":   intProp("Alias offset: baris awal."),
 		"end":     intProp("Baris akhir (opsional)."),
 	}, "path"),
 	"write_file": schemaObj(map[string]any{
-		"path":    strProp("Path file tujuan (relatif terhadap proyek bila project diisi atau path mengandung \"/\"; selain itu nama file di folder kerja)."),
-		"content": strProp("Isi file lengkap."),
+		"path":    strProp("Path to the file to write to. Relatif terhadap proyek bila project diisi atau path mengandung \"/\"; selain itu nama file di folder kerja."),
+		"content": strProp("Content to write to the file"),
 		"project": strProp("Nama proyek (opsional)."),
 	}, "path", "content"),
 	"append_file": schemaObj(map[string]any{
@@ -68,10 +68,10 @@ var codingToolSchemas = map[string]map[string]any{
 		"project": strProp("Nama proyek (opsional)."),
 	}, "path", "content"),
 	"edit_file": schemaObj(map[string]any{
-		"path":       strProp("Path file yang diubah. Baca file dulu sebelum mengedit."),
-		"oldString":  strProp("Teks persis yang diganti; harus cocok tepat satu kali (tambah konteks unik bila ambigu). Alias: oldText, old_string."),
-		"newString":  strProp("Teks pengganti (harus berbeda dari oldString). Alias: newText, new_string."),
-		"replaceAll": boolProp("Ganti semua kemunculan oldString (bawaan false)."),
+		"path":       strProp("File to edit. Baca file dulu sebelum mengedit."),
+		"oldString":  strProp("Exact text to find and replace. Alias: oldText, old_string."),
+		"newString":  strProp("Text to replace oldString with (must differ from oldString). Alias: newText, new_string."),
+		"replaceAll": boolProp("Whether to replace every occurrence of oldString. When false, oldString must match exactly once. Defaults to false."),
 		"project":    strProp("Nama proyek (opsional)."),
 	}, "path", "oldString", "newString"),
 	"delete_file": schemaObj(map[string]any{
@@ -83,22 +83,24 @@ var codingToolSchemas = map[string]map[string]any{
 		"limit":   intProp("Jumlah entri maksimum (opsional)."),
 	}),
 	"search_code": schemaObj(map[string]any{
-		"pattern":       strProp("Pola regex yang dicari di isi file proyek."),
-		"path":          strProp("Batasi pencarian ke subfolder/file ini (opsional)."),
-		"include":       strProp("Glob file yang disertakan, mis. \"**/*.go\" (opsional). Alias: glob."),
-		"literal":       boolProp("Perlakukan pattern sebagai teks literal, bukan regex (opsional)."),
-		"caseSensitive": boolProp("Peka huruf besar/kecil (bawaan true)."),
+		"pattern":       strProp("Regular expression or literal text to match in file contents."),
+		"path":          strProp("File or directory to search. Defaults to the current working directory."),
+		"include":       strProp("Glob pattern to filter files (for example, \"*.js\" or \"*.{ts,tsx}\"). Alias: glob."),
+		"literal":       boolProp("Treat `pattern` as exact text instead of a regular expression (default: false)."),
+		"caseSensitive": boolProp("Use case-sensitive matching (default: true). Alias: case."),
 		"limit":         intProp("Jumlah hasil maksimum (bawaan 100)."),
+		"skip":          intProp("Lewati N hasil pertama (pagination; bawaan 0)."),
 		"project":       strProp("Nama proyek (opsional)."),
 	}, "pattern"),
 	"find_files": schemaObj(map[string]any{
-		"pattern": strProp("Pola glob nama file, mis. \"**/*.go\"."),
-		"path":    strProp("Subfolder awal pencarian (opsional)."),
-		"limit":   intProp("Jumlah hasil maksimum (opsional)."),
+		"pattern": strProp("Glob pattern to match files against, mis. \"**/*.go\". Boleh juga ditulis di path (gaya oh-my-pi)."),
+		"path":    strProp("Directory to search. Defaults to the current working directory."),
+		"hidden":  boolProp("Include hidden files and directories (default: false)."),
+		"limit":   intProp("Jumlah hasil maksimum (bawaan 200)."),
 		"project": strProp("Nama proyek (opsional)."),
 	}, "pattern"),
 	"apply_patch": schemaObj(map[string]any{
-		"patchText": strProp("Unified diff format git yang diterapkan atomik. Alias: patch, diff."),
+		"patchText": strProp("The full patch text describing add, update, and delete operations. Format amplop \"*** Begin Patch\" (OpenCode/oh-my-pi) atau unified diff git. Alias: patch, diff, input."),
 		"project":   strProp("Nama proyek (opsional)."),
 	}, "patchText"),
 	"edit_many": schemaObj(map[string]any{
@@ -118,10 +120,10 @@ var codingToolSchemas = map[string]map[string]any{
 		"code": strProp("Kode JavaScript dengan fungsi tool(nama, argumen)."),
 	}, "code"),
 	"run_shell": schemaObj(map[string]any{
-		"command":     strProp("Perintah shell yang dijalankan (persetujuan pemilik)."),
+		"command":     strProp("Shell command string to execute (persetujuan pemilik)."),
 		"description": strProp("Penjelasan singkat perintah (opsional)."),
-		"timeout":     intProp("Batas waktu detik (opsional; dibatasi server)."),
-		"workdir":     strProp("Folder kerja (opsional; sandbox)."),
+		"timeout":     intProp("Batas waktu detik (bawaan 120, dibatasi 1-600; 0 = bawaan)."),
+		"workdir":     strProp("Working directory to execute the command in. Subfolder di dalam folder kerja sandbox (opsional)."),
 	}, "command"),
 	"allowlist_shell": schemaObj(map[string]any{
 		"command": strProp("Perintah aman tanpa metakarakter shell (ls, cat, grep, find, git status/log/diff, --version)."),
@@ -437,6 +439,51 @@ func missingFieldError(tool, field string) string {
 	return fmt.Sprintf("Error: argumen tool %s tidak lengkap: field wajib %q kosong atau tidak ada.%s Kirim ulang panggilan tool dengan field itu terisi; jangan menebak format lain.", tool, field, hint)
 }
 
+// splitInlineLineSelector memisahkan selektor rentang baris inline gaya
+// oh-my-pi dari akhir path ("main.py:10-20", ":7", ":7-", ":-5",
+// ":7+10", boleh diakhiri ":raw"). Mengembalikan path bersih, baris
+// awal (negatif = dari akhir file), baris akhir (-1 = sampai akhir),
+// dan ok=false bila tidak ada selektor.
+var inlineLineSelectorPattern = regexp.MustCompile(`^(.*?):(-?\d+)(?:-(\d*)|\+(\d+))?(?::raw)?$`)
+
+func splitInlineLineSelector(path string) (string, int, int, bool) {
+	clean := strings.TrimSuffix(path, ":raw")
+	m := inlineLineSelectorPattern.FindStringSubmatch(clean)
+	if m == nil || m[1] == "" {
+		return path, 0, 0, false
+	}
+	first, err := strconv.Atoi(m[2])
+	if err != nil {
+		return path, 0, 0, false
+	}
+	base := m[1]
+	if first < 0 {
+		// ":-N" = N baris terakhir.
+		return base, first, -1, true
+	}
+	if first == 0 {
+		return path, 0, 0, false
+	}
+	switch {
+	case m[4] != "": // ":N+M" = M baris mulai dari N
+		count, _ := strconv.Atoi(m[4])
+		if count < 1 {
+			return path, 0, 0, false
+		}
+		return base, first, first + count - 1, true
+	case m[3] != "": // ":N-M"
+		end, _ := strconv.Atoi(m[3])
+		if end < first {
+			return path, 0, 0, false
+		}
+		return base, first, end, true
+	case strings.Contains(clean[len(base):], "-"): // ":N-" sampai akhir
+		return base, first, -1, true
+	default: // ":N" satu baris
+		return base, first, first, true
+	}
+}
+
 // convertCodingArgs menerjemahkan objek JSON ke argumen posisional lama
 // per tool koding. String kosong = tidak ada konversi (argumen mentah
 // dipakai apa adanya).
@@ -447,10 +494,16 @@ func convertCodingArgs(name string, obj map[string]any) (string, string) {
 		if path == "" {
 			return "", missingFieldError(name, "path")
 		}
+		// Selektor inline gaya oh-my-pi ("main.py:10-20") diterjemahkan
+		// ke offset/end; field offset/limit eksplisit menang bila ada.
+		selStart, selEnd, hasSel := 0, 0, false
+		if clean, s, e, ok := splitInlineLineSelector(path); ok {
+			path, selStart, selEnd, hasSel = clean, s, e, true
+		}
 		out := projectLine(obj) + path
 		if off, ok := argInt(obj, "offset", "start", "startLine"); ok {
 			limit, _ := argInt(obj, "limit")
-			end := off + 499
+			end := off + 1999
 			if limit > 0 {
 				end = off + limit - 1
 			}
@@ -460,17 +513,29 @@ func convertCodingArgs(name string, obj map[string]any) (string, string) {
 			out += fmt.Sprintf("\n%d\n%d", off, end)
 		} else if limit, ok := argInt(obj, "limit"); ok && limit > 0 {
 			out += fmt.Sprintf("\n1\n%d", limit)
+		} else if hasSel {
+			out += fmt.Sprintf("\n%d\n%d", selStart, selEnd)
 		}
 		return out, ""
 	case "read_file_lines":
 		if path == "" {
 			return "", missingFieldError(name, "path")
 		}
-		start, _ := argInt(obj, "offset", "start", "startLine")
-		if start < 1 {
+		selStart, selEnd, hasSel := 0, 0, false
+		if clean, s, e, ok := splitInlineLineSelector(path); ok {
+			path, selStart, selEnd, hasSel = clean, s, e, true
+		}
+		start, hasStart := argInt(obj, "offset", "start", "startLine")
+		if !hasStart && hasSel {
+			start = selStart
+		}
+		if start == 0 {
 			start = 1
 		}
-		end := start + 499
+		end := start + 1999
+		if hasSel && !hasStart {
+			end = selEnd
+		}
 		if limit, ok := argInt(obj, "limit"); ok && limit > 0 {
 			end = start + limit - 1
 		}
@@ -540,28 +605,43 @@ func convertCodingArgs(name string, obj map[string]any) (string, string) {
 		if argBool(obj, "literal") {
 			out += "\nliteral:true"
 		}
+		// caseSensitive (OpenCode) dan case (oh-my-pi) sama-sama
+		// berarti peka huruf bila true; bawaan true.
 		if _, has := obj["caseSensitive"]; has && !argBool(obj, "caseSensitive") {
+			out += "\ncaseSensitive:false"
+		} else if _, has := obj["case"]; has && !argBool(obj, "case") {
 			out += "\ncaseSensitive:false"
 		}
 		if limit, ok := argInt(obj, "limit", "maxResults"); ok && limit > 0 {
 			out += fmt.Sprintf("\nlimit:%d", limit)
 		}
+		if skip, ok := argInt(obj, "skip"); ok && skip > 0 {
+			out += fmt.Sprintf("\nskip:%d", skip)
+		}
 		return out, ""
 	case "find_files":
 		pattern := argString(obj, "pattern", "glob", "query")
+		dirPath := argString(obj, "path", "dir", "directory")
+		// Gaya oh-my-pi: glob ditulis di path bila pattern kosong.
+		if pattern == "" && strings.ContainsAny(dirPath, "*?[") {
+			pattern, dirPath = dirPath, ""
+		}
 		if pattern == "" {
 			return "", missingFieldError(name, "pattern")
 		}
 		out := projectLine(obj) + pattern
-		if p := argString(obj, "path", "dir", "directory"); p != "" {
-			out += "\npath:" + p
+		if dirPath != "" {
+			out += "\npath:" + dirPath
+		}
+		if argBool(obj, "hidden") {
+			out += "\nhidden:true"
 		}
 		if limit, ok := argInt(obj, "limit", "maxResults"); ok && limit > 0 {
 			out += fmt.Sprintf("\nlimit:%d", limit)
 		}
 		return out, ""
 	case "apply_patch":
-		patch := argString(obj, "patchText", "patch", "diff", "content")
+		patch := argString(obj, "patchText", "patch", "diff", "content", "input")
 		if strings.TrimSpace(patch) == "" {
 			return "", missingFieldError(name, "patchText")
 		}
@@ -589,7 +669,19 @@ func convertCodingArgs(name string, obj map[string]any) (string, string) {
 		if strings.TrimSpace(command) == "" {
 			return "", missingFieldError(name, "command")
 		}
-		return projectLine(obj) + command, ""
+		out := projectLine(obj)
+		// Direktif timeout/workdir (gaya shell OpenCode / bash
+		// oh-my-pi) diteruskan sebagai baris awalan; implementasi
+		// run_shell mengurainya sebelum menjalankan perintah.
+		if name == "run_shell" {
+			if timeout, ok := argInt(obj, "timeout"); ok && timeout > 0 {
+				out += fmt.Sprintf("timeout:%d\n", timeout)
+			}
+			if workdir := strings.TrimSpace(argString(obj, "workdir", "cwd")); workdir != "" {
+				out += "workdir:" + workdir + "\n"
+			}
+		}
+		return out + command, ""
 	case "run_build", "run_tests", "run_lint", "format_code", "security_scan":
 		return strings.TrimSpace(projectLine(obj)), ""
 	case "run_server":

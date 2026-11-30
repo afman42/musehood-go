@@ -300,11 +300,203 @@ func applyHunks(content string, hunks []patchHunk) (string, error) {
 	return strings.Join(out, "\n"), nil
 }
 
+// envelopePatchFile adalah satu bagian amplop patch gaya OpenCode /
+// oh-my-pi ("*** Begin Patch" … "*** End Patch"): Add File (baris
+// berawalan '+'), Delete File, atau Update File (hunk "@@" dengan
+// baris berawalan spasi/'-'/'+', opsional "*** Move to:").
+type envelopePatchFile struct {
+	op      string // "add" | "delete" | "update"
+	path    string
+	moveTo  string
+	content string
+	hunks   [][]string
+}
+
+func parseEnvelopePatch(text string) ([]envelopePatchFile, error) {
+	lines := strings.Split(text, "\n")
+	if len(lines) == 0 || strings.TrimSpace(lines[0]) != "*** Begin Patch" {
+		return nil, fmt.Errorf("patch harus diawali \"*** Begin Patch\"")
+	}
+	var files []envelopePatchFile
+	var current *envelopePatchFile
+	var hunk []string
+	flushHunk := func() {
+		if current != nil && hunk != nil {
+			current.hunks = append(current.hunks, hunk)
+			hunk = nil
+		}
+	}
+	flushFile := func() {
+		flushHunk()
+		if current != nil {
+			files = append(files, *current)
+			current = nil
+		}
+	}
+	ended := false
+	for _, line := range lines[1:] {
+		trimmed := strings.TrimSpace(line)
+		switch {
+		case trimmed == "*** End Patch":
+			flushFile()
+			ended = true
+		case strings.HasPrefix(trimmed, "*** Add File:"):
+			flushFile()
+			current = &envelopePatchFile{op: "add", path: strings.TrimSpace(strings.TrimPrefix(trimmed, "*** Add File:"))}
+		case strings.HasPrefix(trimmed, "*** Delete File:"):
+			flushFile()
+			current = &envelopePatchFile{op: "delete", path: strings.TrimSpace(strings.TrimPrefix(trimmed, "*** Delete File:"))}
+		case strings.HasPrefix(trimmed, "*** Update File:"):
+			flushFile()
+			current = &envelopePatchFile{op: "update", path: strings.TrimSpace(strings.TrimPrefix(trimmed, "*** Update File:"))}
+		case strings.HasPrefix(trimmed, "*** Move to:"):
+			if current == nil || current.op != "update" {
+				return nil, fmt.Errorf("\"*** Move to:\" tanpa Update File")
+			}
+			current.moveTo = strings.TrimSpace(strings.TrimPrefix(trimmed, "*** Move to:"))
+		case strings.HasPrefix(trimmed, "@@"):
+			if current == nil || current.op != "update" {
+				return nil, fmt.Errorf("hunk \"@@\" tanpa Update File")
+			}
+			flushHunk()
+			hunk = []string{}
+		default:
+			if current == nil {
+				if trimmed == "" {
+					continue
+				}
+				return nil, fmt.Errorf("baris di luar bagian patch: %q", line)
+			}
+			switch current.op {
+			case "add":
+				if !strings.HasPrefix(line, "+") {
+					return nil, fmt.Errorf("baris Add File harus berawalan '+': %q", line)
+				}
+				if current.content != "" {
+					current.content += "\n"
+				}
+				current.content += line[1:]
+			case "update":
+				if hunk == nil {
+					if trimmed == "" {
+						continue
+					}
+					return nil, fmt.Errorf("baris Update File di luar hunk: %q", line)
+				}
+				if line == "" {
+					hunk = append(hunk, " ")
+				} else if line[0] == ' ' || line[0] == '-' || line[0] == '+' {
+					hunk = append(hunk, line)
+				} else {
+					return nil, fmt.Errorf("baris hunk harus berawalan spasi, '-', atau '+': %q", line)
+				}
+			case "delete":
+				if trimmed != "" {
+					return nil, fmt.Errorf("Delete File tidak boleh punya isi: %q", line)
+				}
+			}
+		}
+	}
+	if !ended {
+		return nil, fmt.Errorf("patch harus diakhiri \"*** End Patch\"")
+	}
+	if len(files) == 0 {
+		return nil, fmt.Errorf("patch kosong")
+	}
+	for _, f := range files {
+		if f.path == "" {
+			return nil, fmt.Errorf("bagian patch tanpa path file")
+		}
+		if f.op == "update" && len(f.hunks) == 0 && f.moveTo == "" {
+			return nil, fmt.Errorf("Update File %q tanpa hunk", f.path)
+		}
+	}
+	return files, nil
+}
+
+// applyEnvelopeHunks menerapkan hunk amplop ke isi file. Baris lama
+// (konteks + '-') dicari mulai dari posisi hunk sebelumnya dengan
+// tingkatan pencocokan oh-my-pi apply_patch: persis, spasi akhir
+// dipangkas, kedua ujung dipangkas, lalu normalisasi Unicode.
+func applyEnvelopeHunks(content string, hunks [][]string) (string, error) {
+	lines := strings.Split(content, "\n")
+	pos := 0
+	for _, hunk := range hunks {
+		var oldSeq, newSeq []string
+		for _, hl := range hunk {
+			if hl == "" {
+				continue
+			}
+			switch hl[0] {
+			case ' ':
+				oldSeq = append(oldSeq, hl[1:])
+				newSeq = append(newSeq, hl[1:])
+			case '-':
+				oldSeq = append(oldSeq, hl[1:])
+			case '+':
+				newSeq = append(newSeq, hl[1:])
+			}
+		}
+		if len(oldSeq) == 0 {
+			// Hunk sisip murni: sisipkan di posisi saat ini.
+			merged := make([]string, 0, len(lines)+len(newSeq))
+			merged = append(merged, lines[:pos]...)
+			merged = append(merged, newSeq...)
+			merged = append(merged, lines[pos:]...)
+			lines = merged
+			pos += len(newSeq)
+			continue
+		}
+		start := findEnvelopeSequence(lines, oldSeq, pos)
+		if start < 0 {
+			return "", fmt.Errorf("konteks hunk tidak ditemukan di file")
+		}
+		merged := make([]string, 0, len(lines)-len(oldSeq)+len(newSeq))
+		merged = append(merged, lines[:start]...)
+		merged = append(merged, newSeq...)
+		merged = append(merged, lines[start+len(oldSeq):]...)
+		lines = merged
+		pos = start + len(newSeq)
+	}
+	return strings.Join(lines, "\n"), nil
+}
+
+// findEnvelopeSequence mencari oldSeq di lines mulai dari from dengan
+// tingkatan pencocokan apply_patch; mengembalikan indeks awal atau -1.
+func findEnvelopeSequence(lines, oldSeq []string, from int) int {
+	tiers := []func(string) string{
+		func(s string) string { return s },
+		func(s string) string { return strings.TrimRight(s, " \t\r") },
+		func(s string) string { return strings.TrimSpace(s) },
+		normalizeEditLine,
+	}
+	for _, norm := range tiers {
+		for i := from; i+len(oldSeq) <= len(lines); i++ {
+			match := true
+			for j := range oldSeq {
+				if norm(lines[i+j]) != norm(oldSeq[j]) {
+					match = false
+					break
+				}
+			}
+			if match {
+				return i
+			}
+		}
+	}
+	return -1
+}
+
 func (a *App) toolApplyPatch(arg string) string {
 	project, rest := parseProjectArg(arg)
 	diff := strings.TrimSpace(rest)
 	if diff == "" {
 		return "Error: diff kosong."
+	}
+	// Format amplop "*** Begin Patch" (OpenCode / oh-my-pi) diterima
+	// selain unified diff git.
+	if strings.HasPrefix(diff, "*** Begin Patch") {
+		return a.toolApplyEnvelopePatch(project, diff)
 	}
 	files, err := parseUnifiedDiff(diff)
 	if err != nil {
@@ -391,6 +583,123 @@ func (a *App) toolApplyPatch(arg string) string {
 		}
 	}
 	_ = dir
+	return fmt.Sprintf("Patch diterapkan ke proyek %q (%s). Snapshot sebelum patch: %s.", project, strings.Join(summary, ", "), snapID)
+}
+
+// toolApplyEnvelopePatch menerapkan patch amplop "*** Begin Patch"
+// secara atomik: semua bagian dihitung dulu terhadap keadaan virtual
+// (bagian berikutnya melihat hasil bagian sebelumnya, pola oh-my-pi),
+// snapshot dibuat, lalu perubahan ditulis.
+func (a *App) toolApplyEnvelopePatch(project, text string) string {
+	files, err := parseEnvelopePatch(text)
+	if err != nil {
+		return "Error: gagal mengurai patch: " + err.Error()
+	}
+	if _, err := a.ensureProject(project); err != nil {
+		return "Error: " + err.Error()
+	}
+	type pendingChange struct {
+		content *string // nil = hapus file
+	}
+	pending := map[string]*pendingChange{}
+	var order []string
+	mark := func(rel string, content *string) {
+		if _, seen := pending[rel]; !seen {
+			order = append(order, rel)
+		}
+		pending[rel] = &pendingChange{content: content}
+	}
+	currentContent := func(rel string) (string, bool, error) {
+		if p, ok := pending[rel]; ok {
+			if p.content == nil {
+				return "", false, nil
+			}
+			return *p.content, true, nil
+		}
+		full, err := a.projectPath(project, rel)
+		if err != nil {
+			return "", false, err
+		}
+		raw, err := os.ReadFile(full)
+		if err != nil {
+			return "", false, nil
+		}
+		return string(raw), true, nil
+	}
+	for _, f := range files {
+		switch f.op {
+		case "add":
+			if _, exists, err := currentContent(f.path); err != nil {
+				return "Error: " + err.Error()
+			} else if exists {
+				return fmt.Sprintf("Error: file baru %q sudah ada. Tidak ada file yang berubah.", f.path)
+			}
+			content := f.content
+			if len(content) > maxProjectFileBytes {
+				return "Error: hasil patch melebihi batas 1 MB per file."
+			}
+			mark(f.path, &content)
+		case "delete":
+			if _, exists, err := currentContent(f.path); err != nil {
+				return "Error: " + err.Error()
+			} else if !exists {
+				return fmt.Sprintf("Error: file %q tidak ditemukan untuk dihapus. Tidak ada file yang berubah.", f.path)
+			}
+			mark(f.path, nil)
+		case "update":
+			content, exists, err := currentContent(f.path)
+			if err != nil {
+				return "Error: " + err.Error()
+			}
+			if !exists {
+				return fmt.Sprintf("Error: file %q tidak ditemukan untuk di-patch. Tidak ada file yang berubah.", f.path)
+			}
+			updated, err := applyEnvelopeHunks(content, f.hunks)
+			if err != nil {
+				return fmt.Sprintf("Error: patch gagal pada %q: %s. Tidak ada file yang berubah.", f.path, err.Error())
+			}
+			if len(updated) > maxProjectFileBytes {
+				return "Error: hasil patch melebihi batas 1 MB per file."
+			}
+			if f.moveTo != "" {
+				if _, destExists, err := currentContent(f.moveTo); err != nil {
+					return "Error: " + err.Error()
+				} else if destExists {
+					return fmt.Sprintf("Error: file tujuan %q sudah ada. Tidak ada file yang berubah.", f.moveTo)
+				}
+				mark(f.moveTo, &updated)
+				mark(f.path, nil)
+			} else {
+				mark(f.path, &updated)
+			}
+		}
+	}
+	snapID, err := a.createSnapshot(project, "auto-patch")
+	if err != nil {
+		return "Error: " + err.Error()
+	}
+	var summary []string
+	for _, rel := range order {
+		p := pending[rel]
+		full, err := a.projectPath(project, rel)
+		if err != nil {
+			return "Error: " + err.Error()
+		}
+		if p.content == nil {
+			_ = os.Remove(full)
+			summary = append(summary, "hapus "+rel)
+			continue
+		}
+		_, statErr := os.Stat(full)
+		if err := writeProjectFile(full, []byte(*p.content)); err != nil {
+			return "Error: gagal menulis hasil patch."
+		}
+		if statErr != nil {
+			summary = append(summary, "tambah "+rel)
+		} else {
+			summary = append(summary, "ubah "+rel)
+		}
+	}
 	return fmt.Sprintf("Patch diterapkan ke proyek %q (%s). Snapshot sebelum patch: %s.", project, strings.Join(summary, ", "), snapID)
 }
 

@@ -70,6 +70,7 @@ Cara bekerja dengan tool:
 - Bila tugas tidak bisa dituntaskan (mis. error berulang atau butuh persetujuan pemilik), katakan dengan jujur bagian mana yang belum selesai; jangan mengklaim beres.
 - Bila permintaan pengguna tidak membutuhkan tool, jawab langsung tanpa tool dan tetap ringkas.
 - Untuk tool koding, argumen boleh ditulis sebagai JSON objek dengan nama field standar (path, content, oldString, newString, replaceAll, offset, limit, pattern, include, command, language, code, project) — format ini paling tidak rawan salah. Contoh: <<TOOL:edit_file>>{"path":"main.py","oldString":"teks lama","newString":"teks baru"}<</TOOL>>. Bila hasil tool berisi "Error: ... Contoh benar: ...", perbaiki panggilanmu persis seperti contoh itu lalu coba lagi.
+- Nama tool gaya OpenCode/oh-my-pi juga diterima sebagai alias: read (=read_file), write (=write_file), edit (=edit_file), bash/shell (=run_shell), grep (=search_code), glob (=find_files), ls (=list_tree), patch (=apply_patch), multi_edit (=edit_many). Rentang baris read boleh inline di path, mis. "main.py:10-20".
 - Selalu baca file (read_file) sebelum mengeditnya; oldString harus cocok tepat satu kali — tambahkan konteks unik bila ambigu, atau pakai replaceAll:true untuk mengganti semua kemunculan.
 
 Tool yang tersedia:
@@ -117,13 +118,13 @@ Tool yang tersedia:
 Tool proyek coding bekerja pada proyek bernama. Awali argumen dengan baris "project:<nama>" untuk memilih proyek (tanpa itu dipakai proyek "default"). Path selalu relatif terhadap folder proyek.
 - create_project: buat proyek baru. Baris 1: nama proyek; baris 2: template (go, node, python, web).
 - list_tree: pohon folder proyek (kedalaman maks 6). JSON: {"project":"default"} atau {"path":"src"} untuk subfolder. Bentuk lama: kosongkan.
-- read_file_lines: baca rentang baris file proyek (hasil bernomor baris, maks 500 baris). JSON: {"path":"main.py","offset":1,"limit":100}. Bentuk lama: baris 1 path, baris 2 (opsional) baris awal, baris 3 (opsional) baris akhir.
+- read_file_lines: baca rentang baris file proyek (hasil bernomor baris, maks 2000 baris). JSON: {"path":"main.py","offset":1,"limit":100} atau selektor inline "main.py:10-20". Bentuk lama: baris 1 path, baris 2 (opsional) baris awal, baris 3 (opsional) baris akhir.
 - move_file: pindah/ganti nama file (tidak menimpa). JSON: {"source":"lama.py","destination":"baru.py"}. Bentuk lama: baris 1 path sumber, baris 2 path tujuan.
 - copy_file: salin file (tidak menimpa). JSON: {"source":"a.py","destination":"b.py"}. Bentuk lama: baris 1 path sumber, baris 2 path tujuan.
 - mkdir: buat folder proyek. JSON: {"path":"src/lib"}. Bentuk lama: path folder.
-- search_code: cari regex (RE2) lintas proyek dengan 2 baris konteks. JSON: {"pattern":"func main","include":"**/*.go","limit":50} (opsional: "path", "literal":true, "caseSensitive":false). Bentuk lama: pola regex saja.
-- find_files: cari file dengan pola glob. JSON: {"pattern":"**/*.go","limit":100}. Bentuk lama: pola glob saja.
-- apply_patch: terapkan unified diff format git (snapshot otomatis dibuat dulu; gagal = tidak ada file berubah). JSON: {"patchText":"--- a/main.py\n+++ b/main.py\n@@ ... @@\n..."}. Bentuk lama: isi diff.
+- search_code: cari regex (RE2) lintas proyek dengan 2 baris konteks. JSON: {"pattern":"func main","include":"**/*.go","limit":50} (opsional: "path", "literal":true, "caseSensitive":false atau "case":false, "skip":N untuk halaman berikutnya). Bentuk lama: pola regex saja.
+- find_files: cari file dengan pola glob. JSON: {"pattern":"**/*.go","limit":100} (opsional: "path", "hidden":true untuk menyertakan file tersembunyi). Bentuk lama: pola glob saja.
+- apply_patch: terapkan patch secara atomik (snapshot otomatis dibuat dulu; gagal = tidak ada file berubah). JSON: {"patchText":"*** Begin Patch\n*** Update File: main.py\n@@\n-print('halo')\n+print('halo dunia')\n*** End Patch"} — format amplop "*** Begin Patch" (Add/Delete/Update File, Move to) atau unified diff git. Bentuk lama: isi patch.
 - edit_many: banyak edit sekaligus (snapshot otomatis dulu). JSON: {"path":"main.py","edits":[{"oldString":"a","newString":"b"}]}. Bentuk lama: blok per file diawali "file:<path>", lalu pasangan <<<OLD>>>/<<<NEW>>>.
 - project_snapshot: kelola snapshot proyek. Argumen: "create [label]", "list", "restore <id>" (persetujuan pemilik), atau "delete <id>".
 - git_commit: commit semua perubahan proyek. Argumen: pesan commit. Memerlukan persetujuan pemilik.
@@ -179,7 +180,7 @@ Gunakan tool hanya bila benar-benar perlu (mis. butuh info terkini dari web atau
 
 const codeToolInstruction = `
 - run_code: jalankan kode di sandbox terisolasi (tanpa jaringan, maks 10 detik). JSON: {"language":"python","code":"print(1+1)"}. Bentuk lama: baris pertama bahasa (python/javascript), baris berikutnya kode. Hasil stdout/stderr dikembalikan kepadamu. Kode yang terdeteksi berbahaya memerlukan persetujuan pemilik sebelum dijalankan.
-- run_shell: jalankan perintah shell sederhana di sandbox yang sama (mis. ls, cat, grep). JSON: {"command":"ls -la","description":"daftar file"}. Bentuk lama: perintah shell saja. Selalu memerlukan persetujuan pemilik.
+- run_shell: jalankan perintah shell sederhana di sandbox yang sama (mis. ls, cat, grep). JSON: {"command":"ls -la","description":"daftar file","timeout":120,"workdir":"subfolder"} (timeout detik bawaan 120 maks 600; workdir subfolder di dalam folder kerja). Bentuk lama: perintah shell saja. Selalu memerlukan persetujuan pemilik.
 - run_build: build proyek di sandbox (go build / npm run build / compileall Python, maks 120 detik). Argumen: kosongkan (atau awalan project:<nama>).
 - run_tests: jalankan tes proyek di sandbox (go test / npm test / pytest, maks 180 detik). Argumen: kosongkan (atau awalan project:<nama>).
 - run_lint: lint proyek (go vet + gofmt -l, py_compile + ruff, eslint bila terpasang). Argumen: kosongkan (atau awalan project:<nama>).
@@ -275,6 +276,32 @@ func truncateToolResult(s string) string {
 		return s[:maxToolResultChars] + "\n…(dipotong)"
 	}
 	return s
+}
+
+// windowRange menghitung jendela 1-based [lo, hi] dari total item
+// untuk offset/limit gaya read OpenCode: start negatif berarti dari
+// akhir (selektor ":-N" oh-my-pi), end -1 berarti sampai akhir, dan
+// jendela dibatasi 2000 item per panggilan.
+func windowRange(start, end, total int) (int, int) {
+	if start < 0 {
+		start = total + start + 1
+	}
+	if start < 1 {
+		start = 1
+	}
+	if start > total {
+		start = total + 1
+	}
+	if end == -1 || end > total {
+		end = total
+	}
+	if end < start {
+		end = start - 1
+	}
+	if end-start+1 > 2000 {
+		end = start + 1999
+	}
+	return start, end
 }
 
 // truncateRunes memotong s ke maksimal max rune (aman UTF-8),
@@ -811,24 +838,47 @@ func (a *App) toolReadFile(arg string) string {
 		return truncateToolResult(string(raw))
 	}
 	// Mode proyek: keluaran bernomor baris dengan offset/limit
-	// (pola read OpenCode/oh-my-pi), maks 500 baris per panggilan.
+	// (pola read OpenCode/oh-my-pi), maks 2000 baris per panggilan.
+	// Direktori dibaca sebagai daftar entri (pola read OpenCode).
 	full, err := a.projectPath(project, lines[0])
 	if err != nil {
 		return "Error: " + err.Error()
 	}
-	start, end := 1, 500
+	start, end := 1, 2000
 	if len(lines) >= 2 {
-		if n, err := strconv.Atoi(lines[1]); err == nil && n >= 1 {
+		if n, err := strconv.Atoi(lines[1]); err == nil && n != 0 {
 			start = n
 		}
 	}
 	if len(lines) >= 3 {
-		if n, err := strconv.Atoi(lines[2]); err == nil && n >= start {
+		if n, err := strconv.Atoi(lines[2]); err == nil && (n == -1 || n >= start) {
 			end = n
 		}
 	}
-	if end-start+1 > 500 {
-		end = start + 499
+	if info, err := os.Stat(full); err == nil && info.IsDir() {
+		entries, err := os.ReadDir(full)
+		if err != nil {
+			return fmt.Sprintf("Error: direktori %q tidak dapat dibaca.", lines[0])
+		}
+		names := make([]string, 0, len(entries))
+		for _, entry := range entries {
+			name := entry.Name()
+			if entry.IsDir() {
+				name += "/"
+			}
+			names = append(names, name)
+		}
+		slices.Sort(names)
+		if len(names) == 0 {
+			return fmt.Sprintf("Direktori %s (proyek %q) kosong.", lines[0], project)
+		}
+		lo, hi := windowRange(start, end, len(names))
+		header := fmt.Sprintf("Direktori %s (proyek %q) entri %d-%d dari %d:", lines[0], project, lo, hi, len(names))
+		result := header + "\n" + strings.Join(names[max(0, lo-1):hi], "\n")
+		if hi < len(names) {
+			result += fmt.Sprintf("\n…(lanjutkan dengan offset=%d untuk entri berikutnya)", hi+1)
+		}
+		return truncateToolResult(result)
 	}
 	raw, err := os.ReadFile(full)
 	if err != nil {
@@ -838,11 +888,20 @@ func (a *App) toolReadFile(arg string) string {
 		return fmt.Sprintf("Error: file %q biner; read_file hanya untuk teks.", lines[0])
 	}
 	all := strings.Split(string(raw), "\n")
+	if start < 0 {
+		start = len(all) + start + 1
+	}
+	if start < 1 {
+		start = 1
+	}
 	if start > len(all) {
 		return fmt.Sprintf("Error: offset %d melebihi jumlah baris file (%d).", start, len(all))
 	}
-	if end > len(all) {
+	if end == -1 || end > len(all) {
 		end = len(all)
+	}
+	if end-start+1 > 2000 {
+		end = start + 1999
 	}
 	var out []string
 	for i := start; i <= end; i++ {
@@ -1235,6 +1294,17 @@ func (a *App) executeCode(ctx context.Context, interpreter, ext, code string) st
 // interpreter di folder kerja sandbox: filesystem di luar folder kerja
 // tidak terlihat, tanpa jaringan, sebagai user nobody.
 func sandboxBwrapArgs(dir, interpreter, name string, timeout time.Duration) []string {
+	return sandboxBwrapArgsWorkdir(dir, interpreter, name, timeout, "")
+}
+
+// sandboxBwrapArgsWorkdir seperti sandboxBwrapArgs, tetapi proses
+// dimulai di subfolder subdir di dalam folder kerja (workdir shell
+// gaya OpenCode). Subdir kosong = akar folder kerja.
+func sandboxBwrapArgsWorkdir(dir, interpreter, name string, timeout time.Duration, subdir string) []string {
+	workdir := "/work"
+	if subdir != "" {
+		workdir = "/work/" + filepath.ToSlash(subdir)
+	}
 	return []string{
 		"--ro-bind", "/usr", "/usr",
 		"--ro-bind", "/lib", "/lib",
@@ -1244,7 +1314,7 @@ func sandboxBwrapArgs(dir, interpreter, name string, timeout time.Duration) []st
 		"--dev", "/dev",
 		"--tmpfs", "/tmp",
 		"--bind", dir, "/work",
-		"--chdir", "/work",
+		"--chdir", workdir,
 		"--unshare-user", "--unshare-ipc", "--unshare-net", "--unshare-uts", "--unshare-cgroup",
 		"--die-with-parent",
 		"--uid", "65534", "--gid", "65534",
@@ -1277,10 +1347,17 @@ func formatCodeOutput(out []byte, err error, timedOut bool, note string) string 
 // folder sandbox, env minimal, batas waktu yang sama, dan batas
 // cgroup lewat systemd-run --scope bila tersedia.
 func (a *App) executeCodeDirect(ctx context.Context, dir, name, interpreter, stdin string) string {
-	runCtx, cancel := context.WithTimeout(ctx, codeTimeout+15*time.Second)
+	return a.executeCodeDirectTimeout(ctx, dir, name, interpreter, stdin, codeTimeout)
+}
+
+// executeCodeDirectTimeout seperti executeCodeDirect dengan batas
+// waktu yang dapat diatur pemanggil (timeout shell gaya OpenCode /
+// bash oh-my-pi).
+func (a *App) executeCodeDirectTimeout(ctx context.Context, dir, name, interpreter, stdin string, timeout time.Duration) string {
+	runCtx, cancel := context.WithTimeout(ctx, timeout+15*time.Second)
 	defer cancel()
 
-	argv := []string{"timeout", fmt.Sprint(int(codeTimeout.Seconds())), interpreter, name}
+	argv := []string{"timeout", fmt.Sprint(int(timeout.Seconds())), interpreter, name}
 	scopeArgs := append([]string{"--quiet", "--scope", "-p", "MemoryMax=256M", "-p", "TasksMax=64", "-p", "CPUQuota=50%"}, argv...)
 	cmd := exec.CommandContext(runCtx, "systemd-run", scopeArgs...)
 	cmd.Dir = dir
@@ -1327,23 +1404,38 @@ func systemdRunUnavailable(out []byte) bool {
 // executeCodeStdin seperti executeCode, tetapi memberi stdin ke proses
 // (dipakai tool kustom javascript, fitur 23).
 func (a *App) executeCodeStdin(ctx context.Context, interpreter, ext, code, stdin string) string {
+	return a.executeCodeStdinOpts(ctx, interpreter, ext, code, stdin, codeTimeout, "")
+}
+
+// executeCodeStdinOpts seperti executeCodeStdin dengan batas waktu
+// dan subfolder kerja yang dapat diatur (timeout/workdir shell gaya
+// OpenCode / bash oh-my-pi). Subdir selalu di dalam folder sandbox.
+func (a *App) executeCodeStdinOpts(ctx context.Context, interpreter, ext, code, stdin string, timeout time.Duration, subdir string) string {
 	dir := a.sandboxDir()
 	if err := os.MkdirAll(dir, 0o777); err != nil {
 		return "Error: gagal membuat folder kerja."
 	}
+	workDir := dir
+	if subdir != "" {
+		workDir = filepath.Join(dir, subdir)
+		if err := os.MkdirAll(workDir, 0o777); err != nil {
+			return "Error: gagal membuat folder kerja."
+		}
+		_ = os.Chmod(workDir, 0o777)
+	}
 	name := "run-" + uuid() + "." + ext
-	full := filepath.Join(dir, name)
+	full := filepath.Join(workDir, name)
 	if err := os.WriteFile(full, []byte(code), 0o644); err != nil {
 		return "Error: gagal menulis berkas kode."
 	}
 	defer os.Remove(full)
 
 	if !a.sandboxAvailable() {
-		return a.executeCodeDirect(ctx, dir, name, interpreter, stdin)
+		return a.executeCodeDirectTimeout(ctx, workDir, name, interpreter, stdin, timeout)
 	}
 
-	bwrapArgs := sandboxBwrapArgs(dir, interpreter, name, codeTimeout)
-	runCtx, cancel := context.WithTimeout(ctx, codeTimeout+15*time.Second)
+	bwrapArgs := sandboxBwrapArgsWorkdir(dir, interpreter, name, timeout, subdir)
+	runCtx, cancel := context.WithTimeout(ctx, timeout+15*time.Second)
 	defer cancel()
 
 	args := append([]string{"--quiet", "--scope", "-p", "MemoryMax=256M", "-p", "TasksMax=64", "-p", "CPUQuota=50%", "bwrap"}, bwrapArgs...)
@@ -1430,7 +1522,73 @@ func normalizeEditLine(line string) string {
 // pencocokan per baris yang dinormalkan; oldText harus unik kecuali
 // replaceAll. Mengembalikan isi baru, jumlah penggantian, dan pesan
 // error yang mengarahkan perbaikan (kosong = sukses).
+//
+// Akhir baris file dipertahankan (pola OpenCode): bila file memakai
+// CRLF, pencocokan dilakukan pada tampilan LF lalu hasil dikembalikan
+// ke CRLF. Bila oldText tidak ditemukan, pesan error menyertakan
+// petunjuk "sudah diterapkan" (newText sudah ada di file) atau baris
+// terdekat di file agar model bisa memperbaiki oldString-nya.
 func applyTextEdit(content, oldText, newText string, replaceAll bool) (string, int, string) {
+	crlf := strings.Contains(content, "\r\n") && !strings.Contains(oldText, "\r\n")
+	work := content
+	if crlf {
+		work = strings.ReplaceAll(content, "\r\n", "\n")
+	}
+	updated, count, errMsg := applyTextEditLF(work, oldText, newText, replaceAll)
+	if errMsg != "" {
+		if strings.Contains(errMsg, "tidak ditemukan") {
+			errMsg += editNotFoundHint(work, oldText, newText)
+		}
+		return "", 0, errMsg
+	}
+	if crlf {
+		updated = strings.ReplaceAll(updated, "\n", "\r\n")
+	}
+	return updated, count, ""
+}
+
+// editNotFoundHint menyusun petunjuk tambahan untuk edit yang gagal
+// karena oldString tidak ditemukan (pola OpenCode): bila newString
+// sudah ada di file, edit mungkin sudah diterapkan; selain itu
+// tampilkan baris-baris terdekat dengan baris pertama oldString.
+func editNotFoundHint(content, oldText, newText string) string {
+	if newText != "" && strings.Contains(content, newText) {
+		return " newString sudah ada di file, jadi edit ini mungkin sudah diterapkan."
+	}
+	firstOld := normalizeEditLine(strings.Split(strings.Trim(oldText, "\n"), "\n")[0])
+	if firstOld == "" {
+		return ""
+	}
+	lines := strings.Split(content, "\n")
+	best, bestScore := -1, 0.0
+	for i, line := range lines {
+		norm := normalizeEditLine(line)
+		if norm == "" {
+			continue
+		}
+		// Skor: rasio awalan bersama terhadap baris terpanjang.
+		common := 0
+		for common < len(norm) && common < len(firstOld) && norm[common] == firstOld[common] {
+			common++
+		}
+		score := float64(common) / float64(max(len(norm), len(firstOld)))
+		if score > bestScore {
+			best, bestScore = i, score
+		}
+	}
+	if best < 0 || bestScore < 0.4 {
+		return ""
+	}
+	start := max(0, best-2)
+	end := min(len(lines), best+10)
+	var shown []string
+	for i := start; i < end && len(shown) < 12; i++ {
+		shown = append(shown, fmt.Sprintf("%d: %s", i+1, truncateRunes(lines[i], 200)))
+	}
+	return " Baris terdekat di file:\n" + strings.Join(shown, "\n")
+}
+
+func applyTextEditLF(content, oldText, newText string, replaceAll bool) (string, int, string) {
 	if oldText == "" {
 		return "", 0, "teks lama (oldString) kosong"
 	}
@@ -1616,18 +1774,82 @@ func (a *App) downloadToSandbox(ctx context.Context, rawURL, name string) string
 	return fmt.Sprintf("File %s terunduh (%d byte).", filepath.Base(full), len(raw))
 }
 
+// parseShellDirectives memisahkan baris direktif awalan run_shell
+// ("project:<nama>" diabaikan — shell selalu di folder sandbox,
+// "timeout:<detik>", "workdir:<subfolder>") dari perintahnya. Gaya
+// parameter shell OpenCode / bash oh-my-pi.
+func parseShellDirectives(arg string) (command string, timeoutSec int, workdir string) {
+	timeoutSec = 120
+	rest := arg
+	for {
+		first, remainder, found := strings.Cut(rest, "\n")
+		line := strings.TrimSpace(first)
+		switch {
+		case strings.HasPrefix(line, "project:"):
+		case strings.HasPrefix(line, "timeout:"):
+			if n, err := strconv.Atoi(strings.TrimSpace(strings.TrimPrefix(line, "timeout:"))); err == nil {
+				timeoutSec = n
+			}
+		case strings.HasPrefix(line, "workdir:"):
+			workdir = strings.TrimSpace(strings.TrimPrefix(line, "workdir:"))
+		default:
+			return rest, timeoutSec, workdir
+		}
+		if !found {
+			return "", timeoutSec, workdir
+		}
+		rest = remainder
+	}
+}
+
+// clampShellTimeout membatasi timeout shell ke 1-600 detik; nilai
+// <= 0 memakai bawaan 120 detik (tidak pernah tanpa batas, demi
+// keamanan sandbox — berbeda dari oh-my-pi yang mengizinkan 0 =
+// tanpa deadline).
+func clampShellTimeout(sec int) time.Duration {
+	if sec <= 0 {
+		sec = 120
+	}
+	if sec > 600 {
+		sec = 600
+	}
+	return time.Duration(sec) * time.Second
+}
+
+// cleanShellWorkdir memvalidasi workdir shell: harus path relatif
+// yang tetap di dalam folder sandbox. Mengembalikan "" untuk akar.
+func cleanShellWorkdir(workdir string) (string, error) {
+	workdir = strings.TrimSpace(workdir)
+	if workdir == "" || workdir == "." {
+		return "", nil
+	}
+	if filepath.IsAbs(workdir) || strings.HasPrefix(workdir, "/") || strings.HasPrefix(workdir, "\\") {
+		return "", fmt.Errorf("workdir harus relatif terhadap folder kerja sandbox")
+	}
+	clean := filepath.Clean(workdir)
+	if clean == ".." || strings.HasPrefix(clean, ".."+string(os.PathSeparator)) {
+		return "", fmt.Errorf("workdir keluar dari folder kerja sandbox")
+	}
+	return clean, nil
+}
+
 func (a *App) toolRunShell(ctx context.Context, s seat, arg string) string {
-	command := strings.TrimSpace(arg)
+	command, timeoutSec, workdirRaw := parseShellDirectives(arg)
+	command = strings.TrimSpace(command)
 	if command == "" {
 		return "Error: perintah shell kosong."
 	}
 	if len(command) > maxSandboxFileBytes {
 		return "Error: perintah terlalu besar (maks 100 KB)."
 	}
+	workdir, err := cleanShellWorkdir(workdirRaw)
+	if err != nil {
+		return "Error: " + err.Error() + "."
+	}
 	if !a.requestApproval(ctx, s, "shell", "", command) {
 		return fmt.Sprintf("Perintah TIDAK dijalankan: pemilik menolak atau tidak menyetujui dalam %d detik.", int(approvalTimeout.Seconds()))
 	}
-	return a.executeCode(ctx, "sh", "sh", command+"\n")
+	return a.executeCodeStdinOpts(ctx, "sh", "sh", command+"\n", "", clampShellTimeout(timeoutSec), workdir)
 }
 
 func (a *App) toolGenerateImage(ctx context.Context, cfg settings, s seat, arg string) (string, string) {
