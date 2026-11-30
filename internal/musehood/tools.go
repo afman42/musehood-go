@@ -344,20 +344,56 @@ func (a *App) chatWithTools(ctx context.Context, cfg settings, s seat, history [
 		}
 	}
 	text, err := chatFn(ctx, cfg, s, history)
+	if err != nil && tools && strings.Contains(err.Error(), "tidak berisi teks") {
+		// Provider membalas 200 tanpa teks sama sekali
+		// (konten kosong): coba sekali lagi sebelum menyerah.
+		if retry, rerr := chatFn(ctx, cfg, s, history); rerr == nil {
+			text, err = retry, nil
+		}
+	}
 	if err != nil {
 		return workerReply{}, err
 	}
 	if !tools {
 		return workerReply{Text: text}, nil
 	}
+	if strings.TrimSpace(text) == "" {
+		// Balasan kosong tanpa error (provider/proxy
+		// mengembalikan konten kosong): coba sekali lagi
+		// sebelum menyerah.
+		if retry, rerr := chatFn(ctx, cfg, s, history); rerr == nil && strings.TrimSpace(retry) != "" {
+			text = retry
+		}
+	}
 	var used []string
 	var calls []toolCallRecord
 	var imageURL string
 	limit := cfg.maxToolRounds()
 	exhausted := true
+	nudges := 0
 	for round := 0; round < limit; round++ {
 		name, arg, found := parseToolBlock(text)
 		if !found {
+			if len(used) > 0 && nudges < 2 && round < limit-1 && announcesContinuation(text) {
+				// Model berhenti di tengah tugas sambil
+				// mengumumkan langkah berikutnya tanpa
+				// memanggil tool: beri dorongan kelanjutan
+				// terbatas agar tugas tuntas dalam balasan
+				// yang sama.
+				history = append(history,
+					gatewayMessage{"assistant", text},
+					gatewayMessage{"user", continuationNudgePrompt},
+				)
+				next, nerr := chatFn(ctx, cfg, s, history)
+				if nerr != nil {
+					log.Printf("dorongan kelanjutan kursi %s gagal: %v", s.Code, nerr)
+					exhausted = false
+					break
+				}
+				text = next
+				nudges++
+				continue
+			}
 			exhausted = false
 			break
 		}
@@ -433,6 +469,45 @@ func toolLimitNote(limit int) string {
 // dimatikan, model wajib menjawab teks saja berisi ringkasan pekerjaan
 // dan sisa tugas.
 const maxStepsPrompt = "PENTING - BATAS PUTARAN TOOL TERCAPAI\n\nBatas maksimum putaran tool untuk balasan ini sudah tercapai. Tool dimatikan sampai pesan pengguna berikutnya. Jawab dengan teks saja.\n\nWAJIB:\n1. JANGAN memanggil tool apa pun\n2. Berikan ringkasan teks pekerjaan yang sudah dilakukan sejauh ini\n3. Sebutkan bagian tugas yang belum selesai (bila ada) dan rekomendasi langkah berikutnya\n\nJawaban teks saja, tanpa blok tool."
+
+// lengthContinuationPrompt adalah pesan sintetik sesudah balasan
+// terpotong batas token output (pola CONTINUE_AFTER_OUTPUT_LIMIT
+// opencode): model melanjutkan sisa pekerjaan dalam potongan yang
+// lebih kecil tanpa mengulang dari awal.
+const lengthContinuationPrompt = "Balasan terakhirmu terpotong karena batas token output (finish_reason: length). Jangan minta maaf, jangan merangkum ulang, dan jangan mengulang yang sudah selesai. Pecah sisa pekerjaan menjadi bagian yang lebih kecil dan lanjutkan sampai tuntas."
+
+// continuationNudgePrompt adalah dorongan kelanjutan terbatas saat
+// model berhenti di tengah tugas sambil mengumumkan langkah
+// berikutnya tanpa memanggil tool.
+const continuationNudgePrompt = "Kamu tadi menyatakan akan melanjutkan langkah berikutnya, tetapi belum memakai tool apa pun. Lanjutkan SEKARANG dengan tool yang sesuai sampai tugas benar-benar tuntas dan hasilnya terverifikasi. Jangan hanya menjelaskan rencana; kerjakan sekarang."
+
+// announcesContinuation mendeteksi teks akhir yang mengumumkan niat
+// melanjutkan langkah berikutnya (tanpa tool call) — pola berhenti
+// di tengah tugas. Konservatif: hanya frasa niat yang jelas di
+// ekor teks, dan bukan bila teks menandai tugas selesai.
+func announcesContinuation(text string) bool {
+	tail := strings.ToLower(strings.TrimSpace(text))
+	if len(tail) > 400 {
+		tail = tail[len(tail)-400:]
+	}
+	for _, done := range []string{"tugas selesai", "telah selesai", "sudah selesai", "selesai dikerjakan", "task complete", "task completed", "all done"} {
+		if strings.Contains(tail, done) {
+			return false
+		}
+	}
+	for _, intent := range []string{
+		"saya lanjut", "saya akan lanjut", "selanjutnya saya", "berikutnya saya",
+		"sekarang saya akan", "saya kerjakan sekarang", "saya jalankan sekarang",
+		"saya cek dulu", "saya periksa dulu", "lanjut ke langkah",
+		"i'll now", "i will now", "next, i'll", "next i'll", "now i'll",
+		"let me now", "i'll continue", "i will continue", "moving on to",
+	} {
+		if strings.Contains(tail, intent) {
+			return true
+		}
+	}
+	return false
+}
 
 func (a *App) sandboxDir() string {
 	return filepath.Join(a.dir, "sandbox")

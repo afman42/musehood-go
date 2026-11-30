@@ -363,13 +363,26 @@ func parseNativeToolCalls(raw []byte) ([]nativeToolCall, string) {
 	return calls, content
 }
 
+// nativeFinishReason membaca finish_reason pilihan pertama dari
+// respons chat completions non-streaming ("" bila tidak ada).
+func nativeFinishReason(raw []byte) string {
+	var obj map[string]any
+	if json.Unmarshal(raw, &obj) != nil {
+		return ""
+	}
+	choice := first(field(obj, "choices"))
+	finish, _ := field(choice, "finish_reason").(string)
+	return finish
+}
+
 // nativeStreamRound menjalankan satu putaran native dengan streaming SSE
 // (pola opencode/oh-my-pi: tool_calls diakumulasi per index stream,
 // argumen JSON digabung sebagai string mentah, konten diteruskan ke
 // onDelta). Provider yang mengabaikan stream:true dan membalas JSON
 // polos tetap ditangani: baris non-SSE digabung lalu diurai seperti
-// respons non-streaming.
-func (a *App) nativeStreamRound(ctx context.Context, target string, body map[string]any, headers map[string]string, onDelta func(partial string)) ([]nativeToolCall, string, int64, int64, error) {
+// respons non-streaming. Nilai keempat adalah finish_reason stream
+// (mis. "length" bila balasan terpotong batas token output).
+func (a *App) nativeStreamRound(ctx context.Context, target string, body map[string]any, headers map[string]string, onDelta func(partial string)) ([]nativeToolCall, string, string, int64, int64, error) {
 	var content strings.Builder
 	var rawLines []string
 	sawSSE := false
@@ -378,6 +391,7 @@ func (a *App) nativeStreamRound(ctx context.Context, target string, body map[str
 	}
 	pendingByIndex := map[int]*pending{}
 	var order []int
+	finishReason := ""
 	promptTokens, completionTokens := int64(0), int64(0)
 	err := a.gatewayStream(ctx, target, body, headers, func(line string) {
 		if !strings.HasPrefix(line, "data:") {
@@ -397,6 +411,9 @@ func (a *App) nativeStreamRound(ctx context.Context, target string, body map[str
 			promptTokens, completionTokens = extractUsage([]byte(payload))
 		}
 		choice := first(field(chunk, "choices"))
+		if fr, _ := field(choice, "finish_reason").(string); fr != "" {
+			finishReason = fr
+		}
 		delta := field(choice, "delta")
 		if delta == nil {
 			delta = field(choice, "message")
@@ -437,12 +454,13 @@ func (a *App) nativeStreamRound(ctx context.Context, target string, body map[str
 		}
 	})
 	if err != nil {
-		return nil, "", 0, 0, err
+		return nil, "", "", 0, 0, err
 	}
 	if !sawSSE {
 		// Provider membalas JSON polos walau diminta streaming.
-		calls, text := parseNativeToolCalls([]byte(strings.Join(rawLines, "\n")))
-		return calls, text, promptTokens, completionTokens, nil
+		joined := []byte(strings.Join(rawLines, "\n"))
+		calls, text := parseNativeToolCalls(joined)
+		return calls, text, nativeFinishReason(joined), promptTokens, completionTokens, nil
 	}
 	var calls []nativeToolCall
 	for _, idx := range order {
@@ -464,9 +482,9 @@ func (a *App) nativeStreamRound(ctx context.Context, target string, body map[str
 		calls = append(calls, nativeToolCall{id: id, name: p.name, arg: arg})
 	}
 	if content.Len() == 0 && len(calls) == 0 {
-		return nil, "", 0, 0, errors.New("Stream native tidak menghasilkan teks atau tool call.")
+		return nil, "", finishReason, 0, 0, errors.New("Stream native tidak menghasilkan teks atau tool call.")
 	}
-	return calls, content.String(), promptTokens, completionTokens, nil
+	return calls, content.String(), finishReason, promptTokens, completionTokens, nil
 }
 
 // chatWithNativeTools menjalankan chat dengan tool-calling native OpenAI.
@@ -509,16 +527,20 @@ func (a *App) chatWithNativeTools(ctx context.Context, cfg settings, s seat, his
 	var calls []toolCallRecord
 	var imageURL string
 	limit := cfg.maxToolRounds()
+	lengthContinuations := 0
+	emptyRetries := 0
+	nudges := 0
 	for round := 0; round <= limit; round++ {
 		start := time.Now()
 		var toolCalls []nativeToolCall
 		var content string
+		var finishReason string
 		var promptTokens, completionTokens int64
 		var err error
 		if stream {
 			// Jalur native streaming (pola opencode/oh-my-pi):
 			// tool_calls diakumulasi dari delta SSE.
-			toolCalls, content, promptTokens, completionTokens, err = a.nativeStreamRound(ctx, target, map[string]any{
+			toolCalls, content, finishReason, promptTokens, completionTokens, err = a.nativeStreamRound(ctx, target, map[string]any{
 				"model": *s.Model, "messages": messages, "tools": defs, "tool_choice": "auto", "stream": true,
 			}, headers, onDelta)
 		} else {
@@ -529,6 +551,7 @@ func (a *App) chatWithNativeTools(ctx context.Context, cfg settings, s seat, his
 			if err == nil {
 				promptTokens, completionTokens = extractUsage(raw)
 				toolCalls, content = parseNativeToolCalls(raw)
+				finishReason = nativeFinishReason(raw)
 			}
 		}
 		if err != nil {
@@ -540,6 +563,27 @@ func (a *App) chatWithNativeTools(ctx context.Context, cfg settings, s seat, his
 			return workerReply{}, true, err
 		}
 		a.recordStat(s, cfg, *s.Model, true, time.Since(start), promptTokens, completionTokens)
+		if finishReason == "length" && lengthContinuations < 2 && round < limit {
+			// Balasan terpotong batas token output (pola
+			// CONTINUE_AFTER_OUTPUT_LIMIT opencode): tool call
+			// yang ikut terpotong TIDAK dijalankan (argumennya
+			// belum tentu utuh — pola oh-my-pi), model diminta
+			// melanjutkan sisa pekerjaan dalam potongan lebih
+			// kecil. Maksimal 2 kelanjutan.
+			if strings.TrimSpace(content) != "" {
+				messages = append(messages, map[string]any{"role": "assistant", "content": content})
+			}
+			messages = append(messages, map[string]any{"role": "user", "content": lengthContinuationPrompt})
+			lengthContinuations++
+			continue
+		}
+		if len(toolCalls) == 0 && strings.TrimSpace(content) == "" && emptyRetries < 1 && round < limit {
+			// Balasan kosong tanpa error (provider/proxy
+			// mengembalikan konten kosong): coba sekali lagi
+			// putaran yang sama sebelum menyerah.
+			emptyRetries++
+			continue
+		}
 		if len(toolCalls) == 0 {
 			// Model menjawab dengan blok tool protokol teks (provider
 			// mengabaikan tools[]): jalankan tool-nya dan lanjutkan
@@ -564,6 +608,19 @@ func (a *App) chatWithNativeTools(ctx context.Context, cfg settings, s seat, his
 					map[string]any{"role": "assistant", "content": content},
 					map[string]any{"role": "user", "content": toolContinuationPrompt(name, result, round == limit-1)},
 				)
+				continue
+			}
+			if !found && len(used) > 0 && nudges < 2 && round < limit && announcesContinuation(content) {
+				// Model berhenti di tengah tugas sambil
+				// mengumumkan langkah berikutnya tanpa
+				// memanggil tool: beri satu dorongan
+				// kelanjutan terbatas agar tugas tuntas
+				// dalam balasan yang sama.
+				messages = append(messages,
+					map[string]any{"role": "assistant", "content": content},
+					map[string]any{"role": "user", "content": continuationNudgePrompt},
+				)
+				nudges++
 				continue
 			}
 			text := stripToolBlocks(content)
@@ -591,7 +648,7 @@ func (a *App) chatWithNativeTools(ctx context.Context, cfg settings, s seat, his
 			)
 			text := ""
 			if stream {
-				_, summary, _, _, serr := a.nativeStreamRound(ctx, target, map[string]any{
+				_, summary, _, _, _, serr := a.nativeStreamRound(ctx, target, map[string]any{
 					"model": *s.Model, "messages": summaryMessages, "stream": true,
 				}, headers, onDelta)
 				if serr == nil {
