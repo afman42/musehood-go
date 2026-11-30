@@ -518,3 +518,10 @@ html.kb-open .action-chips{flex-wrap:nowrap;overflow-x:auto;scrollbar-width:none
 html.kb-open .action-chip{flex:0 0 auto}
 html.kb-open .composer-hint{display:none}
 }
+
+/* Audit desain (skill design-tips): target sentuh ≥44px di perangkat
+   sentuh, dan angka tabular agar jam/angka tidak menggeser teks. */
+@media(hover:none) and (pointer:coarse){
+.action-chip{min-height:44px}
+}
+.message-meta time,.typing-status{font-variant-numeric:tabular-nums}

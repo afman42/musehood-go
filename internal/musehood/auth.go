@@ -191,6 +191,17 @@ func clientIP(r *http.Request) string {
 	return r.RemoteAddr
 }
 
+// requestIsHTTPS melaporkan apakah permintaan datang lewat HTTPS, langsung
+// (TLS) atau di belakang proxy tepercaya (X-Forwarded-Proto). Dipakai untuk
+// flag Secure pada cookie sesi: aktif hanya di HTTPS agar login HTTP lokal
+// (127.0.0.1) tidak rusak.
+func requestIsHTTPS(r *http.Request) bool {
+	if r.TLS != nil {
+		return true
+	}
+	return strings.EqualFold(strings.TrimSpace(r.Header.Get("X-Forwarded-Proto")), "https")
+}
+
 // loginAttempt melacak kegagalan masuk per IP (fitur 28).
 type loginAttempt struct {
 	failures     []time.Time
@@ -295,6 +306,7 @@ func (a *App) login(w http.ResponseWriter, r *http.Request) (int, json.RawMessag
 	http.SetCookie(w, &http.Cookie{
 		Name: sessionCookieName, Value: makeSessionToken(pinHash, expiry),
 		Path: "/", HttpOnly: true, SameSite: http.SameSiteLaxMode,
+		Secure: requestIsHTTPS(r),
 		MaxAge: int(sessionLifetime.Seconds()), Expires: expiry,
 	})
 	pageSession, err := a.newPageSession()
@@ -311,7 +323,8 @@ func (a *App) logout(w http.ResponseWriter, r *http.Request) (int, json.RawMessa
 	a.dropPageSession(r)
 	http.SetCookie(w, &http.Cookie{
 		Name: sessionCookieName, Value: "", Path: "/", HttpOnly: true,
-		SameSite: http.SameSiteLaxMode, MaxAge: -1, Expires: time.Unix(0, 0),
+		SameSite: http.SameSiteLaxMode, Secure: requestIsHTTPS(r),
+		MaxAge: -1, Expires: time.Unix(0, 0),
 	})
 	return 200, mustJSON(map[string]bool{"ok": true}), nil
 }
@@ -341,6 +354,7 @@ func (a *App) setPIN(w http.ResponseWriter, r *http.Request) (int, json.RawMessa
 		http.SetCookie(w, &http.Cookie{
 			Name: sessionCookieName, Value: makeSessionToken(pinHash, expiry),
 			Path: "/", HttpOnly: true, SameSite: http.SameSiteLaxMode,
+			Secure: requestIsHTTPS(r),
 			MaxAge: int(sessionLifetime.Seconds()), Expires: expiry,
 		})
 		pageSession, err := a.newPageSession()

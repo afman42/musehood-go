@@ -1465,17 +1465,11 @@ func formatCodeOutput(out []byte, err error, timedOut bool, note string) string 
 	return truncateToolResult(text + note)
 }
 
-// executeCodeDirect menjalankan kode langsung tanpa bubblewrap (mode
-// cadangan saat user namespace tidak tersedia): direktori kerja
-// folder sandbox, env minimal, batas waktu yang sama, dan batas
-// cgroup lewat systemd-run --scope bila tersedia.
-func (a *App) executeCodeDirect(ctx context.Context, dir, name, interpreter, stdin string) string {
-	return a.executeCodeDirectTimeout(ctx, dir, name, interpreter, stdin, codeTimeout)
-}
-
-// executeCodeDirectTimeout seperti executeCodeDirect dengan batas
-// waktu yang dapat diatur pemanggil (timeout shell gaya OpenCode /
-// bash oh-my-pi).
+// executeCodeDirectTimeout menjalankan kode langsung tanpa bubblewrap (mode
+// cadangan saat user namespace tidak tersedia): direktori kerja folder
+// sandbox, env minimal, batas waktu yang dapat diatur pemanggil (timeout
+// shell gaya OpenCode / bash oh-my-pi), dan batas cgroup lewat
+// systemd-run --scope bila tersedia.
 func (a *App) executeCodeDirectTimeout(ctx context.Context, dir, name, interpreter, stdin string, timeout time.Duration) string {
 	runCtx, cancel := context.WithTimeout(ctx, timeout+15*time.Second)
 	defer cancel()
