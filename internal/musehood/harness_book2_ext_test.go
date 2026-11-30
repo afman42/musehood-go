@@ -33,8 +33,8 @@ func TestShellRuleDecision(t *testing.T) {
 		{"git push origin main", "prompt"}, // awalan "git" saja yang cocok
 		{"rm -rf build", "deny"},
 		{"sudo ls", "deny"},
-		{"ls -la", "prompt"},        // tanpa aturan cocok: perilaku lama
-		{"gitstatus", "prompt"},     // token utuh, bukan potongan kata
+		{"ls -la", "prompt"},    // tanpa aturan cocok: perilaku lama
+		{"gitstatus", "prompt"}, // token utuh, bukan potongan kata
 		{"echo git status", "prompt"},
 	}
 	for _, c := range cases {
