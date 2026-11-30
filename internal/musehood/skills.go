@@ -37,6 +37,10 @@ type skillDef struct {
 	// (~/.claude/skills). Kosong untuk skill yang dibuat di tes.
 	Source string `json:"source,omitempty"`
 	Body   string `json:"-"`
+	// Fingerprint adalah sidik jari isi skill (Book 2 bab 5): 12 hex
+	// pertama SHA-256 badan, diisi parseSkill. Berubah bila isi skill
+	// berubah, sehingga klien bisa mendeteksi skill yang diperbarui.
+	Fingerprint string `json:"fingerprint,omitempty"`
 	// Usage adalah hitungan pemakaian skill (fitur 27), diisi dari
 	// data.SkillUsage saat daftar skill dibaca klien.
 	Usage int `json:"usage,omitempty"`
@@ -96,6 +100,7 @@ func parseSkill(fallbackName string, content string) skillDef {
 		body = body[:maxSkillStoredChars] + "\n…(dipotong)"
 	}
 	skill.Body = body
+	skill.Fingerprint = skillFingerprint(body)
 	return skill
 }
 

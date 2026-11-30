@@ -149,6 +149,12 @@ func (a *App) submitLocked(text, replyTo, imageURL string, att *attachment, room
 		a.data = previous
 		return nil, err
 	}
+	// Peristiwa siklus hidup hook (Book 2 bab 5): pesan pemilik
+	// diterima = user_prompt_submit.
+	a.fireLifecycleHookLocked("message.submit", map[string]any{
+		"room": r.Name,
+		"text": truncateRunes(text, 1000),
+	})
 	a.advanceLocked(j)
 	return j, nil
 }
@@ -360,6 +366,7 @@ func (a *App) finishStepLocked(j *job, s *step, m *message) {
 	}
 	// Webhook + Telegram (fitur 41 & 43).
 	a.notifyCompletedLocked(m)
+	a.notifyErrorLocked(m)
 	m.StatusText = ""
 	j.Index++
 	j.Status = "processing"

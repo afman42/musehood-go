@@ -111,6 +111,7 @@ Tool yang tersedia:
 - ask_question: berhenti dan bertanya kepada pemilik dengan pilihan jawaban; jawaban pemilik menjadi hasil tool. Baris pertama argumen: pertanyaan; baris berikutnya: pilihan jawaban (maks 6). Pemilik juga dapat menjawab bebas.
 - spawn_subagent: mulai sesi anak di ruang baru untuk kursi lain (atau kursimu sendiri) dan lanjutkan pekerjaanmu; hasilnya dibaca dengan check_subagent. Baris pertama argumen (opsional): "seat:<kode kursi>"; baris berikutnya: prompt untuk sesi anak.
 - check_subagent: baca status/hasil sesi anak. Argumen: id ruang atau id pekerjaan dari hasil spawn_subagent.
+- wait_subagent: tunggu sesi anak sampai selesai (maks timeout), lalu baca hasilnya. Argumen: id ruang/id pekerjaan, atau JSON {"id": "...", "timeoutSeconds": 60} (5–300 detik, bawaan 60).
 - browser_open: render halaman web dengan browser Chromium headless (termasuk konten JavaScript) dan kembalikan teksnya. Argumen: URL lengkap (http/https).
 - browser_screenshot: ambil screenshot halaman ter-render; gambar terlampir pada balasanmu. Argumen: URL lengkap (http/https).
 - browser_links: daftar tautan dari halaman ter-render. Argumen: URL lengkap (http/https).
@@ -785,6 +786,8 @@ func (a *App) runToolInner(ctx context.Context, cfg settings, s seat, name, arg 
 		return a.toolSpawnSubagent(ctx, s, arg), ""
 	case "check_subagent":
 		return a.toolCheckSubagent(arg), ""
+	case "wait_subagent":
+		return a.toolWaitSubagent(ctx, arg), ""
 	case "browser_open":
 		return a.toolBrowserOpen(ctx, arg), ""
 	case "browser_screenshot":

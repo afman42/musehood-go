@@ -239,6 +239,7 @@ func (a *App) parallelFinishLocked(j *job, s *step, m *message) {
 	}
 	// Webhook + Telegram (fitur 41 & 43).
 	a.notifyCompletedLocked(m)
+	a.notifyErrorLocked(m)
 	m.StatusText = ""
 	a.parallelRemaining[j]--
 	if a.parallelRemaining[j] <= 0 {
