@@ -238,6 +238,21 @@ type settings struct {
 	// (loop tulis→jalankan→perbaiki→verifikasi). 0/kosong berarti
 	// bawaan defaultMaxToolRounds; rentang aman 1–25.
 	MaxToolRounds int `json:"maxToolRounds,omitempty"`
+	// ShellRules adalah aturan awalan perintah shell (execpolicy-style,
+	// Book 2): perintah yang token awalnya cocok mendapat allow
+	// (hanya perintah sederhana non-berbahaya), prompt (persetujuan
+	// pemilik), atau deny. Tanpa aturan cocok, shell selalu prompt
+	// seperti sebelumnya.
+	ShellRules []shellRule `json:"shellRules,omitempty"`
+	// CrossVerifyEnabled mengizinkan verifikasi wajib tugas kode oleh
+	// kursi pemeriksa terpisah (Book 2 bab 6). Nil berarti AKTIF;
+	// bila tidak ada kursi pemeriksa yang bisa dipakai, verifikasi
+	// kursi penulis berlaku dengan catatan jujur.
+	CrossVerifyEnabled *bool `json:"crossVerifyEnabled,omitempty"`
+	// VerifierSeat adalah kode kursi pemeriksa untuk verifikasi
+	// lintas-kursi. Kosong berarti memakai ReviewerSeat, lalu kursi
+	// integrator.
+	VerifierSeat string `json:"verifierSeat,omitempty"`
 }
 
 func (s settings) responseCacheOn() bool {
@@ -278,6 +293,10 @@ func (s settings) parallelOn() bool {
 
 func (s settings) autoReviewOn() bool {
 	return s.AutoReview != nil && *s.AutoReview
+}
+
+func (s settings) crossVerifyOn() bool {
+	return s.CrossVerifyEnabled == nil || *s.CrossVerifyEnabled
 }
 
 func (s settings) dailySummaryOn() bool {
@@ -385,8 +404,12 @@ type message struct {
 	ToolsUsed []string `json:"toolsUsed,omitempty"`
 	// ToolCalls mencatat detail tiap pemanggilan tool (nama, argumen ringkas,
 	// pratinjau hasil) untuk kartu hasil tool di tampilan.
-	ToolCalls  []toolCallRecord `json:"toolCalls,omitempty"`
-	BestAnswer bool             `json:"bestAnswer,omitempty"`
+	ToolCalls []toolCallRecord `json:"toolCalls,omitempty"`
+	// Rollout adalah catatan persisten balasan ini (putaran, tool,
+	// pemulihan, verifikasi) untuk diperiksa/diputar ulang lewat
+	// /api/rollout (Book 2 bab 3).
+	Rollout    *rolloutRecord `json:"rollout,omitempty"`
+	BestAnswer bool           `json:"bestAnswer,omitempty"`
 	// BranchID adalah branch percakapan pesan ini (fitur 14). Kosong
 	// berarti branch utama "main".
 	BranchID string `json:"branchId,omitempty"`
@@ -514,6 +537,10 @@ type room struct {
 	// subagent (sesi anak dari tool spawn_subagent). Kosong = ruang
 	// biasa. Ruang subagent tidak boleh men-spawn subagent lagi.
 	SubagentOf string `json:"subagentOf,omitempty"`
+	// PendingInputs adalah masukan send_input (tanpa interrupt) yang
+	// menunggu pekerjaan ruang subagent ini selesai; dijalankan satu
+	// per satu sebagai pekerjaan lanjutan.
+	PendingInputs []string `json:"pendingInputs,omitempty"`
 	// Checkpoints adalah titik balik percakapan ruang (checkpoint/
 	// rewind gaya omp): rewind memotong pesan sesudah checkpoint.
 	Checkpoints []roomCheckpoint `json:"checkpoints,omitempty"`
@@ -1775,6 +1802,9 @@ type settingsUpdate struct {
 		OnDemandTools        *bool              `json:"onDemandTools"`
 		MaxToolRounds        *int               `json:"maxToolRounds"`
 		ToolPolicies         *map[string]string `json:"toolPolicies"`
+		ShellRules           *[]shellRule       `json:"shellRules"`
+		CrossVerifyEnabled   *bool              `json:"crossVerifyEnabled"`
+		VerifierSeat         *string            `json:"verifierSeat"`
 		LSPServers           *map[string]string `json:"lspServers"`
 		ClearAPIKey          bool               `json:"clearApiKey"`
 	} `json:"settings"`
@@ -2154,6 +2184,35 @@ func (a *App) updateSettingsLocked(input settingsUpdate) error {
 				}
 			}
 			next.Settings.ToolPolicies = policies
+		}
+		if patch.ShellRules != nil {
+			if len(*patch.ShellRules) > maxShellRules {
+				return problem(400, "Terlalu banyak aturan awalan shell.")
+			}
+			rules := make([]shellRule, 0, len(*patch.ShellRules))
+			for _, rule := range *patch.ShellRules {
+				prefix := normalizeShellCommand(rule.Prefix)
+				decision := strings.TrimSpace(rule.Decision)
+				if prefix == "" || jsLength(prefix) > 200 || strings.Contains(prefix, "\x00") {
+					return problem(400, "Awalan aturan shell tidak valid: "+rule.Prefix)
+				}
+				if decision != "allow" && decision != "prompt" && decision != "deny" {
+					return problem(400, "Keputusan aturan shell harus allow, prompt, atau deny: "+prefix)
+				}
+				rules = append(rules, shellRule{Prefix: prefix, Decision: decision})
+			}
+			next.Settings.ShellRules = rules
+		}
+		if patch.CrossVerifyEnabled != nil {
+			enabled := *patch.CrossVerifyEnabled
+			next.Settings.CrossVerifyEnabled = &enabled
+		}
+		if patch.VerifierSeat != nil {
+			code := strings.TrimSpace(*patch.VerifierSeat)
+			if code != "" && next.findSeat(code) == nil {
+				return problem(400, "Kode kursi pemeriksa tidak dikenal: "+code)
+			}
+			next.Settings.VerifierSeat = code
 		}
 		if patch.LSPServers != nil {
 			if len(*patch.LSPServers) > 20 {

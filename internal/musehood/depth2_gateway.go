@@ -535,9 +535,10 @@ func (a *App) chatWithNativeTools(ctx context.Context, cfg settings, s seat, his
 	if a.responseCacheEnabled() {
 		cacheKey = responseCacheKey(cfg, *s.Model, history)
 		if text, ok := a.cacheGet(cacheKey); ok {
-			return workerReply{Text: text}, true, nil
+			return workerReply{Text: text, Rollout: newRolloutRecord(s, *s.Model, nil, "cache", time.Now())}, true, nil
 		}
 	}
+	rolloutStart := time.Now()
 	target := openAIBase(cfg) + "/v1/chat/completions"
 	headers := map[string]string{"Authorization": "Bearer " + cfg.APIKey}
 	var calls []toolCallRecord
@@ -703,7 +704,11 @@ func (a *App) chatWithNativeTools(ctx context.Context, cfg settings, s seat, his
 			if cacheKey != "" && text != "" && len(state.ToolsUsed) == 0 {
 				a.cachePut(cacheKey, text)
 			}
-			return workerReply{Text: text, ImageURL: imageURL, ToolsUsed: state.ToolsUsed, ToolCalls: calls}, true, nil
+			stopReason := "completed"
+			if found && round >= limit {
+				stopReason = "round-limit"
+			}
+			return workerReply{Text: text, ImageURL: imageURL, ToolsUsed: state.ToolsUsed, ToolCalls: calls, Rollout: newRolloutRecord(s, *s.Model, state, stopReason, rolloutStart)}, true, nil
 		}
 		if round == limit {
 			// Batas putaran habis selagi model masih meminta tool:
@@ -737,7 +742,7 @@ func (a *App) chatWithNativeTools(ctx context.Context, cfg settings, s seat, his
 			if onDelta != nil && text != "" {
 				onDelta(text)
 			}
-			return workerReply{Text: text, ImageURL: imageURL, ToolsUsed: state.ToolsUsed, ToolCalls: calls}, true, nil
+			return workerReply{Text: text, ImageURL: imageURL, ToolsUsed: state.ToolsUsed, ToolCalls: calls, Rollout: newRolloutRecord(s, *s.Model, state, "round-limit", rolloutStart)}, true, nil
 		}
 		assistantCalls := make([]map[string]any, 0, len(toolCalls))
 		for _, call := range toolCalls {

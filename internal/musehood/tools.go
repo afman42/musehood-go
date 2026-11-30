@@ -112,6 +112,7 @@ Tool yang tersedia:
 - spawn_subagent: mulai sesi anak di ruang baru untuk kursi lain (atau kursimu sendiri) dan lanjutkan pekerjaanmu; hasilnya dibaca dengan check_subagent. Baris pertama argumen (opsional): "seat:<kode kursi>"; baris berikutnya: prompt untuk sesi anak.
 - check_subagent: baca status/hasil sesi anak. Argumen: id ruang atau id pekerjaan dari hasil spawn_subagent.
 - wait_subagent: tunggu sesi anak sampai selesai (maks timeout), lalu baca hasilnya. Argumen: id ruang/id pekerjaan, atau JSON {"id": "...", "timeoutSeconds": 60} (5–300 detik, bawaan 60).
+- send_input: kirim masukan ke sesi anak yang sedang berjalan. Argumen JSON {"id": "<id ruang/pekerjaan>", "input": "<teks>", "interrupt": false}; interrupt=false mengantrekan masukan sampai pekerjaan saat ini selesai, interrupt=true membatalkan pekerjaan lama dan langsung menjalankan masukan baru.
 - browser_open: render halaman web dengan browser Chromium headless (termasuk konten JavaScript) dan kembalikan teksnya. Argumen: URL lengkap (http/https).
 - browser_screenshot: ambil screenshot halaman ter-render; gambar terlampir pada balasanmu. Argumen: URL lengkap (http/https).
 - browser_links: daftar tautan dari halaman ter-render. Argumen: URL lengkap (http/https).
@@ -345,6 +346,7 @@ func (a *App) chatWithTools(ctx context.Context, cfg settings, s seat, history [
 			return a.chatStream(ctx, cfg, s, history, onDelta)
 		}
 	}
+	rolloutStart := time.Now()
 	// State lintas-putaran (Book 1 opsi 5): satu struct membawa tugas,
 	// tool dipakai, file diubah, dan status verifikasi antar-putaran.
 	state := &turnState{}
@@ -380,7 +382,7 @@ func (a *App) chatWithTools(ctx context.Context, cfg settings, s seat, history [
 		return workerReply{}, err
 	}
 	if !tools {
-		return workerReply{Text: text}, nil
+		return workerReply{Text: text, Rollout: newRolloutRecord(s, seatModelName(s), state, "completed", rolloutStart)}, nil
 	}
 	if strings.TrimSpace(text) == "" {
 		// Balasan kosong tanpa error (provider/proxy
@@ -550,7 +552,11 @@ func (a *App) chatWithTools(ctx context.Context, cfg settings, s seat, history [
 	if code {
 		finalText = appendVerificationNote(finalText, state)
 	}
-	return workerReply{Text: finalText, ImageURL: imageURL, ToolsUsed: state.ToolsUsed, ToolCalls: calls}, nil
+	stopReason := "completed"
+	if _, _, stillWantsTool := parseToolBlock(text); exhausted && stillWantsTool {
+		stopReason = "round-limit"
+	}
+	return workerReply{Text: finalText, ImageURL: imageURL, ToolsUsed: state.ToolsUsed, ToolCalls: calls, Rollout: newRolloutRecord(s, seatModelName(s), state, stopReason, rolloutStart)}, nil
 }
 
 // toolContinuationPrompt adalah pesan lanjutan sesudah hasil tool:
@@ -788,6 +794,8 @@ func (a *App) runToolInner(ctx context.Context, cfg settings, s seat, name, arg 
 		return a.toolCheckSubagent(arg), ""
 	case "wait_subagent":
 		return a.toolWaitSubagent(ctx, arg), ""
+	case "send_input":
+		return a.toolSendInput(ctx, s, arg), ""
 	case "browser_open":
 		return a.toolBrowserOpen(ctx, arg), ""
 	case "browser_screenshot":
@@ -2071,8 +2079,8 @@ func (a *App) toolRunShell(ctx context.Context, s seat, arg string) string {
 	if err != nil {
 		return "Error: " + err.Error() + "."
 	}
-	if !a.requestApproval(ctx, s, "shell", "", command) {
-		return fmt.Sprintf("Perintah TIDAK dijalankan: pemilik menolak atau tidak menyetujui dalam %d detik.", int(approvalTimeout.Seconds()))
+	if blocked := a.shellApprovalBlocked(ctx, a.settingsSnapshot(), s, command, "Perintah"); blocked != "" {
+		return blocked
 	}
 	return a.executeCodeStdinOpts(ctx, "sh", "sh", command+"\n", "", clampShellTimeout(timeoutSec), workdir)
 }

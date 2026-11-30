@@ -402,6 +402,9 @@ func (a *App) completeJobLocked(j *job) {
 	}
 	// Sesi subagent: posting ringkasan hasil ke ruang induk.
 	a.postSubagentSummaryLocked(j)
+	// Masukan send_input yang diantrekan (tanpa interrupt) dijalankan
+	// sebagai pekerjaan lanjutan di ruang subagent yang sama.
+	a.startPendingSubagentInputLocked(j.RoomID)
 	a.saveJobLocked()
 }
 
@@ -806,6 +809,19 @@ func (a *App) runLocked(j *job, s *step, member seat, m *message, worker bool, r
 				corrected = text
 			}
 		}
+		// Verifikasi lintas-kursi (Book 2 bab 6): tugas kode
+		// diverifikasi kursi pemeriksa terpisah bila tersedia;
+		// hasilnya dicatat ke rollout dan ditempel sebagai catatan
+		// jujur pada balasan.
+		var cross *crossVerifyRecord
+		crossNote := ""
+		if err == nil && !worker && reply.Error == "" && reply.Rollout != nil && reply.Rollout.WroteCode && s.Kind != "image" && s.Kind != "vote" {
+			textForVerify := reply.Text
+			if corrected != "" {
+				textForVerify = corrected
+			}
+			cross, crossNote = a.crossVerifyReply(ctx, member, textForVerify, reply.Rollout)
+		}
 		a.mu.Lock()
 		defer a.mu.Unlock()
 		if ctx.Err() != nil || a.closed {
@@ -834,6 +850,16 @@ func (a *App) runLocked(j *job, s *step, member seat, m *message, worker bool, r
 				for i := range m.ToolCalls {
 					m.ToolCalls[i].Arg = a.redactLocked(m.ToolCalls[i].Arg)
 					m.ToolCalls[i].Result = a.redactLocked(m.ToolCalls[i].Result)
+				}
+				// Rollout persisten balasan ini (Book 2 bab 3) +
+				// hasil verifikasi lintas-kursi bila dijalankan.
+				m.Rollout = reply.Rollout
+				if m.Rollout != nil && cross != nil {
+					cross.Summary = a.redactLocked(cross.Summary)
+					m.Rollout.CrossVerify = cross
+				}
+				if crossNote != "" {
+					m.Text = a.redactLocked(strings.TrimSpace(m.Text + "\n\n" + crossNote))
 				}
 				if !worker && s.Kind == "image" {
 					m.Text = a.redactLocked("Gambar untuk " + a.data.Owner.Name + ": " + reply.Text)

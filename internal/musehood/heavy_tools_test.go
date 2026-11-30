@@ -188,6 +188,7 @@ func TestHeavyAllBuiltinTools(t *testing.T) {
 		{"spawn_subagent", "seat:M01\nHalo subagent uji", "Sesi subagent dimulai", "", "Error"},
 		{"check_subagent", "id-tidak-ada", "tidak ditemukan", "", "Error"},
 		{"wait_subagent", "id-tidak-ada", "tidak ditemukan", "", "Error"},
+		{"send_input", `{"id":"id-tidak-ada","input":"halo"}`, "tidak ditemukan", "", "Error"},
 		{"execute", "console.log(\"halo execute\")", "halo execute", "", "Error"},
 		{"worktree_create", "project:uji-proyek\ncabang-a", "belum punya commit", "project:uji-proyek\nNama Buruk", "Error"},
 		{"worktree_list", "project:uji-proyek", "Worktree proyek", "project:Nama Buruk", "Error"},

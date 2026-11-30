@@ -517,7 +517,7 @@ func (a *App) api(w http.ResponseWriter, r *http.Request) (int, json.RawMessage,
 	path := r.URL.Path
 	var want string
 	switch path {
-	case "/api/state", "/api/queue/muse", "/api/stats", "/api/search", "/api/skills", "/api/tools", "/api/tool-log", "/api/personas", "/api/update/check", "/api/roles", "/api/memories":
+	case "/api/state", "/api/queue/muse", "/api/stats", "/api/search", "/api/skills", "/api/tools", "/api/tool-log", "/api/personas", "/api/update/check", "/api/roles", "/api/memories", "/api/rollout", "/api/rollouts":
 		want = http.MethodGet
 	case "/api/providers", "/api/rooms", "/api/presets", "/api/scheduled", "/api/templates", "/api/chains", "/api/mcp-servers":
 		if r.Method != http.MethodGet && r.Method != http.MethodPost {
@@ -949,6 +949,68 @@ func (a *App) api(w http.ResponseWriter, r *http.Request) (int, json.RawMessage,
 	case "/api/stats":
 		return a.respondLocked(200, func() (any, error) {
 			return map[string]any{"stats": a.statsWithCostLocked(), "cacheHits": a.cacheHitCount(), "reactions": a.reactionsStatsLocked(), "ratings": a.ratingsStatsLocked()}, nil
+		})
+	case "/api/rollout":
+		messageID := r.URL.Query().Get("messageId")
+		return a.respondLocked(200, func() (any, error) {
+			m := a.findMessageLocked(messageID)
+			if m == nil {
+				return nil, problem(404, "Pesan tidak ditemukan.")
+			}
+			if m.Rollout == nil {
+				return nil, problem(404, "Pesan ini tidak punya rollout (balasan lama atau tanpa loop tool).")
+			}
+			return map[string]any{"messageId": m.ID, "rollout": m.Rollout, "toolCalls": m.ToolCalls, "replay": rolloutReplayText(m)}, nil
+		})
+	case "/api/rollouts":
+		roomID := r.URL.Query().Get("roomId")
+		limit := 50
+		if raw := r.URL.Query().Get("limit"); raw != "" {
+			if n, err := strconv.Atoi(raw); err == nil && n > 0 {
+				limit = n
+			}
+		}
+		if limit > 200 {
+			limit = 200
+		}
+		return a.respondLocked(200, func() (any, error) {
+			type entry struct {
+				MessageID   string `json:"messageId"`
+				RoomID      string `json:"roomId"`
+				CreatedAt   string `json:"createdAt"`
+				Seat        string `json:"seat"`
+				SeatName    string `json:"seatName,omitempty"`
+				Model       string `json:"model,omitempty"`
+				Rounds      int    `json:"rounds"`
+				StopReason  string `json:"stopReason"`
+				ToolsUsed   int    `json:"toolsUsed"`
+				WroteCode   bool   `json:"wroteCode"`
+				Verified    bool   `json:"verified"`
+				VerifyOK    bool   `json:"verifyOk"`
+				CrossVerify string `json:"crossVerify,omitempty"`
+			}
+			entries := []entry{}
+			for i := len(a.data.Messages) - 1; i >= 0 && len(entries) < limit; i-- {
+				m := a.data.Messages[i]
+				if m.Rollout == nil {
+					continue
+				}
+				if roomID != "" && m.RoomID != roomID {
+					continue
+				}
+				e := entry{
+					MessageID: m.ID, RoomID: m.RoomID, CreatedAt: m.CreatedAt,
+					Seat: m.Rollout.Seat, SeatName: m.Rollout.SeatName, Model: m.Rollout.Model,
+					Rounds: m.Rollout.Rounds, StopReason: m.Rollout.StopReason,
+					ToolsUsed: len(m.Rollout.ToolsUsed), WroteCode: m.Rollout.WroteCode,
+					Verified: m.Rollout.Verified, VerifyOK: m.Rollout.VerifyOK,
+				}
+				if m.Rollout.CrossVerify != nil {
+					e.CrossVerify = m.Rollout.CrossVerify.Verdict
+				}
+				entries = append(entries, e)
+			}
+			return map[string]any{"rollouts": entries}, nil
 		})
 	case "/api/search":
 		query := r.URL.Query()

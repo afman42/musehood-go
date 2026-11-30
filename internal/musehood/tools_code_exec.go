@@ -668,9 +668,10 @@ func (a *App) toolRunServer(ctx context.Context, s seat, arg string) string {
 	if !a.sandboxAvailable() {
 		// Mode cadangan: perintah server bebas (sh -c) berjalan
 		// langsung sebagai user server → persetujuan pemilik wajib
-		// (pola yang sama dengan run_shell).
-		if !a.requestApproval(ctx, s, "shell", "", command) {
-			return fmt.Sprintf("Server TIDAK dijalankan: sandbox bubblewrap tidak tersedia di server ini sehingga perintah server memerlukan persetujuan pemilik, dan pemilik menolak atau tidak menyetujui dalam %d detik.", int(approvalTimeout.Seconds()))
+		// (pola yang sama dengan run_shell, termasuk aturan awalan
+		// shell pemilik).
+		if blocked := a.shellApprovalBlocked(ctx, a.settingsSnapshot(), s, command, "Server"); blocked != "" {
+			return blocked
 		}
 		cmd = exec.Command("sh", "-c", command)
 		cmd.Dir = dir

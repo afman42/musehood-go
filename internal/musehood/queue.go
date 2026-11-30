@@ -26,6 +26,7 @@ type workerReply struct {
 	Error     string           `json:"error,omitempty"`
 	ToolsUsed []string         `json:"toolsUsed,omitempty"`
 	ToolCalls []toolCallRecord `json:"toolCalls,omitempty"`
+	Rollout   *rolloutRecord   `json:"rollout,omitempty"`
 }
 
 func (a *App) queuePath(folder, id string) string {
