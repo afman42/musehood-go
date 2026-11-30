@@ -533,9 +533,35 @@ func (a *App) sandboxPath(name string) (string, error) {
 // (generate_image), selain itu kosong.
 func (a *App) runTool(ctx context.Context, cfg settings, s seat, name, arg string, code bool) (string, string) {
 	start := time.Now()
+	a.fireToolHook(cfg, "tool.pre", s, name, arg, "", 0)
 	result, image := a.runToolInner(ctx, cfg, s, name, arg, code)
+	a.fireToolHook(cfg, "tool.post", s, name, arg, result, time.Since(start))
 	a.recordToolLog(s, name, arg, result, time.Since(start))
 	return result, image
+}
+
+// fireToolHook mengirim peristiwa webhook tool.pre/tool.post bila
+// settings.ToolHooks + webhook aktif (fire-and-forget).
+func (a *App) fireToolHook(cfg settings, event string, s seat, name, arg, result string, duration time.Duration) {
+	if cfg.ToolHooks == nil || !*cfg.ToolHooks {
+		return
+	}
+	if cfg.WebhookEnabled == nil || !*cfg.WebhookEnabled || cfg.WebhookURL == "" {
+		return
+	}
+	payload := map[string]any{
+		"event": event,
+		"seat":  s.Code,
+		"tool":  name,
+		"arg":   truncateRunes(arg, 1000),
+		"time":  now(),
+	}
+	if event == "tool.post" {
+		payload["result"] = truncateRunes(result, 1000)
+		payload["durationMs"] = duration.Milliseconds()
+	}
+	url := cfg.WebhookURL
+	a.wg.Go(func() { a.fireWebhook(url, payload) })
 }
 
 const maxToolLogEntries = 500

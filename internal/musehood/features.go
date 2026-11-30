@@ -557,6 +557,13 @@ func (a *App) backup(w http.ResponseWriter, r *http.Request) {
 				}
 				servers[i].Env = env
 			}
+			if len(servers[i].Headers) > 0 {
+				headers := make(map[string]string, len(servers[i].Headers))
+				for key := range servers[i].Headers {
+					headers[key] = ""
+				}
+				servers[i].Headers = headers
+			}
 		}
 		d.Settings.MCPServers = servers
 	}
@@ -640,6 +647,18 @@ func (a *App) restore(w http.ResponseWriter, r *http.Request) {
 				if old.Name == incoming.Settings.MCPServers[i].Name {
 					if oldValue, ok := old.Env[key]; ok {
 						incoming.Settings.MCPServers[i].Env[key] = oldValue
+					}
+				}
+			}
+		}
+		for key, value := range incoming.Settings.MCPServers[i].Headers {
+			if value != "" {
+				continue
+			}
+			for _, old := range a.data.Settings.MCPServers {
+				if old.Name == incoming.Settings.MCPServers[i].Name {
+					if oldValue, ok := old.Headers[key]; ok {
+						incoming.Settings.MCPServers[i].Headers[key] = oldValue
 					}
 				}
 			}

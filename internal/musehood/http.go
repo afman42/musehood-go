@@ -1010,7 +1010,32 @@ func (a *App) api(w http.ResponseWriter, r *http.Request) (int, json.RawMessage,
 		if err := readObject(w, r, &body); err != nil {
 			return 0, nil, err
 		}
+		if body.TemplateID == "" {
+			// @file + !cmd ala opencode/pi diperluas sebelum masuk
+			// antrean (di luar kunci: !cmd menjalankan proses).
+			body.Text = a.expandOwnerMessage(r.Context(), body.Text)
+		}
 		return a.respondLocked(202, func() (any, error) {
+			if body.TemplateID == "" {
+				// Slash command: /<nama-template> <teks> menjalankan
+				// template diskusi bernama itu (padanan custom
+				// commands opencode/pi untuk chat multi-kursi).
+				if strings.HasPrefix(strings.TrimSpace(body.Text), "/") {
+					name, rest, _ := strings.Cut(strings.TrimSpace(strings.TrimPrefix(strings.TrimSpace(body.Text), "/")), " ")
+					for _, t := range a.data.Templates {
+						if strings.EqualFold(t.Name, name) {
+							if strings.TrimSpace(rest) == "" {
+								return nil, problem(400, "Slash command /"+name+" butuh teks sesudahnya.")
+							}
+							j, err := a.submitTemplateLocked(rest, body.RoomID, t.ID)
+							if err != nil {
+								return nil, err
+							}
+							return a.jobResponseLocked(j), nil
+						}
+					}
+				}
+			}
 			if body.TemplateID != "" {
 				j, err := a.submitTemplateLocked(body.Text, body.RoomID, body.TemplateID)
 				if err != nil {

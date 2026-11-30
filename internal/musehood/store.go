@@ -183,6 +183,10 @@ type settings struct {
 	// kursi selesai (fitur 41). Nil berarti MATI.
 	WebhookURL     string `json:"webhookUrl,omitempty"`
 	WebhookEnabled *bool  `json:"webhookEnabled,omitempty"`
+	// ToolHooks mengaktifkan peristiwa webhook tool.pre/tool.post di
+	// sekitar setiap panggilan tool (padanan hooks pre/post tool
+	// opencode/pi untuk arsitektur chat). Nil berarti MATI.
+	ToolHooks *bool `json:"toolHooks,omitempty"`
 	// APIToken adalah token API eksternal (fitur 42). Tidak pernah
 	// dikirim ke klien lewat state; hanya ditampilkan sekali saat dibuat.
 	APIToken string `json:"apiToken,omitempty"`
@@ -1598,6 +1602,13 @@ func (a *App) stateLocked() any {
 				}
 				servers[i].Env = env
 			}
+			if len(servers[i].Headers) > 0 {
+				headers := make(map[string]string, len(servers[i].Headers))
+				for key := range servers[i].Headers {
+					headers[key] = ""
+				}
+				servers[i].Headers = headers
+			}
 		}
 		d.Settings.MCPServers = servers
 	}
@@ -1697,6 +1708,7 @@ type settingsUpdate struct {
 		ParallelMode         *bool              `json:"parallelMode"`
 		WebhookURL           *string            `json:"webhookUrl"`
 		WebhookEnabled       *bool              `json:"webhookEnabled"`
+		ToolHooks            *bool              `json:"toolHooks"`
 		TelegramBotToken     *string            `json:"telegramBotToken"`
 		TelegramChatID       *string            `json:"telegramChatId"`
 		TelegramEnabled      *bool              `json:"telegramEnabled"`
@@ -1981,6 +1993,10 @@ func (a *App) updateSettingsLocked(input settingsUpdate) error {
 		if patch.WebhookEnabled != nil {
 			enabled := *patch.WebhookEnabled
 			next.Settings.WebhookEnabled = &enabled
+		}
+		if patch.ToolHooks != nil {
+			enabled := *patch.ToolHooks
+			next.Settings.ToolHooks = &enabled
 		}
 		if patch.TelegramBotToken != nil && *patch.TelegramBotToken != "" {
 			token := strings.TrimSpace(*patch.TelegramBotToken)

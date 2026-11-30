@@ -263,6 +263,13 @@ const nativeToolNote = "\n\nKamu dapat memakai tool yang disediakan lewat mekani
 // (pola OpenCode/oh-my-pi: path, content, oldString, pattern, …);
 // tool lain memakai parameter tunggal "arg".
 func nativeToolDefinitions(instructions string) []map[string]any {
+	return nativeToolDefinitionsMCP(instructions, nil)
+}
+
+// nativeToolDefinitionsMCP sama seperti nativeToolDefinitions, tetapi
+// tool MCP memakai inputSchema asli dari servernya (bukan skema
+// generik {arg}) bila tersedia.
+func nativeToolDefinitionsMCP(instructions string, mcpSchemas map[string]json.RawMessage) []map[string]any {
 	defs := []map[string]any{}
 	for _, line := range strings.Split(instructions, "\n") {
 		if !strings.HasPrefix(line, "- ") {
@@ -273,6 +280,15 @@ func nativeToolDefinitions(instructions string) []map[string]any {
 			continue
 		}
 		params, ok := codingToolSchemas[name]
+		if !ok {
+			if schema, has := mcpSchemas[name]; has && len(schema) > 0 {
+				var parsed map[string]any
+				if json.Unmarshal(schema, &parsed) == nil && parsed != nil {
+					params = parsed
+					ok = true
+				}
+			}
+		}
 		if !ok {
 			params = map[string]any{
 				"type": "object",
@@ -495,7 +511,7 @@ func (a *App) chatWithNativeTools(ctx context.Context, cfg settings, s seat, his
 	if s.Model == nil || *s.Model == "" {
 		return workerReply{}, false, nil
 	}
-	defs := nativeToolDefinitions(a.buildToolInstructions(code, s, cfg.MCPServers, cfg.onDemandOn()))
+	defs := nativeToolDefinitionsMCP(a.buildToolInstructions(code, s, cfg.MCPServers, cfg.onDemandOn()), a.mcpNativeSchemas(cfg.MCPServers))
 	if len(defs) == 0 {
 		return workerReply{}, false, nil
 	}
