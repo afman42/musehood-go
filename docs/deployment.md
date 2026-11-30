@@ -4,7 +4,7 @@ Bagian dari dokumentasi [Musehood Go](../README.md): cara memasang, menjalankan,
 
 ## Instalasi dari rilis (binary)
 
-Binary mandiri: frontend tertanam di dalamnya, konfigurasi diatur lewat UI Pengaturan (tersimpan di `data.json` pada direktori data). Tidak ada file config wajib. Unduh arsip untuk OS/arsitektur Anda dari [rilis v1.12.6](https://github.com/afman42/musehood-go/releases/tag/v1.12.6), ekstrak, lalu jalankan. Verifikasi unduhan dengan `SHA256SUMS.txt` di rilis yang sama.
+Binary mandiri: frontend tertanam di dalamnya, konfigurasi diatur lewat UI Pengaturan (tersimpan di `data.json` pada direktori data). Tidak ada file config wajib. Unduh arsip untuk OS/arsitektur Anda dari [rilis v1.12.7](https://github.com/afman42/musehood-go/releases/tag/v1.12.7), ekstrak, lalu jalankan. Verifikasi unduhan dengan `SHA256SUMS.txt` di rilis yang sama.
 
 | OS | Arsip (contoh amd64) | Ekstrak | Jalankan |
 | --- | --- | --- | --- |
@@ -23,7 +23,7 @@ Sesudah jalan, buka **http://127.0.0.1:3001**. Opsi host/port/data: lihat [Flag 
 Image dibangun lokal dari `Dockerfile` (tidak di-push ke Docker Hub):
 
 ```sh
-VERSION=v1.12.6 docker compose up -d --build
+VERSION=v1.12.7 docker compose up -d --build
 ```
 
 Buka **http://127.0.0.1:3001**. Data persisten di volume `musehood-data`. Tool kode (`run_code`/`run_shell`/`run_build`/`run_tests`/`run_server`) memakai bubblewrap di dalam container — aktifkan `privileged: true` di `docker-compose.yml` agar sandbox bekerja; tanpa itu tool kode jatuh ke **mode cadangan** (eksekusi berjalan tanpa isolasi bwrap dan selalu butuh persetujuan pemilik — lihat [Sandbox kode](#sandbox-kode-bubblewrap--mode-cadangan)), fitur chat lain tetap jalan.

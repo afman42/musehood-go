@@ -350,6 +350,18 @@ Rilis v1.12.6 (30 Nov 2026) menyamakan sistem skill dan MCP dengan OpenCode/pi s
 - **Tool `send_input`** (ke-118): masukan ke sesi subagent yang sedang berjalan — diantrekan sampai pekerjaan selesai, atau menyela (`interrupt:true`) pekerjaan lama dengan status jujur.
 - **Verifikasi lintas-kursi** (`settings.crossVerifyEnabled` bawaan aktif, `settings.verifierSeat`): tugas kode diverifikasi kursi pemeriksa terpisah (putusan `PUTUSAN: OK/GAGAL`, dicatat di rollout + catatan pada balasan). Bila tidak ada pemeriksa yang bisa dipakai, verifikasi kursi penulis berlaku dengan catatan jujur.
 
+### v1.12.7 (30 Nov 2026)
+
+Rilis v1.12.7 merangkum pekerjaan sesudah v1.12.6 (detail di bagian-bagian di atas dan `docs/harness-book1.md`/`docs/harness-book2.md`):
+
+- **UI mobile ringkas**: tombol aksi satu baris bisa digeser (target sentuh ≥44px), textarea pendek yang tumbuh terbatas, daftar pesan mendapat ruang terbesar; fokus input tidak melompat saat keyboard virtual terbuka dan tidak tertutup sesudah kirim; 25 aturan `:hover` dibungkus `@media(hover:hover)` agar tidak lengket di HP. Palet teal + font Plus Jakarta Sans (self-host, kontras ≥4,5:1 terang+gelap).
+- **`run_tests` dengan fallback berjenjang**: deteksi berkas tes Node (`*.test.mjs|js|cjs`, folder `test/`/`tests/`/`__tests__/`) → `node --test`; skrip `test` tanpa npm → deteksi berkas; Node <18 → runner di `node_modules/.bin` atau jalankan berkas langsung; pytest tidak ada → `python3`. Error menyebut pola yang dicoba + versi Node terdeteksi.
+- **Harness Book 1 + 5 opsi lanjutan**: budget konteks 100.000 karakter, budget token per lapisan prompt, reactive compact saat prompt-too-long (ringkas, potong sebagai fallback), circuit breaker kompaksi, fase verifikasi terpisah yang wajib untuk tugas kode, state `turnState` lintas-putaran, propagasi abort induk→subagent.
+- **Harness Book 2 + 4 opsi lanjutan**: penanda fragmen konteks `<context-fragment source precedence>`, peristiwa webhook `message.submit`/`message.error`, fingerprint skill SHA-256, tool `wait_subagent` dan `send_input` (total **118 tool bawaan**), rollout persisten per balasan (`GET /api/rollout`, `GET /api/rollouts`), aturan awalan perintah shell (`settings.shellRules`), verifikasi lintas-kursi oleh kursi pemeriksa terpisah.
+- **Render Markdown lengkap**: semua sintaks dasar ter-render di bubble chat — tabel GFM, daftar bersarang + checkbox, gambar, autolink, `__bold__`, backtick ganda, heading setext, blok kode indentasi, fence `~~~`; HTML mentah tetap teks dan skema berbahaya tetap ditolak.
+- **Aturan ossrules**: `AGENTS.md` kini memuat tabel validasi per jenis perubahan, aturan budget konteks, daftar file generated + perintah rebuild, 7 larangan "never" dengan alternatif, dan ratchet (`scripts/ratchet.sh` + workflow CI: coverage ≥81,8% dan file >1.900 baris tidak boleh naik).
+- **Cookie sesi `Secure`** saat HTTPS, dan banner pertanyaan tidak lagi menimpa composer di layar sempit.
+
 ## PWA, tema, dan bahasa
 
 - **PWA**: aplikasi dapat di-install (manifest + ikon 192/512 + service worker `musehood-v2`). Service worker meng-cache shell aplikasi, menyimpan snapshot `/api/state` untuk mode offline, dan memakai network-first untuk `/api/` sehingga data selalu segar; pesan yang ditulis saat offline masuk antrean lokal dan terkirim saat koneksi kembali.

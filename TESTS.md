@@ -806,3 +806,14 @@ Periksa dengan `bash scripts/ratchet.sh` (baris file) atau
 `go tool cover -func`). Skrip exit 1 bila memburuk. Workflow GitHub
 `.github/workflows/ratchet.yml` menjalankan pemeriksaan baris file pada
 tiap push/PR. Aturan lengkap di `AGENTS.md` bagian "Ratchet".
+
+## Rilis v1.12.7 (30 Nov 2026)
+
+Dirilis sebagai **v1.12.7** (30 Nov 2026), merangkum pekerjaan sesudah
+v1.12.6: UI mobile ringkas + perbaikan fokus input, `run_tests`
+fallback berjenjang, Harness Book 1 + 5 opsi lanjutan, Harness
+Book 2 + 4 opsi lanjutan (rollout, aturan awalan shell, `send_input`,
+verifikasi lintas-kursi; 118 tool), render Markdown sintaks dasar
+lengkap, palet teal + Plus Jakarta Sans, aturan ossrules di
+`AGENTS.md` + ratchet. Bukti per fitur ada di bagian masing-masing
+di atas; suite penuh hijau sebelum rilis.
