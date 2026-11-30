@@ -81,6 +81,44 @@ test('MessageBubble: teks Markdown dirender (bold, daftar, kutipan, kode)', asyn
   assert.match(html, /&lt;b>mentah&lt;\/b>/);
 });
 
+test('MessageBubble: tabel Markdown ter-render sebagai table', async () => {
+  const raw = await renderComponent('MessageBubble', {
+    ...bubbleProps,
+    message: { ...baseMessage, text: '| File | Status |\n|------|--------|\n| `a.js` | **200** |\n| b.js | 404 |' },
+  });
+  const html = raw.replace(/<!--[^>]*-->/g, '');
+  assert.match(html, /<table class="md-table">/);
+  assert.match(html, /<th>File<\/th>/);
+  assert.match(html, /<td><code class="md-inline-code">a\.js<\/code><\/td>/);
+  assert.match(html, /<td><strong>200<\/strong><\/td>/);
+  assert.ok(!html.includes('| File |'), 'sintaks tabel mentah tidak boleh tampil');
+});
+
+test('MessageBubble: daftar bersarang, checkbox, dan nomor awal ol', async () => {
+  const raw = await renderComponent('MessageBubble', {
+    ...bubbleProps,
+    message: { ...baseMessage, text: '3. **Induk**\n   - anak satu\n   - anak dua\n4. Berikutnya\n\n- [x] selesai\n- [ ] belum' },
+  });
+  const html = raw.replace(/<!--[^>]*-->/g, '');
+  assert.match(html, /<ol class="md-list" start="3">/);
+  assert.match(html, /<li><strong>Induk<\/strong><ul class="md-list"><li>anak satu<\/li><li>anak dua<\/li><\/ul><\/li>/);
+  assert.match(html, /<input class="md-check" type="checkbox" disabled="" checked=""/);
+  assert.match(html, /<input class="md-check" type="checkbox" disabled="" aria-label="Belum selesai"/);
+});
+
+test('MessageBubble: gambar, autolink, heading setext, hr', async () => {
+  const raw = await renderComponent('MessageBubble', {
+    ...bubbleProps,
+    message: { ...baseMessage, text: 'Judul Setext\n============\n\n![logo](https://example.com/logo.png)\n\nLihat https://example.com/docs dan [situs](https://example.com "Judul")\n\n- - -' },
+  });
+  const html = raw.replace(/<!--[^>]*-->/g, '');
+  assert.match(html, /<p class="md-h md-h1">Judul Setext<\/p>/);
+  assert.match(html, /<img class="md-img" src="https:\/\/example\.com\/logo\.png" alt="logo"/);
+  assert.match(html, /<a href="https:\/\/example\.com\/docs"[^>]*>https:\/\/example\.com\/docs<\/a>/);
+  assert.match(html, /<a href="https:\/\/example\.com" title="Judul"[^>]*>situs<\/a>/);
+  assert.match(html, /<hr class="md-hr"\/?>/);
+});
+
 test('MessageBubble: blok kode ter-render sebagai pre (polos di SSR)', async () => {
   const raw = await renderComponent('MessageBubble', {
     ...bubbleProps,

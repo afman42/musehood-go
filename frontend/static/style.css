@@ -278,6 +278,16 @@ html.dark .md-quote{color:#b7cbb4;border-left-color:#3f5c46}
 .md-list:last-child{margin-bottom:0}
 .md-list li{margin:2px 0}
 .md-hr{border:0;border-top:1px solid var(--line);margin:12px 0}
+.md-table-wrap{overflow-x:auto;margin:8px 0}
+.md-table{border-collapse:collapse;font-size:13px;line-height:1.45}
+.md-table th,.md-table td{border:1px solid var(--line);padding:5px 9px;text-align:left;vertical-align:top}
+.md-table th{background:#eef2e8;font-weight:700}
+html.dark .md-table th{background:#1d2a22}
+.md-table td{overflow-wrap:anywhere}
+.md-img{max-width:100%;height:auto;border-radius:9px;margin:4px 0;display:block}
+.md-list .md-list{margin:2px 0}
+.md-list li>.md-p{margin:0}
+.md-check{margin:0 6px 0 0;vertical-align:-1px;accent-color:var(--green)}
 .message-text a{color:var(--green);text-decoration:underline;overflow-wrap:anywhere}
 .md-code span{transition:color .15s ease}
 .shj-syn-kwd{color:#c22e4a;font-weight:600}
