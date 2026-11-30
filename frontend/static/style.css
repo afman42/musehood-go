@@ -484,10 +484,17 @@ html.dark .work-panel{background:#232f28;border-color:#2e3d34}
 html.dark .work-input,html.dark .todo-select,html.dark .omp-textarea,html.dark .policy-row select{background:#26332b;border-color:#3a4a3f;color:var(--ink)}
 html.dark .policy-list,html.dark .memory-row{border-color:#2e3d34}
 
-/* Mobile: semua tombol aksi komposer terlihat (wrap), banner persetujuan ringkas */
+/* Mobile ringkas (keluhan Arman 30 Nov 20:16): tombol aksi satu baris
+   yang bisa digeser horizontal (fade di tepi kanan = petunjuk bisa
+   digeser), textarea pendek, petunjuk keyboard disembunyikan — daftar
+   pesan mendapat ruang terbesar. Target sentuh ≥44px tetap (aturan
+   hover:none di bawah), jarak antar-chip 8px. */
 @media(max-width:699px){
-.action-chips{flex-wrap:wrap;overflow-x:visible}
-.action-chip{flex:1 1 auto}
+.action-chips{flex-wrap:nowrap;overflow-x:auto;scrollbar-width:none;gap:8px;margin-bottom:8px;padding-right:18px;mask-image:linear-gradient(to right,#000 calc(100% - 26px),transparent);-webkit-mask-image:linear-gradient(to right,#000 calc(100% - 26px),transparent)}
+.action-chip{flex:0 0 auto}
+.composer-area{padding:8px 12px max(8px,env(safe-area-inset-bottom))}
+.composer textarea{min-height:40px;max-height:96px;padding:9px 12px}
+.composer-hint{display:none}
 .approval-banner{margin:8px 10px 0;padding:10px 12px;max-height:50dvh}
 .approval-actions{flex-wrap:wrap}
 .approval-actions button{flex:1 1 auto}

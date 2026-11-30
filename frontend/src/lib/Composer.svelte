@@ -73,7 +73,10 @@
       || input.scrollHeight > input.clientHeight + 1;
     if (!needsResize) return;
     input.style.height = 'auto';
-    appliedHeight = Math.min(input.scrollHeight, 130);
+    // Batas tumbuh textarea: mobile lebih pendek (96px) agar daftar
+    // pesan tetap dominan; desktop 130px. Cocok dengan max-height CSS.
+    const maxHeight = window.innerWidth <= 699 ? 96 : 130;
+    appliedHeight = Math.min(input.scrollHeight, maxHeight);
     input.style.height = `${appliedHeight}px`;
     appliedValue = value;
   }
