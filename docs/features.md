@@ -330,6 +330,17 @@ Titik pada avatar kursi kini indikator nyata dari kesehatan provider+model kursi
 - Cek otomatis: semua provider diperiksa segera sesudah server start lalu tiap 5 menit (satu cek per provider, bukan per kursi); kegagalan gateway yang terhitung (429/5xx) memicu cek ulang provider itu, dibatasi sekali per 30 detik. Tombol **Cek Kesehatan** manual di Pengaturan → Provider memperbarui titik juga.
 - Status dikirim di payload state sebagai `seat.health` (`ok`, `latencyMs`, `checkedAt`, `error`, `circuit`) dan hanya hidup di memori (tidak disimpan ke data.json). Hitungan **Hadir x/y** di header = pemilik + kursi hijau. Judul titik jujur: "Sehat — dicek HH:MM", "Bermasalah: <error>", atau "Belum dicek".
 
+### Skill, MCP, dan ketahanan (v1.12.6)
+
+Rilis v1.12.6 (30 Nov 2026) menyamakan sistem skill dan MCP dengan OpenCode/pi serta memperkeras ketahanan server:
+
+- **Katalog skill + tool `skill`** (total **116 tool bawaan**): system prompt kursi memuat katalog `<available_skills>` (maks 40 entri paling relevan); tool `skill` memuat badan utuh satu skill (maks 30.000 karakter, dibungkus `<skill_content>`, dikecualikan dari batas hasil tool 4.000 karakter) agar kursi mengikuti skill multi-langkah sampai tuntas dalam satu balasan. Nama yang salah dibalas error + saran nama terdekat.
+- **MCP disamakan**: skema asli server (`inputSchema`) dipakai di `GET /api/tools`, definisi native `tools[]`, dan instruksi teks; transport **remote streamable HTTP** ditambahkan (POST JSON-RPC, respons JSON/SSE, `Mcp-Session-Id`, header statis yang tidak pernah ditampilkan); konfigurasi per server `disabled`/`timeoutSec`/`cwd`; pagination `nextCursor` diikuti; resources/prompts diekspos sebagai pseudo-tool `mcp_<srv>_list_resources`/`_read_resource`/`_list_prompts`/`_get_prompt`. Tanpa sampling/roots/OAuth MCP (keputusan sadar).
+- **@file, !cmd, slash command, hooks tool**: token `@<berkas>` yang cocok dengan berkas sandbox diperluas isinya ke pesan (mention kursi tidak disentuh); pesan diawali `!` menjalankan allowlist shell dan keluarannya dilampirkan; `/<nama-template> <teks>` menjalankan template diskusi; `settings.toolHooks` mengirim webhook `tool.pre`/`tool.post` di sekitar setiap panggilan tool.
+- **Flag `disabled` provider**: provider bisa dinonaktifkan tanpa dihapus — dilewati cek kesehatan otomatis dan resolusi `alias/model`, tidak bisa dijadikan provider aktif, dan provider aktif tidak bisa dinonaktifkan; API key tetap tersimpan. Di produksi VM dipakai untuk menonaktifkan provider xingchiapi (alias `as`); provider htfxid (alias `ht`) dijadikan provider aktif.
+- **Pemulihan pekerjaan yatim**: pesan/job yang menggantung `typing`/`processing` sesudah service restart kini ditandai `error` ("Balasan terhenti karena server dimulai ulang.") alih-alih menggantung selamanya.
+- **Jembatan free-pi** (eksternal, bukan bagian binary): proxy lokal OpenAI-compatible di VM pengembangan membungkus free-pi-cli menjadi provider kustom `fp` (model `particle`/Particle-1) — contoh bahwa CLI agen apa pun bisa dijadikan provider lewat proxy lokal; latensi ±10–60 dtk, satu model, tanpa streaming.
+
 ## PWA, tema, dan bahasa
 
 - **PWA**: aplikasi dapat di-install (manifest + ikon 192/512 + service worker `musehood-v2`). Service worker meng-cache shell aplikasi, menyimpan snapshot `/api/state` untuk mode offline, dan memakai network-first untuk `/api/` sehingga data selalu segar; pesan yang ditulis saat offline masuk antrean lokal dan terkirim saat koneksi kembali.
