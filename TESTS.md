@@ -795,3 +795,14 @@ terdeteksi, 4 item bersub-blok, nol sisa sintaks tabel di paragraf.
 
 Deploy VM saja (cadangan `musehood-go.bak-20261130-markdown-pre`),
 tanpa rilis baru, VPS tidak disentuh.
+
+## Ratchet (ossrules, 30 Nov 2026)
+
+Baseline hanya boleh membaik; nilai ada di `scripts/ratchet-baseline.txt`
+(coverage backend ≥ 81,8%; file Go >1.900 baris hanya yang tercatat —
+`store.go`, `tools.go`, `http.go` — dan tidak boleh bertambah baris).
+Periksa dengan `bash scripts/ratchet.sh` (baris file) atau
+`bash scripts/ratchet.sh coverage.txt` (tambah coverage dari keluaran
+`go tool cover -func`). Skrip exit 1 bila memburuk. Workflow GitHub
+`.github/workflows/ratchet.yml` menjalankan pemeriksaan baris file pada
+tiap push/PR. Aturan lengkap di `AGENTS.md` bagian "Ratchet".

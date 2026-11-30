@@ -1,0 +1,9 @@
+name: ratchet
+on: [push, pull_request]
+jobs:
+  ratchet:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Periksa ratchet (baris file)
+        run: bash scripts/ratchet.sh --lines-only
