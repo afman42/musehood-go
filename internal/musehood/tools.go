@@ -634,7 +634,7 @@ func (a *App) sandboxPath(name string) (string, error) {
 	}
 	dir := a.sandboxDir()
 	full := filepath.Join(dir, name)
-	if filepath.Dir(full) != dir {
+	if filepath.Dir(full) != dir || !withinDir(dir, full) {
 		return "", fmt.Errorf("nama file tidak valid: folder kerja hanya menerima nama file tanpa path; untuk file di subfolder proyek gunakan awalan project:<nama> lalu path relatif")
 	}
 	return full, nil

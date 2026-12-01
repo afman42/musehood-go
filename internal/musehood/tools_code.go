@@ -66,6 +66,44 @@ func (a *App) ensureProject(name string) (string, error) {
 	return dir, nil
 }
 
+// resolvePath menyelesaikan symlink pada leluhur terdalam yang sudah ada
+// dari p, lalu menyambung sisa path yang belum ada. Dipakai untuk
+// memastikan path akhir tetap di dalam folder yang diizinkan walau ada
+// symlink di tengah jalan (pemeriksaan leksikal saja tidak cukup:
+// symlink di dalam proyek bisa menunjuk ke berkas host mana pun, dan
+// tool file dijalankan proses server).
+func resolvePath(p string) string {
+	existing := p
+	var rest []string
+	for {
+		if _, err := os.Lstat(existing); err == nil {
+			break
+		}
+		parent := filepath.Dir(existing)
+		if parent == existing {
+			return p
+		}
+		rest = append([]string{filepath.Base(existing)}, rest...)
+		existing = parent
+	}
+	resolved, err := filepath.EvalSymlinks(existing)
+	if err != nil {
+		return p
+	}
+	if len(rest) == 0 {
+		return resolved
+	}
+	return filepath.Join(append([]string{resolved}, rest...)...)
+}
+
+// withinDir melaporkan apakah full, sesudah symlink diselesaikan, tetap
+// berada di dalam dir (atau sama dengan dir).
+func withinDir(dir, full string) bool {
+	realDir := resolvePath(dir)
+	realFull := resolvePath(full)
+	return realFull == realDir || strings.HasPrefix(realFull, realDir+string(os.PathSeparator))
+}
+
 // projectPath memvalidasi path relatif agar tetap di dalam folder proyek.
 func (a *App) projectPath(project, rel string) (string, error) {
 	rel = strings.TrimSpace(rel)
@@ -78,6 +116,9 @@ func (a *App) projectPath(project, rel string) (string, error) {
 	dir := a.projectDir(project)
 	full := filepath.Join(dir, rel)
 	if full != dir && !strings.HasPrefix(full, dir+string(os.PathSeparator)) {
+		return "", fmt.Errorf("path keluar dari folder proyek")
+	}
+	if !withinDir(dir, full) {
 		return "", fmt.Errorf("path keluar dari folder proyek")
 	}
 	return full, nil
@@ -125,6 +166,11 @@ func walkProject(dir string, maxEntries int, fn func(rel, full string, info os.F
 			if path != dir && projectIgnoreDirs[entry.Name()] {
 				return filepath.SkipDir
 			}
+			return nil
+		}
+		// Symlink tidak diserahkan ke pemanggil: membaca lewat symlink
+		// bisa keluar dari folder proyek (ekspor, snapshot, pindai).
+		if entry.Type()&os.ModeSymlink != 0 {
 			return nil
 		}
 		count++
