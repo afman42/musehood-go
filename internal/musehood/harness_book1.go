@@ -193,8 +193,3 @@ func needsVerificationNudge(used []string, wroteCode bool) bool {
 	}
 	return true
 }
-
-// verificationNudgePrompt adalah dorongan verifikasi satu kali dari
-// runtime (bukan dari prompt sistem) sesudah kursi menulis file tanpa
-// menjalankannya.
-const verificationNudgePrompt = "Kamu sudah menulis/mengubah file dalam balasan ini, tetapi belum menjalankan atau menguji hasilnya. Verifikasi SEKARANG: jalankan kode atau tesnya dengan tool yang sesuai (run_code/run_tests/run_shell), perbaiki error yang muncul, lalu laporkan hasil verifikasinya. Jangan menutup tugas sebelum hasilnya terbukti jalan."
