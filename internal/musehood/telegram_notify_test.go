@@ -2,7 +2,6 @@ package musehood
 
 import (
 	"context"
-	"encoding/json"
 	"io"
 	"net/http"
 	"net/http/httptest"
@@ -74,13 +73,18 @@ type telegramMock struct {
 }
 
 func (m *telegramMock) handler(w http.ResponseWriter, r *http.Request) {
-	raw, _ := io.ReadAll(r.Body)
-	var body map[string]string
-	_ = json.Unmarshal(raw, &body)
+	// Library go-telegram/bot mengirim multipart/form-data.
+	_ = r.ParseMultipartForm(1 << 20)
+	body := map[string]string{}
+	for key, values := range r.MultipartForm.Value {
+		if len(values) > 0 {
+			body[key] = values[0]
+		}
+	}
 	m.mu.Lock()
 	m.sent = append(m.sent, body)
 	m.mu.Unlock()
-	io.WriteString(w, `{"ok":true}`)
+	io.WriteString(w, `{"ok":true,"result":{"message_id":1,"date":1700000000,"chat":{"id":424242,"type":"private"}}}`)
 }
 
 func (m *telegramMock) waitCount(t *testing.T, want int) []map[string]string {
@@ -200,19 +204,23 @@ func TestTelegramSendFormattedFallback(t *testing.T) {
 	var mu sync.Mutex
 	var sent []map[string]string
 	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		raw, _ := io.ReadAll(r.Body)
-		var body map[string]string
-		_ = json.Unmarshal(raw, &body)
+		_ = r.ParseMultipartForm(1 << 20)
+		body := map[string]string{}
+		for key, values := range r.MultipartForm.Value {
+			if len(values) > 0 {
+				body[key] = values[0]
+			}
+		}
 		mu.Lock()
 		sent = append(sent, body)
 		first := len(sent) == 1
 		mu.Unlock()
 		if first {
 			w.WriteHeader(http.StatusBadRequest)
-			io.WriteString(w, `{"ok":false,"description":"Bad Request: can't parse entities"}`)
+			io.WriteString(w, `{"ok":false,"error_code":400,"description":"Bad Request: can't parse entities"}`)
 			return
 		}
-		io.WriteString(w, `{"ok":true}`)
+		io.WriteString(w, `{"ok":true,"result":{"message_id":2,"date":1700000000,"chat":{"id":424242,"type":"private"}}}`)
 	}))
 	defer server.Close()
 	previous := telegramBaseURL

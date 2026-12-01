@@ -104,12 +104,17 @@ func TestTelegramBridge(t *testing.T) {
 			return
 		}
 		if strings.Contains(r.URL.Path, "sendMessage") {
-			var payload map[string]any
-			_ = json.NewDecoder(r.Body).Decode(&payload)
+			_ = r.ParseMultipartForm(1 << 20)
+			payload := map[string]any{}
+			for key, values := range r.MultipartForm.Value {
+				if len(values) > 0 {
+					payload[key] = values[0]
+				}
+			}
 			mu.Lock()
 			sent = append(sent, payload)
 			mu.Unlock()
-			io.WriteString(w, `{"ok":true}`)
+			io.WriteString(w, `{"ok":true,"result":{"message_id":1,"date":1700000000,"chat":{"id":12345,"type":"private"}}}`)
 			return
 		}
 		w.WriteHeader(404)

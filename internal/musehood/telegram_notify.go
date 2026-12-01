@@ -3,6 +3,8 @@ package musehood
 import (
 	"regexp"
 	"strings"
+
+	tgbot "github.com/go-telegram/bot"
 )
 
 // Notifikasi Telegram (daftar fitur 1 Des 2026 nomor 5): pesan keluar ke
@@ -51,16 +53,9 @@ func seatDisplayName(d *data, code string) string {
 // escapeMarkdownV2 meng-escape semua karakter khusus MarkdownV2
 // Telegram agar teks dinamis (nama kursi, ruang, isi pesan, detail
 // error) tampil apa adanya, bukan ditafsirkan sebagai format.
+// Memakai helper resmi library (18 karakter khusus + backslash).
 func escapeMarkdownV2(s string) string {
-	var b strings.Builder
-	for _, r := range s {
-		switch r {
-		case '_', '*', '[', ']', '(', ')', '~', '`', '>', '#', '+', '-', '=', '|', '{', '}', '.', '!', '\\':
-			b.WriteByte('\\')
-		}
-		b.WriteRune(r)
-	}
-	return b.String()
+	return tgbot.EscapeMarkdown(s)
 }
 
 // unescapeMarkdownV2 membuang backslash escape; dipakai kiriman

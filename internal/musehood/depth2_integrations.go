@@ -11,16 +11,21 @@ import (
 	"crypto/subtle"
 	"encoding/hex"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"io"
 	"log"
 	"net/http"
+	"net/url"
 	"os"
 	"path/filepath"
 	"runtime"
 	"strconv"
 	"strings"
 	"time"
+
+	tgbot "github.com/go-telegram/bot"
+	"github.com/go-telegram/bot/models"
 )
 
 // notifyCompletedLocked dipanggil saat pesan kursi selesai dengan teks
@@ -119,90 +124,113 @@ func (a *App) externalMessage(w http.ResponseWriter, r *http.Request) (int, json
 }
 
 // --- Jembatan Telegram (fitur 43) ---
+//
+// Memakai library github.com/go-telegram/bot (zero-dependencies,
+// mengikuti dokumentasi resmi Telegram Bot API): SendMessage dengan
+// parse_mode MarkdownV2 untuk jalur kirim, dan long-polling getUpdates
+// (bot.Start) untuk jalur terima. Offset update tetap disimpan di
+// data.json sebagai penjaga dedup karena pengiriman library bersifat
+// at-least-once.
 
 var (
 	telegramBaseURL     = "https://api.telegram.org"
 	telegramPollTimeout = 30 // detik
 )
 
-type telegramUpdate struct {
-	UpdateID int64 `json:"update_id"`
-	Message  *struct {
-		Text string `json:"text"`
-		Chat struct {
-			ID int64 `json:"id"`
-		} `json:"chat"`
-	} `json:"message"`
+// telegramBot membuat klien library dengan server URL + HTTP client
+// App (transport proxy yang sama) dan handler update jembatan.
+func (a *App) telegramBot(token string) (*tgbot.Bot, error) {
+	return tgbot.New(token,
+		tgbot.WithServerURL(telegramBaseURL),
+		tgbot.WithSkipGetMe(),
+		tgbot.WithHTTPClient(time.Duration(telegramPollTimeout)*time.Second, a.client),
+		tgbot.WithErrorsHandler(func(err error) {
+			log.Printf("telegram: %s", telegramErrText(err))
+		}),
+		tgbot.WithDefaultHandler(a.telegramUpdateHandler),
+		// Handler sinkron agar update diproses berurutan: penjaga dedup
+		// offset di telegramUpdateHandler mengandalkan urutan itu.
+		tgbot.WithNotAsyncHandlers(),
+	)
 }
 
-// telegramLoop adalah long-poll getUpdates. Berhenti saat konteks App
-// dibatalkan (Close).
+// telegramErrText merangkum error library tanpa membocorkan token:
+// error transport membawa URL lengkap (termasuk token) di url.Error,
+// jadi hanya error dalamnya yang dicatat.
+func telegramErrText(err error) string {
+	var urlErr *url.Error
+	if errors.As(err, &urlErr) {
+		return urlErr.Err.Error()
+	}
+	return err.Error()
+}
+
+// telegramLoop menjalankan long-polling library selama jembatan aktif.
+// Bot dibuat ulang bila token/chat/enabled berubah; berhenti saat
+// konteks App dibatalkan (Close).
 func (a *App) telegramLoop() {
+	var cancel context.CancelFunc
+	running := ""
 	for {
 		select {
 		case <-a.ctx.Done():
+			if cancel != nil {
+				cancel()
+			}
 			return
 		default:
 		}
 		a.mu.Lock()
 		cfg := a.data.Settings
-		offset := a.data.TelegramOffset
 		a.mu.Unlock()
-		if cfg.TelegramEnabled == nil || !*cfg.TelegramEnabled || cfg.TelegramBotToken == "" || cfg.TelegramChatID == "" {
-			select {
-			case <-a.ctx.Done():
-				return
-			case <-time.After(time.Second):
-			}
-			continue
+		key := ""
+		if cfg.TelegramEnabled != nil && *cfg.TelegramEnabled && cfg.TelegramBotToken != "" && cfg.TelegramChatID != "" {
+			key = cfg.TelegramBotToken + "|" + cfg.TelegramChatID
 		}
-		a.telegramPollOnce(cfg, offset)
+		if key != running {
+			if cancel != nil {
+				cancel()
+				cancel = nil
+			}
+			running = key
+			if key != "" {
+				if b, err := a.telegramBot(cfg.TelegramBotToken); err == nil {
+					var ctx context.Context
+					ctx, cancel = context.WithCancel(a.ctx)
+					go b.Start(ctx)
+				} else {
+					log.Printf("telegram: bot gagal dibuat: %s", telegramErrText(err))
+					running = "" // coba lagi pada putaran berikut
+				}
+			}
+		}
+		select {
+		case <-a.ctx.Done():
+		case <-time.After(time.Second):
+		}
 	}
 }
 
-func (a *App) telegramPollOnce(cfg settings, offset int64) {
-	url := fmt.Sprintf("%s/bot%s/getUpdates?offset=%d&timeout=%d", telegramBaseURL, cfg.TelegramBotToken, offset, telegramPollTimeout)
-	ctx, cancel := context.WithTimeout(a.ctx, time.Duration(telegramPollTimeout+15)*time.Second)
-	defer cancel()
-	req, err := http.NewRequestWithContext(ctx, http.MethodGet, url, nil)
-	if err != nil {
+// telegramUpdateHandler meneruskan pesan teks dari chat terdaftar ke
+// ruang aktif. Update yang sudah pernah diproses (ID di bawah offset
+// tersimpan) diabaikan; chat lain selalu diabaikan.
+func (a *App) telegramUpdateHandler(ctx context.Context, b *tgbot.Bot, update *models.Update) {
+	if update.Message == nil || update.Message.Text == "" {
 		return
 	}
-	resp, err := a.client.Do(req)
-	if err != nil {
-		select {
-		case <-a.ctx.Done():
-		case <-time.After(5 * time.Second):
-		}
+	a.mu.Lock()
+	defer a.mu.Unlock()
+	if update.ID < a.data.TelegramOffset {
 		return
 	}
-	defer resp.Body.Close()
-	raw, err := io.ReadAll(io.LimitReader(resp.Body, 4<<20))
-	if err != nil || resp.StatusCode != 200 {
-		return
-	}
-	var parsed struct {
-		OK     bool             `json:"ok"`
-		Result []telegramUpdate `json:"result"`
-	}
-	if json.Unmarshal(raw, &parsed) != nil || !parsed.OK {
-		return
-	}
-	for _, update := range parsed.Result {
-		a.mu.Lock()
-		if update.UpdateID >= a.data.TelegramOffset {
-			a.data.TelegramOffset = update.UpdateID + 1
+	a.data.TelegramOffset = update.ID + 1
+	if strconv.FormatInt(update.Message.Chat.ID, 10) == a.data.Settings.TelegramChatID {
+		if _, err := a.submitLocked(update.Message.Text, "", "", nil, a.data.ActiveRoomID, "", false); err != nil {
+			log.Printf("telegram: pesan masuk gagal diproses: %v", err)
 		}
-		if update.Message != nil && update.Message.Text != "" &&
-			strconv.FormatInt(update.Message.Chat.ID, 10) == a.data.Settings.TelegramChatID {
-			if _, err := a.submitLocked(update.Message.Text, "", "", nil, a.data.ActiveRoomID, "", false); err != nil {
-				log.Printf("telegram: pesan masuk gagal diproses: %v", err)
-			}
-		}
-		if err := a.saveLocked(); err != nil {
-			log.Print("telegram: gagal menyimpan offset. Periksa penyimpanan lokal.")
-		}
-		a.mu.Unlock()
+	}
+	if err := a.saveLocked(); err != nil {
+		log.Print("telegram: gagal menyimpan offset. Periksa penyimpanan lokal.")
 	}
 }
 
@@ -220,38 +248,23 @@ func (a *App) telegramSendFormatted(token, chatID, text string) {
 	a.telegramPost(token, chatID, unescapeMarkdownV2(text), "")
 }
 
-// telegramPost mengirim satu sendMessage; true bila Telegram menjawab
-// ok. Penolakan dicatat dengan deskripsinya (tanpa token) agar kegagalan
-// kirim terlihat di log, bukan hilang diam-diam.
+// telegramPost mengirim satu sendMessage lewat library; true bila
+// Telegram menjawab ok. Penolakan dicatat dengan deskripsinya (tanpa
+// token) agar kegagalan kirim terlihat di log, bukan hilang diam-diam.
 func (a *App) telegramPost(token, chatID, text, parseMode string) bool {
-	body := map[string]string{"chat_id": chatID, "text": text}
-	if parseMode != "" {
-		body["parse_mode"] = parseMode
-	}
-	payload, err := json.Marshal(body)
+	b, err := a.telegramBot(token)
 	if err != nil {
+		log.Printf("telegram: bot gagal dibuat: %s", telegramErrText(err))
 		return false
+	}
+	params := &tgbot.SendMessageParams{ChatID: chatID, Text: text}
+	if parseMode != "" {
+		params.ParseMode = models.ParseMode(parseMode)
 	}
 	ctx, cancel := context.WithTimeout(a.ctx, 15*time.Second)
 	defer cancel()
-	req, err := http.NewRequestWithContext(ctx, http.MethodPost, telegramBaseURL+"/bot"+token+"/sendMessage", bytes.NewReader(payload))
-	if err != nil {
-		return false
-	}
-	req.Header.Set("Content-Type", "application/json")
-	resp, err := a.client.Do(req)
-	if err != nil {
-		log.Printf("telegram sendMessage gagal: %v", err)
-		return false
-	}
-	defer resp.Body.Close()
-	raw, _ := io.ReadAll(io.LimitReader(resp.Body, 1<<20))
-	var out struct {
-		OK          bool   `json:"ok"`
-		Description string `json:"description"`
-	}
-	if err := json.Unmarshal(raw, &out); err != nil || !out.OK {
-		log.Printf("telegram sendMessage ditolak (HTTP %d): %s", resp.StatusCode, out.Description)
+	if _, err := b.SendMessage(ctx, params); err != nil {
+		log.Printf("telegram sendMessage ditolak: %s", telegramErrText(err))
 		return false
 	}
 	return true
