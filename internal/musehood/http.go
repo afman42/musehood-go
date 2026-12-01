@@ -308,18 +308,18 @@ func New(opts Options) (*App, error) {
 			}
 		}
 	})
-	// Pemeriksaan kesehatan provider berkala (fitur 6): healthLoop
-	// menjalankan pemeriksaan pertama 3 detik sesudah start, lalu berkala
-	// tiap healthCheckInterval.
+	// Pemeriksaan kesehatan provider berkala (fitur 6): pemeriksaan
+	// pertama 3 detik sesudah start, lalu tiap healthCheckInterval.
 	a.wg.Go(a.healthLoop)
+	// Backup otomatis harian ke folder backups/ (launch-checks).
+	a.wg.Go(a.autoBackupLoop)
 	// Jembatan Telegram (fitur 43): loop long-poll yang diam bila nonaktif.
 	a.wg.Go(a.telegramLoop)
 	return a, nil
 }
 
 // Close menghentikan semua pekerjaan latar dan menunggu goroutine
-// aplikasi selesai. Aman dipanggil sekali; permintaan HTTP sesudah
-// Close ditolak.
+// aplikasi selesai. Aman dipanggil sekali; HTTP sesudah Close ditolak.
 func (a *App) Close() {
 	a.mu.Lock()
 	a.closed = true

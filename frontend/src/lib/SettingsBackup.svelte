@@ -1,5 +1,5 @@
 <script lang="ts">
-  import { errorText, getPageSession } from './api';
+  import { api, errorText, getPageSession } from './api';
   import type { State } from './types';
 
   let { current, refresh, notify, onSync }: {
@@ -10,6 +10,18 @@
   } = $props();
 
   let restoring = $state(false);
+  let autoBackupBusy = $state(false);
+
+  async function toggleAutoBackup(event: Event) {
+    const enabled = (event.currentTarget as HTMLInputElement).checked;
+    autoBackupBusy = true;
+    try {
+      await api('/api/settings', { settings: { autoBackupEnabled: enabled } });
+      await refresh();
+      notify(enabled ? 'Backup otomatis aktif.' : 'Backup otomatis dimatikan.');
+    } catch (error) { notify(errorText(error), true); }
+    finally { autoBackupBusy = false; }
+  }
   let restoreInput: HTMLInputElement;
 
   async function restoreBackup() {
@@ -58,6 +70,7 @@
     <button class="secondary-button" type="button" onclick={() => downloadFile('/api/backup', 'cadangan-musehood.json')}>Unduh cadangan</button>
     <button class="secondary-button" type="button" onclick={() => restoreInput.click()} disabled={restoring}>{restoring ? 'Memulihkan…' : 'Pulihkan cadangan'}</button>
   </div>
+  <label class="toggle-row"><span><strong>Backup otomatis harian</strong><small>Server menulis cadangan yang sama ke folder backups/ di samping data sekali sehari dan menyimpan 7 terakhir. Tanpa kunci API, sama seperti unduhan cadangan.</small></span><input type="checkbox" role="switch" checked={current?.settings.autoBackupEnabled !== false} disabled={autoBackupBusy} onchange={toggleAutoBackup}></label>
   <p class="section-hint mt-14">Ekspor riwayat ruang aktif:</p>
   <div class="provider-form-actions">
     <button class="secondary-button" type="button" onclick={() => downloadFile(`/api/export?format=md&room=${current?.activeRoomId ?? ''}`, 'riwayat-musehood.md')}>Markdown</button>

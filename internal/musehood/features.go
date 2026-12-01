@@ -532,12 +532,10 @@ func (a *App) searchLocked(q string, f searchFilters) any {
 
 // backup mengunduh seluruh data (ruang, kursi, provider, pesan, preset,
 // statistik) sebagai JSON. Kunci API tidak pernah ikut: semua key dikosongkan.
-func (a *App) backup(w http.ResponseWriter, r *http.Request) {
-	if err := method(w, r, http.MethodGet); err != nil {
-		a.writeJSON(w, r, 0, nil, err)
-		return
-	}
-	a.mu.Lock()
+// backupJSONLocked menyusun isi cadangan (JSON) dengan semua rahasia
+// dikosongkan. Dipakai handler GET /api/backup dan backup otomatis
+// terjadwal (autobackup.go). Pemanggil wajib memegang a.mu.
+func (a *App) backupJSONLocked() ([]byte, error) {
 	d := a.data
 	d.Providers = slices.Clone(d.Providers)
 	for i := range d.Providers {
@@ -571,7 +569,16 @@ func (a *App) backup(w http.ResponseWriter, r *http.Request) {
 		d.Settings.MCPServers = servers
 	}
 	d.WorkerToken = ""
-	raw, err := json.MarshalIndent(a.safeLocked(d), "", "  ")
+	return json.MarshalIndent(a.safeLocked(d), "", "  ")
+}
+
+func (a *App) backup(w http.ResponseWriter, r *http.Request) {
+	if err := method(w, r, http.MethodGet); err != nil {
+		a.writeJSON(w, r, 0, nil, err)
+		return
+	}
+	a.mu.Lock()
+	raw, err := a.backupJSONLocked()
 	a.mu.Unlock()
 	if err != nil {
 		a.writeJSON(w, r, 0, nil, problem(500, "Gagal menyusun cadangan."))

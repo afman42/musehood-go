@@ -27,6 +27,7 @@ export type Settings = {
   autoReview?: boolean;
   reviewerSeat?: string;
   dailySummaryEnabled?: boolean;
+  autoBackupEnabled?: boolean;
   dailySummaryTime?: string;
   dailySummaryChannel?: string;
   lspServers?: Record<string, string>;

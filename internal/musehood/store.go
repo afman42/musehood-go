@@ -56,19 +56,16 @@ type seat struct {
 	// AutoMemory mengizinkan kursi ini menulis sendiri 1-3 poin memori
 	// singkat dari ringkasan ruang ke Memory-nya (fitur 3). Nil = MATI.
 	AutoMemory *bool `json:"autoMemory,omitempty"`
-	// DailyBudgetUSD adalah batas biaya harian kursi ini (fitur 5).
-	// Nol berarti tanpa batas.
+	// DailyBudgetUSD adalah batas biaya harian kursi ini (fitur 5); nol = tanpa batas.
 	DailyBudgetUSD float64 `json:"dailyBudgetUsd,omitempty"`
 	// ModelChat/ModelTools/ModelSummary adalah model per jenis tugas
-	// (fitur 6): chat biasa, putaran dengan tool, dan ringkasan/memori
-	// otomatis. Kosong berarti memakai Model.
+	// (fitur 6). Kosong berarti memakai Model.
 	ModelChat    string `json:"modelChat,omitempty"`
 	ModelTools   string `json:"modelTools,omitempty"`
 	ModelSummary string `json:"modelSummary,omitempty"`
 	// RolePreset adalah preset peran kursi (fitur 22): "", "reviewer",
 	// "coder", "peneliti", "editor", "pengajar", atau "analis". Prompt
-	// presetnya digabung ke system prompt kursi. Berbeda dari Role
-	// (teks peran tampil bebas).
+	// presetnya digabung ke system prompt kursi (beda dari Role bebas).
 	RolePreset string `json:"rolePreset,omitempty"`
 }
 
@@ -188,11 +185,9 @@ type settings struct {
 	WebhookURL     string `json:"webhookUrl,omitempty"`
 	WebhookEnabled *bool  `json:"webhookEnabled,omitempty"`
 	// ToolHooks mengaktifkan peristiwa webhook tool.pre/tool.post di
-	// sekitar setiap panggilan tool (padanan hooks pre/post tool
-	// opencode/pi untuk arsitektur chat). Nil berarti MATI.
+	// sekitar setiap panggilan tool. Nil berarti MATI.
 	ToolHooks *bool `json:"toolHooks,omitempty"`
-	// APIToken adalah token API eksternal (fitur 42). Tidak pernah
-	// dikirim ke klien lewat state; hanya ditampilkan sekali saat dibuat.
+	// APIToken adalah token API eksternal (fitur 42); tidak pernah keluar lewat state.
 	APIToken string `json:"apiToken,omitempty"`
 	// TelegramBotToken/TelegramChatID/TelegramEnabled adalah jembatan
 	// Telegram (fitur 43). Token tidak pernah tampil di state.
@@ -208,12 +203,13 @@ type settings struct {
 	// DailySummaryEnabled mengizinkan ringkasan harian terjadwal
 	// (fitur 27). Nil berarti MATI.
 	DailySummaryEnabled *bool `json:"dailySummaryEnabled,omitempty"`
-	// DailySummaryTime adalah jam ringkasan harian "HH:MM" zona
-	// Asia/Jakarta. Kosong berarti "21:00".
+	// AutoBackupEnabled mengizinkan backup otomatis harian ke folder
+	// backups/ (7 terakhir). Nil berarti AKTIF.
+	AutoBackupEnabled *bool `json:"autoBackupEnabled,omitempty"`
+	// DailySummaryTime adalah jam ringkasan harian "HH:MM" Asia/Jakarta; kosong = "21:00".
 	DailySummaryTime string `json:"dailySummaryTime,omitempty"`
-	// DailySummaryChannel adalah saluran pengiriman ringkasan harian:
-	// "inbox" (hanya pesan di ruang utama), "webhook", atau "telegram".
-	// Kosong berarti "inbox".
+	// DailySummaryChannel adalah saluran ringkasan harian: "inbox"
+	// (ruang utama saja), "webhook", atau "telegram". Kosong = "inbox".
 	DailySummaryChannel string `json:"dailySummaryChannel,omitempty"`
 	// MCPServers adalah konfigurasi server MCP stdio (maks 5) yang
 	// tool-nya diekspos ke kursi sebagai mcp_<server>_<tool>. Nilai
@@ -1794,6 +1790,7 @@ type settingsUpdate struct {
 		AutoReview           *bool              `json:"autoReview"`
 		ReviewerSeat         *string            `json:"reviewerSeat"`
 		DailySummaryEnabled  *bool              `json:"dailySummaryEnabled"`
+		AutoBackupEnabled    *bool              `json:"autoBackupEnabled"`
 		DailySummaryTime     *string            `json:"dailySummaryTime"`
 		DailySummaryChannel  *string            `json:"dailySummaryChannel"`
 		GitHubToken          *string            `json:"githubToken"`
@@ -2115,6 +2112,10 @@ func (a *App) updateSettingsLocked(input settingsUpdate) error {
 		if patch.DailySummaryEnabled != nil {
 			enabled := *patch.DailySummaryEnabled
 			next.Settings.DailySummaryEnabled = &enabled
+		}
+		if patch.AutoBackupEnabled != nil {
+			enabled := *patch.AutoBackupEnabled
+			next.Settings.AutoBackupEnabled = &enabled
 		}
 		if patch.DailySummaryTime != nil {
 			at := strings.TrimSpace(*patch.DailySummaryTime)
