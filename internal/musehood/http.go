@@ -32,8 +32,7 @@ import (
 // bawaan: DataDir direktori kerja, PollInterval/MuseWait bawaan
 // internal, TrustedHosts hanya host loopback. TrustedHosts menerima
 // daftar dipisah koma berisi hostname, IP literal, pola "*.domain"
-// (subdomain mana pun), atau "*" (host apa pun); port pada entri
-// maupun permintaan diabaikan.
+// (subdomain mana pun), atau "*" (host apa pun); port diabaikan.
 type Options struct {
 	DataDir      string
 	Frontend     fs.FS
@@ -340,7 +339,6 @@ func gatewayTransport() *http.Transport {
 	transport.MaxIdleConnsPerHost = 10
 	return transport
 }
-
 func hostName(host string) string {
 	if ip := net.ParseIP(host); ip != nil {
 		return strings.ToLower(host)
@@ -419,6 +417,10 @@ func (a *App) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 			a.writeJSON(w, r, 0, nil, err)
 			return
 		}
+	}
+	if r.URL.Path == "/healthz" {
+		a.healthz(w, r)
+		return
 	}
 	if r.URL.Path == "/api/export" {
 		a.exportChat(w, r)
@@ -1933,12 +1935,10 @@ func (a *App) brotliedAsset(name string, raw []byte) []byte {
 	a.brotliCache.Store(name, br)
 	return br
 }
-
 func contentETag(b []byte) string {
 	sum := sha256.Sum256(b)
 	return `"` + hex.EncodeToString(sum[:8]) + `"`
 }
-
 func matchETag(header, etag string) bool {
 	for _, part := range strings.Split(header, ",") {
 		part = strings.TrimSpace(part)
