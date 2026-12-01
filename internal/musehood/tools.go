@@ -1448,7 +1448,7 @@ func (a *App) requestApproval(ctx context.Context, s seat, kind, language, detai
 	}
 	a.approvals[req.ID] = req
 	a.approvalMu.Unlock()
-	a.notifyApprovalTelegram(s, kind, detail)
+	a.notifyApprovalTelegram(s, req.ID, kind, detail)
 	defer func() {
 		a.approvalMu.Lock()
 		delete(a.approvals, req.ID)

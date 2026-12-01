@@ -49,7 +49,9 @@ func (a *App) notifyCompletedLocked(m *message) {
 		url := cfg.WebhookURL
 		a.wg.Go(func() { a.fireWebhook(url, payload) })
 	}
-	a.notifyTelegramText(cfg, formatTelegramCompleted(seatDisplayName(&a.data, m.Seat), roomName, m.Text))
+	if !a.telegramMutedLocked("done") {
+		a.notifyTelegramText(cfg, formatTelegramCompleted(seatDisplayName(&a.data, m.Seat), roomName, m.Text))
+	}
 }
 
 // fireWebhook mengirim payload webhook (fire-and-forget, timeout 10 dtk);
@@ -229,6 +231,14 @@ func (a *App) telegramUpdateHandler(ctx context.Context, b *tgbot.Bot, update *m
 	switch {
 	case update.CallbackQuery != nil:
 		send = a.telegramCallbackLocked(update.CallbackQuery)
+	case update.Message != nil && (len(update.Message.Photo) > 0 || update.Message.Document != nil ||
+		update.Message.Voice != nil || update.Message.Audio != nil || update.Message.Video != nil ||
+		update.Message.Animation != nil || update.Message.Sticker != nil):
+		if plan, reject := a.telegramAttachmentPlanLocked(update.Message); plan != nil {
+			send = func() { a.telegramRunAttachment(plan) }
+		} else {
+			send = reject
+		}
 	case update.Message != nil && update.Message.Text != "":
 		send = a.telegramMessageLocked(update.Message)
 	}

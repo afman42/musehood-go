@@ -94,13 +94,25 @@ func splitTelegramText(text string, max int) []string {
 }
 
 // notifyApprovalTelegram memberi tahu pemilik bahwa ada permintaan
-// persetujuan yang menunggu keputusan. Dipanggil requestApproval sesudah
-// permintaan terdaftar; membaca pengaturan di bawah a.mu.
-func (a *App) notifyApprovalTelegram(s seat, kind, detail string) {
+// persetujuan yang menunggu keputusan, lengkap dengan tombol
+// Setujui/Tolak. Dipanggil requestApproval sesudah permintaan
+// terdaftar; membaca pengaturan di bawah a.mu.
+func (a *App) notifyApprovalTelegram(s seat, approvalID, kind, detail string) {
 	a.mu.Lock()
 	cfg := a.data.Settings
+	muted := a.telegramMutedLocked("approval")
 	a.mu.Unlock()
-	a.notifyTelegramText(cfg, formatTelegramApproval(s.Name, kind, detail))
+	if !telegramNotifyOn(cfg) || muted {
+		return
+	}
+	text := formatTelegramApproval(s.Name, kind, detail)
+	token, chatID := cfg.TelegramBotToken, cfg.TelegramChatID
+	a.wg.Go(func() {
+		if a.telegramPostMarkup(token, chatID, text, "MarkdownV2", telegramApprovalMarkup(approvalID)) {
+			return
+		}
+		a.telegramPostMarkup(token, chatID, unescapeMarkdownV2(text), "", telegramApprovalMarkup(approvalID))
+	})
 }
 
 // seatDisplayName mengembalikan nama kursi untuk kode tertentu, atau
@@ -178,7 +190,7 @@ func formatTelegramApproval(seatName, kind, detail string) string {
 	}
 	head += "*"
 	return head + "\n\n" + truncateEscaped(escapeMarkdownV2(redactSecretPatterns(detail)), 800) +
-		"\n\nBuka Musehood Go untuk menyetujui atau menolak\\."
+		"\n\nKetuk Setujui atau Tolak di bawah, atau buka Musehood Go\\."
 }
 
 // Pola nilai rahasia yang disensor dari teks keluar (notifikasi + log

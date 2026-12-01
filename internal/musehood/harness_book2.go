@@ -61,7 +61,9 @@ func (a *App) notifyErrorLocked(m *message) {
 		"seat":  m.Seat,
 		"error": truncateRunes(m.Error, 1000),
 	})
-	a.notifyTelegramText(a.data.Settings, formatTelegramError(seatDisplayName(&a.data, m.Seat), roomName, m.Error))
+	if !a.telegramMutedLocked("error") {
+		a.notifyTelegramText(a.data.Settings, formatTelegramError(seatDisplayName(&a.data, m.Seat), roomName, m.Error))
+	}
 }
 
 const (
