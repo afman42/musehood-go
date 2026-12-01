@@ -89,7 +89,7 @@ test('SettingsToolLog: keadaan kosong + tombol segarkan', async () => {
   assert.match(html, /Log Audit Tool/);
   assert.match(html, /Belum ada pemakaian tool tercatat/);
   assert.match(html, /Segarkan/);
-  assert.match(html, /maksimal 500 entri/);
+  assert.match(html, /maksimal 5\.000 entri/);
 });
 
 test('MessageBubble: pil reaksi dengan hitungan + kelas mine', async () => {
