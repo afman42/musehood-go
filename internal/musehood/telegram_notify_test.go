@@ -31,7 +31,7 @@ func TestFormatTelegramMessages(t *testing.T) {
 	// Teks dinamis dengan karakter khusus MarkdownV2 wajib ter-escape
 	// agar Telegram tidak menolak pesan atau menafsirkannya sebagai format.
 	tricky := formatTelegramCompleted("A*B_C[D]", "Ruang (1)", "halo *dunia* _x_ [y](z) `kode` #tag a.b! c+d-e=f|g{h} ~i~ >j< \\")
-	for _, want := range []string{`A\*B\_C\[D\]`, `Ruang \(1\)`, `\*dunia\*`, `\_x\_`, `\[y\]\(z\)`, "\\`kode\\`", `\#tag`, `a\.b\!`, `c\+d\-e\=f\|g\{h\}`, `\~i\~`, `\>j<`, `\\`} {
+	for _, want := range []string{`A\*B\_C\[D\]`, `Ruang \(1\)`, `_dunia_`, `_x_`, `[y](z)`, "`kode`", `\#tag`, `a\.b\!`, `c\+d\-e\=f\|g\{h\}`, `\~i\~`, `\>j<`, `\\`} {
 		if !strings.Contains(tricky, want) {
 			t.Fatalf("escape MarkdownV2 hilang %q di: %q", want, tricky)
 		}

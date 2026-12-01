@@ -93,7 +93,10 @@ func formatTelegramCompleted(seatName, roomName, text string) string {
 		head += " di ruang " + escapeMarkdownV2(roomName)
 	}
 	head += "*"
-	return head + "\n\n" + truncateEscaped(escapeMarkdownV2(text), 3500)
+	// Balasan kursi ditulis model dalam Markdown biasa: konversi ke
+	// MarkdownV2 (tebal/miring/coret/kode/tautan/kutipan; judul jadi
+	// baris tebal, daftar jadi • / nomor polos).
+	return head + "\n\n" + truncateEscaped(markdownToTelegramV2(truncateRunes(text, 3000)), 3500)
 }
 
 func formatTelegramError(seatName, roomName, errText string) string {
