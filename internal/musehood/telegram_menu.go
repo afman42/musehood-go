@@ -30,10 +30,14 @@ const (
 )
 
 // telegramChatPrefs adalah pilihan menu per chat Telegram: kode kursi
-// (kosong = routing bawaan) dan ID ruang (kosong = ruang aktif).
+// (kosong = routing bawaan), ID ruang (kosong = ruang aktif), dan
+// mode senyap per jenis notifikasi.
 type telegramChatPrefs struct {
-	Seat   string `json:"seat,omitempty"`
-	RoomID string `json:"roomId,omitempty"`
+	Seat         string `json:"seat,omitempty"`
+	RoomID       string `json:"roomId,omitempty"`
+	MuteDone     bool   `json:"muteDone,omitempty"`
+	MuteError    bool   `json:"muteError,omitempty"`
+	MuteApproval bool   `json:"muteApproval,omitempty"`
 }
 
 // telegramChatRoomLocked mengembalikan ruang pilihan chat, atau ruang
@@ -63,7 +67,7 @@ func (a *App) setTelegramPrefsLocked(chatID string, prefs telegramChatPrefs) {
 	if a.data.TelegramPrefsByChat == nil {
 		a.data.TelegramPrefsByChat = map[string]telegramChatPrefs{}
 	}
-	if prefs.Seat == "" && prefs.RoomID == "" {
+	if prefs.Seat == "" && prefs.RoomID == "" && !prefs.MuteDone && !prefs.MuteError && !prefs.MuteApproval {
 		delete(a.data.TelegramPrefsByChat, chatID)
 		return
 	}
@@ -104,7 +108,11 @@ func (a *App) telegramMainMenuLocked(chatID string) (string, models.ReplyMarkup)
 		"\nRuang: " + escapeMarkdownV2(roomName)
 	markup := &models.InlineKeyboardMarkup{InlineKeyboard: [][]models.InlineKeyboardButton{
 		{{Text: "Pilih Kursi", CallbackData: tgSeatList}, {Text: "Status", CallbackData: tgStatus}},
-		{{Text: "Ganti Ruang", CallbackData: tgRoomList}, {Text: "Bantuan", CallbackData: tgHelp}},
+		{{Text: "Percakapan Baru", CallbackData: tgNew}, {Text: "Riwayat", CallbackData: tgHist}},
+		{{Text: "Ganti Ruang", CallbackData: tgRoomList}, {Text: "Jadwal", CallbackData: tgSched}},
+		{{Text: "Biaya", CallbackData: tgCost}, {Text: "Skill", CallbackData: tgSkill}},
+		{{Text: "Git", CallbackData: tgGit}, {Text: "Mode Senyap", CallbackData: tgMute}},
+		{{Text: "Bantuan", CallbackData: tgHelp}},
 	}}
 	return text, markup
 }
@@ -193,6 +201,7 @@ func (a *App) telegramStatusMenuLocked(chatID string) (string, models.ReplyMarku
 	}
 	b.WriteString("\n*Pekerjaan berjalan*\n")
 	running := 0
+	var stopRows [][]models.InlineKeyboardButton
 	for _, j := range a.data.Jobs {
 		if j.Status != "processing" && j.Status != "waiting" {
 			continue
@@ -206,13 +215,32 @@ func (a *App) telegramStatusMenuLocked(chatID string) (string, models.ReplyMarku
 			who = seatDisplayName(&a.data, j.Steps[j.Index].Seat)
 		}
 		b.WriteString("• " + escapeMarkdownV2(truncateRunes(j.Prompt, 50)) + " — " + escapeMarkdownV2(who) + "\n")
+		if len(stopRows) < 3 {
+			stopRows = append(stopRows, []models.InlineKeyboardButton{
+				{Text: "⏹ Hentikan: " + truncateRunes(j.Prompt, 25), CallbackData: tgStopPfx + j.ID},
+			})
+		}
 	}
 	if running == 0 {
 		b.WriteString(escapeMarkdownV2("Tidak ada.") + "\n")
 	}
-	markup := &models.InlineKeyboardMarkup{InlineKeyboard: [][]models.InlineKeyboardButton{
-		{{Text: "↻ Perbarui", CallbackData: tgStatus}, {Text: "⬅ Menu", CallbackData: tgMenu}},
-	}}
+	if pending := a.pendingApprovals(); len(pending) > 0 {
+		b.WriteString("\n*Persetujuan menunggu*\n")
+		for i, p := range pending {
+			if i >= 2 {
+				break
+			}
+			b.WriteString("• " + escapeMarkdownV2(p.SeatName+" ("+p.Kind+")") + "\n")
+			stopRows = append(stopRows, []models.InlineKeyboardButton{
+				{Text: "✅ Setujui", CallbackData: tgApvPfx + p.ID},
+				{Text: "❌ Tolak", CallbackData: tgRejPfx + p.ID},
+			})
+		}
+	}
+	stopRows = append(stopRows, []models.InlineKeyboardButton{
+		{Text: "↻ Perbarui", CallbackData: tgStatus}, {Text: "⬅ Menu", CallbackData: tgMenu},
+	})
+	markup := &models.InlineKeyboardMarkup{InlineKeyboard: stopRows}
 	return strings.TrimRight(b.String(), "\n"), markup
 }
 
@@ -225,6 +253,12 @@ func telegramHelpText() string {
 		escapeMarkdownV2("• Pilih Kursi — tentukan kursi untuk pesan berikutnya"),
 		escapeMarkdownV2("• Status — lihat kursi dan pekerjaan yang berjalan"),
 		escapeMarkdownV2("• Ganti Ruang — pindah ruang percakapan"),
+		escapeMarkdownV2("• Percakapan Baru (/baru) — mulai ruang bersih"),
+		escapeMarkdownV2("• Riwayat (/riwayat) — lanjutkan percakapan lama"),
+		escapeMarkdownV2("• /stop — hentikan pekerjaan yang berjalan"),
+		escapeMarkdownV2("• Persetujuan — tombol Setujui/Tolak muncul saat kursi minta izin"),
+		escapeMarkdownV2("• Kirim foto/file — diteruskan sebagai lampiran ke kursi"),
+		escapeMarkdownV2("• Biaya (/biaya), Jadwal (/jadwal), Skill (/skill), Git (/git), Mode Senyap (/senyap)"),
 		escapeMarkdownV2("• Sebut @NamaKursi di pesan untuk menargetkan kursi tertentu"),
 		escapeMarkdownV2("• Awali \"Tugas:\" untuk pipeline tugas, \"Gambar:\" untuk gambar"),
 	}
@@ -333,6 +367,33 @@ func (a *App) telegramMessageLocked(msg *models.Message) func() {
 	case "/ruang":
 		t, m := a.telegramRoomMenuLocked(chatID)
 		return func() { a.telegramSendMenu(token, chatID, t, m) }
+	case "/baru":
+		t, m := a.telegramNewConversationLocked(chatID)
+		return func() { a.telegramSendMenu(token, chatID, t, m) }
+	case "/riwayat":
+		t, m := a.telegramHistoryLocked(chatID)
+		return func() { a.telegramSendMenu(token, chatID, t, m) }
+	case "/stop":
+		toast := a.telegramStopLatestLocked(chatID)
+		return func() { a.telegramSendMenu(token, chatID, escapeMarkdownV2(toast), telegramBackMenu()) }
+	case "/biaya":
+		t, m := a.telegramCostMenuLocked()
+		return func() { a.telegramSendMenu(token, chatID, t, m) }
+	case "/jadwal":
+		t, m := a.telegramScheduleMenuLocked()
+		return func() { a.telegramSendMenu(token, chatID, t, m) }
+	case "/senyap":
+		t, m := a.telegramMuteMenuLocked(chatID)
+		return func() { a.telegramSendMenu(token, chatID, t, m) }
+	case "/skill":
+		return func() { a.telegramSendMenu(token, chatID, a.telegramSkillText(), telegramBackMenu()) }
+	case "/git":
+		return func() {
+			ctx, cancel := context.WithTimeout(a.ctx, 20*time.Second)
+			defer cancel()
+			t, m := a.telegramGitProjectsText(ctx)
+			a.telegramSendMenu(token, chatID, t, m)
+		}
 	case "/bantuan", "/help":
 		return func() { a.telegramSendMenu(token, chatID, telegramHelpText(), telegramBackMenu()) }
 	}
@@ -406,6 +467,87 @@ func (a *App) telegramCallbackLocked(cq *models.CallbackQuery) func() {
 		text, markup = a.telegramRoomMenuLocked(chatID)
 	case data == tgHelp:
 		text, markup = telegramHelpText(), telegramBackMenu()
+	case data == tgNew:
+		text, markup = a.telegramNewConversationLocked(chatID)
+		answer = "Percakapan baru dibuat"
+	case data == tgHist:
+		text, markup = a.telegramHistoryLocked(chatID)
+	case strings.HasPrefix(data, tgHistPfx):
+		id := strings.TrimPrefix(data, tgHistPfx)
+		if r := a.data.findRoom(id); r != nil {
+			a.setTelegramRoomLocked(chatID, id)
+			answer = "Melanjutkan: " + r.Name
+		}
+		text, markup = a.telegramHistoryLocked(chatID)
+	case strings.HasPrefix(data, tgStopPfx):
+		answer = a.telegramStopJobLocked(strings.TrimPrefix(data, tgStopPfx))
+		text, markup = a.telegramStatusMenuLocked(chatID)
+	case strings.HasPrefix(data, tgApvPfx):
+		if a.decideApproval(strings.TrimPrefix(data, tgApvPfx), true) {
+			answer = "Disetujui"
+		} else {
+			answer = "Persetujuan sudah tidak menunggu"
+		}
+		text, markup = a.telegramStatusMenuLocked(chatID)
+	case strings.HasPrefix(data, tgRejPfx):
+		if a.decideApproval(strings.TrimPrefix(data, tgRejPfx), false) {
+			answer = "Ditolak"
+		} else {
+			answer = "Persetujuan sudah tidak menunggu"
+		}
+		text, markup = a.telegramStatusMenuLocked(chatID)
+	case data == tgMute:
+		text, markup = a.telegramMuteMenuLocked(chatID)
+	case strings.HasPrefix(data, tgMutePfx):
+		kind := strings.TrimPrefix(data, tgMutePfx)
+		prefs := a.data.TelegramPrefsByChat[chatID]
+		current := map[string]bool{"done": prefs.MuteDone, "error": prefs.MuteError, "approval": prefs.MuteApproval}[kind]
+		a.setTelegramMuteLocked(chatID, kind, !current)
+		if !current {
+			answer = "Disenyapkan"
+		} else {
+			answer = "Diaktifkan"
+		}
+		text, markup = a.telegramMuteMenuLocked(chatID)
+	case data == tgCost:
+		text, markup = a.telegramCostMenuLocked()
+	case data == tgSched:
+		text, markup = a.telegramScheduleMenuLocked()
+	case strings.HasPrefix(data, tgSchedRun):
+		answer = a.telegramRunScheduleLocked(strings.TrimPrefix(data, tgSchedRun))
+		text, markup = a.telegramScheduleMenuLocked()
+	case data == tgSkill:
+		return func() {
+			a.telegramAnswerCallback(token, cq.ID, "")
+			t := a.telegramSkillText()
+			if messageID > 0 && a.telegramEditMenu(token, chatID, messageID, t, telegramBackMenu()) {
+				return
+			}
+			a.telegramSendMenu(token, chatID, t, telegramBackMenu())
+		}
+	case data == tgGit:
+		return func() {
+			a.telegramAnswerCallback(token, cq.ID, "")
+			ctx, cancel := context.WithTimeout(a.ctx, 20*time.Second)
+			defer cancel()
+			t, m := a.telegramGitProjectsText(ctx)
+			if messageID > 0 && a.telegramEditMenu(token, chatID, messageID, t, m) {
+				return
+			}
+			a.telegramSendMenu(token, chatID, t, m)
+		}
+	case strings.HasPrefix(data, tgGitPfx):
+		project := strings.TrimPrefix(data, tgGitPfx)
+		return func() {
+			a.telegramAnswerCallback(token, cq.ID, "")
+			ctx, cancel := context.WithTimeout(a.ctx, 20*time.Second)
+			defer cancel()
+			t, m := a.telegramGitProjectText(ctx, project)
+			if messageID > 0 && a.telegramEditMenu(token, chatID, messageID, t, m) {
+				return
+			}
+			a.telegramSendMenu(token, chatID, t, m)
+		}
 	default:
 		return func() { a.telegramAnswerCallback(token, cq.ID, "") }
 	}
