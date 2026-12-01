@@ -844,3 +844,21 @@ UI Pesan Terjadwal, skill installer dari arsip, Panel Git, audit log
 unggahan XHR (lampiran tidak lagi ditolak 401 PIN). Bukti per fitur
 ada di bagian masing-masing di atas; validasi rilis penuh (backend +
 frontend + ratchet) hijau sebelum rilis.
+
+## Dukungan HUMANS.md (1 Des 2026, sesudah v1.12.8)
+
+Perintah Arman: muat profil `~/.humans/HUMANS.md` (draft 0.3) sebagai
+lapisan preferensi bentuk komunikasi — bentuk saja, bukan izin.
+Backend (`humans.go`): parser frontmatter YAML sederhana (kunci atas +
+satu tingkat sarang, daftar inline, kutip; field tak dikenal diabaikan;
+file tidak ada/tidak valid = perilaku lama), cache TTL 30 dtk, fragmen
+`humans` precedence 10 budget 500 token di `gatewayMessages`. Tes baru
+5 (`humans_test.go`): parse valid + tak dikenal diabaikan, file hilang,
+render lapisan (frasa + penegasan bukan-izin), fragmen di
+`gatewayMessages` hadir/absen, skenario kursi nyata lewat HTTP
+(system prompt yang dikirim ke gateway memuat fragmen). Suite Go penuh
+hijau, ratchet OK. Ekstensi pi `~/.pi/agent/extensions/humans-md.ts`
+memuat profil yang sama di `before_agent_start`; tes sesi pi baru
+(rs/glm-5.3-flash): menjawab isi profil dengan benar, dan jawaban umum
+mengikuti bentuk profil (TL;DR di awal, 142 kata < batas 149, contoh).
+Commit lokal terpisah sesudah rilis v1.12.8; belum push/deploy.

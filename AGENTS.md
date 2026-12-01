@@ -77,6 +77,7 @@ token). Nilai yang berlaku ada di `layerBudgets`
 | Dokumen | pemuat dokumen | 2.000 token |
 | Memori | pemuat memori | 1.500 token |
 | Mode ruang | pengaturan ruang | 1.000 token |
+| Preferensi HUMANS | pemuat `~/.humans/HUMANS.md` | 500 token |
 | Riwayat (total) | `applyContextBudget` | 100.000 karakter |
 
 Lapisan yang lewat cap dipangkas dengan penanda jujur dan dicatat ke
