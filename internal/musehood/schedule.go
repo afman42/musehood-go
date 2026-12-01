@@ -18,6 +18,9 @@ type scheduledMessage struct {
 	TimeOfDay     string `json:"timeOfDay,omitempty"`
 	Weekday       int    `json:"weekday,omitempty"` // 0=Minggu..6=Sabtu (weekly)
 	IntervalHours int    `json:"intervalHours,omitempty"`
+	// IntervalMinutes adalah alternatif IntervalHours untuk
+	// pengulangan "tiap N menit" (1–10080). Bila terisi, ia yang dipakai.
+	IntervalMinutes int `json:"intervalMinutes,omitempty"`
 	// Repeat adalah pola mini-cron 5 kolom (menit jam tgl bulan
 	// hari-minggu) untuk pengulangan fleksibel (fitur 18). Bila terisi,
 	// ia mengalahkan Recur.
@@ -37,6 +40,7 @@ type scheduledInput struct {
 	TimeOfDay       *string `json:"timeOfDay"`
 	Weekday         *int    `json:"weekday"`
 	IntervalHours   *int    `json:"intervalHours"`
+	IntervalMinutes *int    `json:"intervalMinutes"`
 	Repeat          *string `json:"repeat"`
 	TzOffsetMinutes *int    `json:"tzOffsetMinutes"`
 	Enabled         *bool   `json:"enabled"`
@@ -197,6 +201,12 @@ func computeNextAt(s scheduledMessage, from time.Time) (time.Time, error) {
 		}
 		return candidate, nil
 	case "interval":
+		if s.IntervalMinutes != 0 {
+			if s.IntervalMinutes < 1 || s.IntervalMinutes > 7*24*60 {
+				return time.Time{}, problem(400, "Interval menit harus 1 sampai 10080.")
+			}
+			return from.Add(time.Duration(s.IntervalMinutes) * time.Minute), nil
+		}
 		if s.IntervalHours < 1 || s.IntervalHours > 24*30 {
 			return time.Time{}, problem(400, "Interval harus 1 sampai 720 jam.")
 		}
@@ -260,6 +270,9 @@ func (a *App) createScheduledLocked(input scheduledInput) (scheduledMessage, err
 	if input.IntervalHours != nil {
 		s.IntervalHours = *input.IntervalHours
 	}
+	if input.IntervalMinutes != nil {
+		s.IntervalMinutes = *input.IntervalMinutes
+	}
 	if input.Repeat != nil {
 		s.Repeat = strings.TrimSpace(*input.Repeat)
 	}
@@ -308,6 +321,9 @@ func (a *App) updateScheduledLocked(id string, input scheduledInput) (scheduledM
 		}
 		if input.IntervalHours != nil {
 			s.IntervalHours = *input.IntervalHours
+		}
+		if input.IntervalMinutes != nil {
+			s.IntervalMinutes = *input.IntervalMinutes
 		}
 		if input.Repeat != nil {
 			s.Repeat = strings.TrimSpace(*input.Repeat)

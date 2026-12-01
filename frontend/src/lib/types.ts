@@ -79,7 +79,7 @@ export type LatencyResult = { model: string; ok: boolean; latencyMs: number; err
 export type DiscussionTemplate = { id: string; name: string; seats: string[]; instruction?: string; createdAt: string };
 export type ScheduledMessage = {
   id: string; roomId: string; text: string; sendAt?: string;
-  recur?: string; timeOfDay?: string; weekday?: number; intervalHours?: number; repeat?: string;
+  recur?: string; timeOfDay?: string; weekday?: number; intervalHours?: number; intervalMinutes?: number; repeat?: string;
   tzOffsetMinutes?: number; enabled: boolean; nextAt?: string; lastSentAt?: string; createdAt: string;
 };
 export type PresetSeat = { code: string; name: string; role: string; provider: 'muse' | 'gateway'; model?: string; prompt?: string; fallbackModel?: string; fallbackModels?: string[]; disabledTools?: string[]; memory?: string; skills?: string[]; rolePreset?: string };
