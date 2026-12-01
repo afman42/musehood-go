@@ -585,6 +585,11 @@ export function createChat(hooks: ChatHooks = {}) {
     return new Promise<T>((resolve, reject) => {
       const xhr = new XMLHttpRequest();
       xhr.open('POST', route);
+      // XHR mentah tidak lewat helper api(): header sesi halaman PIN
+      // wajib dipasang manual, kalau tidak server menolak 401
+      // "PIN diperlukan" khusus untuk unggahan lampiran.
+      const ps = getPageSession();
+      if (ps) xhr.setRequestHeader('X-Page-Session', ps);
       xhr.upload.onprogress = event => {
         if (event.lengthComputable) onProgress(Math.round((event.loaded / event.total) * 100));
       };
