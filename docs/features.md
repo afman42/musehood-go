@@ -229,7 +229,7 @@ Selain fitur inti di atas, aplikasi punya lapisan pendalaman (semua dapat diatur
 - **Ruang**: ikon + warna aksen per ruang, arsip ruang (tersembunyi dari baris ruang + pencarian), izin tool per ruang.
 - **Tool kustom lanjutan**: tipe `http_post` (berpersetujuan), parameter ber-tipe (string/number/bool + wajib), header auth template `{{param}}` (tidak masuk log audit), tipe `javascript` (sandbox node, argumen JSON via stdin), tipe `pipeline` (maks 5 langkah berantai).
 - **Skill**: pasang skill dari URL SKILL.md atau repo git (`POST /api/skills/install`), statistik pemakaian skill.
-- **Integrasi**: webhook keluar `message.completed`, API eksternal ber-token (`POST /api/external/message`, bebas gerbang PIN), jembatan Telegram (long-poll; butuh token bot + chat ID dari pemilik), auto-update dari rilis GitHub (`/api/update/check` + `/api/update/apply` dengan `.bak`).
+- **Integrasi**: webhook keluar `message.completed`, API eksternal ber-token (`POST /api/external/message`, bebas gerbang PIN), jembatan Telegram (long-poll; butuh token bot + chat ID dari pemilik) yang juga mengirim notifikasi saat kursi selesai menjawab, kursi error, dan permintaan persetujuan menunggu (detail persetujuan disensor pola rahasianya), auto-update dari rilis GitHub (`/api/update/check` + `/api/update/apply` dengan `.bak`).
 - **Pencarian**: indeks full-text in-memory (AND multi-kata + fallback substring).
 - **Penyimpanan**: backend SQLite opsional (kv-blob `data.db`, migrasi otomatis dari `data.json` yang dipertahankan sebagai cadangan) via env `MUSEHOOD_STORAGE=sqlite|json`; tanpa env, SQLite hanya dipakai bila `data.db` sudah ada — produksi bawaan tetap JSON.
 - **UI**: shortcut keyboard (Ctrl/Cmd+K cari, Ctrl/Cmd+Enter kirim, Alt+1–9 ruang, `?` bantuan), mode kompak.
