@@ -273,13 +273,15 @@ func (a *App) appendLoginLogLocked(ip string, success bool) {
 
 func (a *App) login(w http.ResponseWriter, r *http.Request) (int, json.RawMessage, error) {
 	var body struct {
-		PIN string `json:"pin"`
+		PIN  string `json:"pin"`
+		TOTP string `json:"totp"`
 	}
 	if err := readObject(w, r, &body); err != nil {
 		return 0, nil, err
 	}
 	a.mu.Lock()
 	pinHash := a.data.Settings.PINHash
+	totpSecret := a.data.Settings.TOTPSecret
 	a.mu.Unlock()
 	if pinHash == "" {
 		return 0, nil, problem(400, "PIN tidak aktif.")
@@ -297,6 +299,21 @@ func (a *App) login(w http.ResponseWriter, r *http.Request) (int, json.RawMessag
 		a.appendLoginLogLocked(ip, false)
 		a.mu.Unlock()
 		return 0, nil, problem(401, "PIN salah.")
+	}
+	// Faktor kedua: bila TOTP aktif, PIN benar saja tidak cukup.
+	// Kode kosong bukan tebakan salah (tidak dihitung kegagalan);
+	// kode salah dihitung seperti PIN salah.
+	if totpSecret != "" {
+		if strings.TrimSpace(body.TOTP) == "" {
+			return 0, nil, problem(401, "Kode TOTP diperlukan.")
+		}
+		if !verifyTOTP(totpSecret, strings.TrimSpace(body.TOTP), time.Now()) {
+			a.recordLoginFailure(ip)
+			a.mu.Lock()
+			a.appendLoginLogLocked(ip, false)
+			a.mu.Unlock()
+			return 0, nil, problem(401, "Kode TOTP salah.")
+		}
 	}
 	a.recordLoginSuccess(ip)
 	a.mu.Lock()

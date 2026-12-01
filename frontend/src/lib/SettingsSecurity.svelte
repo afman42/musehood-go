@@ -7,6 +7,10 @@
 
   let newPin = $state('');
   let oldPin = $state('');
+  let totpSecret = $state('');
+  let totpOtpauth = $state('');
+  let totpCode = $state('');
+  let totpPin = $state('');
   let busy = $state(false);
   let externalToken = $state('');
   let updateInfo = $state<{ current: string; latest: string; updateAvailable: boolean } | undefined>(undefined);
@@ -54,6 +58,44 @@
     }
   }
 
+  async function setupTotp() {
+    if (busy) return;
+    busy = true;
+    try {
+      const out = await api<{ secret: string; otpauthUrl: string }>('/api/totp/setup', {});
+      totpSecret = out.secret;
+      totpOtpauth = out.otpauthUrl;
+      notify('Secret TOTP dibuat. Masukkan ke aplikasi authenticator, lalu verifikasi dengan kodenya.');
+    } catch (error) { notify(errorText(error), true); }
+    finally { busy = false; }
+  }
+
+  async function enableTotp() {
+    if (busy) return;
+    busy = true;
+    try {
+      await api('/api/totp/enable', { secret: totpSecret, code: totpCode.trim() });
+      totpSecret = '';
+      totpOtpauth = '';
+      totpCode = '';
+      await refresh();
+      notify('TOTP aktif. Login berikutnya butuh PIN + kode TOTP.');
+    } catch (error) { notify(errorText(error), true); }
+    finally { busy = false; }
+  }
+
+  async function disableTotp() {
+    if (busy) return;
+    busy = true;
+    try {
+      await api('/api/totp/disable', { pin: totpPin });
+      totpPin = '';
+      await refresh();
+      notify('TOTP dinonaktifkan.');
+    } catch (error) { notify(errorText(error), true); }
+    finally { busy = false; }
+  }
+
   async function logout() {
     if (busy) return;
     busy = true;
@@ -83,6 +125,26 @@
       <button class="secondary-button" type="button" disabled={busy} onclick={logout}>Keluar (logout)</button>
     {/if}
   </div>
+  <h4>TOTP (faktor kedua)</h4>
+  <p class="hint">Kode 6 digit dari aplikasi authenticator (Google Authenticator, Aegis, dsb.) sebagai faktor kedua sesudah PIN. Status saat ini: <strong>{current?.settings.hasTotp ? 'TOTP aktif' : 'TOTP tidak aktif'}</strong>. Butuh PIN aktif.</p>
+  {#if !current?.settings.hasTotp}
+    <div class="settings-actions">
+      <button class="secondary-button" type="button" disabled={busy || !current?.settings.hasPin} onclick={setupTotp}>Buat secret TOTP</button>
+    </div>
+    {#if totpSecret}
+      <p class="hint">Secret (masukkan manual ke authenticator, hanya ditampilkan sekali): <code>{totpSecret}</code></p>
+      <p class="hint">URL otpauth: <code>{totpOtpauth}</code></p>
+      <label>Kode verifikasi <input bind:value={totpCode} type="text" inputmode="numeric" autocomplete="one-time-code" maxlength="6" placeholder="6 digit"></label>
+      <div class="settings-actions">
+        <button class="secondary-button" type="button" disabled={busy || totpCode.trim().length !== 6} onclick={enableTotp}>Aktifkan TOTP</button>
+      </div>
+    {/if}
+  {:else}
+    <label>PIN untuk menonaktifkan <input bind:value={totpPin} type="password" autocomplete="current-password" maxlength="64" placeholder="PIN"></label>
+    <div class="settings-actions">
+      <button class="secondary-button" type="button" disabled={busy || !totpPin} onclick={disableTotp}>Nonaktifkan TOTP</button>
+    </div>
+  {/if}
   <h4>{t('externalToken')}</h4>
   <p class="hint">{t('externalTokenHint')}</p>
   <div class="settings-actions">

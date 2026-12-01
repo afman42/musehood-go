@@ -160,6 +160,10 @@ type settings struct {
 	// PINHash adalah hash PIN aplikasi dalam format "salt:hash" (hex).
 	// Kosong = PIN tidak aktif. Nilai ini tidak pernah dikirim ke klien.
 	PINHash string `json:"pinHash,omitempty"`
+	// TOTPSecret adalah secret TOTP (base32) faktor kedua login.
+	// Kosong = TOTP tidak aktif. Tidak pernah keluar lewat
+	// state/cadangan.
+	TOTPSecret string `json:"totpSecret,omitempty"`
 	// ResponseCacheEnabled mengizinkan cache respons gateway untuk
 	// permintaan identik. Nil berarti MATI (kebalikan saklar lain).
 	ResponseCacheEnabled *bool `json:"responseCacheEnabled,omitempty"`
@@ -1655,9 +1659,11 @@ func (a *App) stateLocked() any {
 	// pekerja, token API eksternal, token bot Telegram, dan log audit
 	// tool (diakses lewat endpoint khusus).
 	hasPin := d.Settings.PINHash != ""
+	hasTotp := d.Settings.TOTPSecret != ""
 	hasTelegramToken := d.Settings.TelegramBotToken != ""
 	hasGithubToken := d.Settings.GitHubToken != ""
 	d.Settings.PINHash = ""
+	d.Settings.TOTPSecret = ""
 	d.Settings.APIToken = ""
 	d.Settings.TelegramBotToken = ""
 	d.Settings.GitHubToken = ""
@@ -1707,6 +1713,7 @@ func (a *App) stateLocked() any {
 			settings
 			HasAPIKey        bool `json:"hasApiKey"`
 			HasPin           bool `json:"hasPin"`
+			HasTotp          bool `json:"hasTotp"`
 			HasTelegramToken bool `json:"hasTelegramToken"`
 			HasGithubToken   bool `json:"hasGithubToken"`
 		} `json:"settings"`
@@ -1722,9 +1729,10 @@ func (a *App) stateLocked() any {
 		settings
 		HasAPIKey        bool `json:"hasApiKey"`
 		HasPin           bool `json:"hasPin"`
+		HasTotp          bool `json:"hasTotp"`
 		HasTelegramToken bool `json:"hasTelegramToken"`
 		HasGithubToken   bool `json:"hasGithubToken"`
-	}{d.Settings, len(key) > 0, hasPin, hasTelegramToken, hasGithubToken}, struct {
+	}{d.Settings, len(key) > 0, hasPin, hasTotp, hasTelegramToken, hasGithubToken}, struct {
 		Present int `json:"present"`
 		Total   int `json:"total"`
 	}{present, 1 + len(d.Seats)}, a.pendingApprovals(), a.pendingQuestions(), a.reactionsStatsLocked(), a.ratingsStatsLocked()}

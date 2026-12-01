@@ -123,10 +123,9 @@ type App struct {
 	loginMu    sync.Mutex
 	loginFails map[string]*loginAttempt
 	// pageMu/pageSessions adalah sesi halaman PIN: id sesi yang
-	// hanya hidup di memori JS halaman (dikirim sebagai header
-	// X-Page-Session). Refresh/muat ulang penuh menghilangkan id
-	// itu dari browser sehingga API kembali 401 (terkunci) walau
-	// cookie sesi masih ada.
+	// hanya hidup di memori JS halaman (header X-Page-Session).
+	// Refresh penuh menghilangkan id itu sehingga API kembali 401
+	// (terkunci) walau cookie sesi masih ada.
 	pageMu       sync.Mutex
 	pageSessions map[string]time.Time
 	// ftMu/ftIndex/ftDirty adalah indeks full-text pesan (fitur 35),
@@ -361,8 +360,7 @@ func hostName(host string) string {
 // wildcard TRUSTED_HOSTS ("*" = host apa pun, ".contoh.com" dari
 // "*.contoh.com" = subdomain mana pun dari contoh.com; domain
 // telanjang contoh.com TIDAK ikut cocok — tambahkan entri tersendiri
-// bila perlu). Port tidak ikut diperiksa, jadi domain/IP yang
-// dipercaya berlaku di port berapa pun.
+// bila perlu). Port tidak ikut diperiksa.
 func (a *App) hostTrusted(host string) bool {
 	if a.hosts[host] {
 		return true
@@ -527,7 +525,7 @@ func (a *App) api(w http.ResponseWriter, r *http.Request) (int, json.RawMessage,
 			return 0, nil, problem(405, "Metode tidak diizinkan untuk endpoint ini.")
 		}
 		want = r.Method
-	case "/api/settings", "/api/message", "/api/test-connection", "/api/test-model", "/api/progress", "/api/clear", "/api/upload-avatar", "/api/upload-image", "/api/upload-file", "/api/seats", "/api/vote", "/api/login", "/api/logout", "/api/lock", "/api/pin", "/api/debate", "/api/skills/install", "/api/update/apply", "/api/external-token/regenerate", "/api/external/message", "/api/abtest", "/api/ollama/detect", "/api/ollama/add", "/api/review", "/api/commit-workflow", "/api/autoresearch":
+	case "/api/settings", "/api/message", "/api/test-connection", "/api/test-model", "/api/progress", "/api/clear", "/api/upload-avatar", "/api/upload-image", "/api/upload-file", "/api/seats", "/api/vote", "/api/login", "/api/logout", "/api/lock", "/api/pin", "/api/totp/setup", "/api/totp/enable", "/api/totp/disable", "/api/debate", "/api/skills/install", "/api/update/apply", "/api/external-token/regenerate", "/api/external/message", "/api/abtest", "/api/ollama/detect", "/api/ollama/add", "/api/review", "/api/commit-workflow", "/api/autoresearch":
 		want = http.MethodPost
 	default:
 		if strings.HasPrefix(path, "/api/queue/muse/") && !strings.Contains(strings.TrimPrefix(path, "/api/queue/muse/"), "/") {
@@ -688,6 +686,8 @@ func (a *App) api(w http.ResponseWriter, r *http.Request) (int, json.RawMessage,
 		return 200, mustJSON(out), nil
 	case "/api/pin":
 		return a.setPIN(w, r)
+	case "/api/totp/setup", "/api/totp/enable", "/api/totp/disable":
+		return a.totpEndpoint(w, r)
 	case "/api/skills/install":
 		var body struct {
 			URL       string `json:"url"`

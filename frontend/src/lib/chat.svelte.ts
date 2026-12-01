@@ -263,8 +263,8 @@ export function createChat(hooks: ChatHooks = {}) {
     }
   }
 
-  async function login(pin: string) {
-    await api('/api/login', { pin });
+  async function login(pin: string, totp = '') {
+    await api('/api/login', { pin, totp });
     pinRequired = false;
     await refresh();
   }

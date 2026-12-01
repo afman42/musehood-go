@@ -12,6 +12,7 @@ export type Settings = {
   skillsEnabled?: boolean;
   streamingEnabled?: boolean;
   hasPin?: boolean;
+  hasTotp?: boolean;
   responseCacheEnabled?: boolean;
   chainReplies?: boolean;
   density?: string;

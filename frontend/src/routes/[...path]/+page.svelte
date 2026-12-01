@@ -179,6 +179,8 @@
   let query = $state('');
   let matchIndex = $state(0);
   let pinInput = $state('');
+  let totpInput = $state('');
+  let needTotp = $state(false);
   let pinBusy = $state(false);
   // Nama pengirim terpilih (fitur 21): '' = pemilik.
   let author = $state('');
@@ -326,10 +328,19 @@
     if (pinBusy) return;
     pinBusy = true;
     try {
-      await chat.login(pinInput);
+      await chat.login(pinInput, totpInput.trim());
       pinInput = '';
+      totpInput = '';
+      needTotp = false;
     } catch (error) {
-      chat.notify(errorText(error), true);
+      // PIN benar tetapi server meminta faktor kedua: tampilkan kolom
+      // kode TOTP dan biarkan PIN terisi agar pemilik tinggal lanjut.
+      if (errorText(error) === 'Kode TOTP diperlukan.') {
+        needTotp = true;
+        chat.notify('PIN benar. Masukkan kode TOTP dari aplikasi authenticator.');
+      } else {
+        chat.notify(errorText(error), true);
+      }
     } finally {
       pinBusy = false;
     }
@@ -616,6 +627,9 @@
       <h1>Masukkan PIN</h1>
       <p>Grup ini dilindungi PIN aplikasi. Halaman terkunci lagi setiap dimuat ulang.</p>
       <label>PIN<input bind:value={pinInput} type="password" autocomplete="current-password" required maxlength="64" placeholder="PIN"></label>
+      {#if needTotp}
+        <label>Kode TOTP<input bind:value={totpInput} type="text" inputmode="numeric" autocomplete="one-time-code" required maxlength="6" placeholder="6 digit dari authenticator"></label>
+      {/if}
       <button class="primary-button" type="submit" disabled={pinBusy}>Masuk</button>
     </form>
   </main>
