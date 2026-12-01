@@ -13,7 +13,7 @@ Pemeriksaan 30 Nov 2026 (skill launch-tips: 25 item di balik halaman, disesuaika
 
 - Flag `Secure` pada cookie sesi kini aktif saat HTTPS (langsung atau `X-Forwarded-Proto: https`), tanpa merusak login HTTP lokal. Tes regresi `TestAPICookieSecureOnlyOnHTTPS`.
 
-## Diperbaiki 1 Des 2026 (tindak lanjut review, atas persetujuan Arman)
+## Diperbaiki 1 Des 2026 (tindak lanjut review, atas persetujuan Arman; dirilis di v1.12.8)
 
 - **Batas belanja provider**: kini di aplikasi — tiap provider terdaftar punya `dailyLimitUsd` (form provider di Pengaturan); biaya hari ini dihitung dari token tercatat × harga token provider dan panggilan model baru ditolak bila batas tercapai (`spendlimit.go`). Jujur: panggilan streaming tidak mencatat token, jadi biayanya tidak ikut terhitung; alert di dashboard provider tetap pilihan Arman.
 - **2FA aplikasi**: TOTP RFC 6238 sebagai faktor kedua di atas PIN (Pengaturan → Keamanan; secret ditampilkan sekali untuk entri manual, tanpa QR). 2FA akun GitHub/hosting tetap di dashboard masing-masing.

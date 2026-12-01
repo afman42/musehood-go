@@ -829,3 +829,18 @@ verifikasi lintas-kursi; 118 tool), render Markdown sintaks dasar
 lengkap, palet teal + Plus Jakarta Sans, aturan ossrules di
 `AGENTS.md` + ratchet. Bukti per fitur ada di bagian masing-masing
 di atas; suite penuh hijau sebelum rilis.
+
+## Rilis v1.12.8 (1 Des 2026)
+
+Dirilis sebagai **v1.12.8** (1 Des 2026), merangkum pekerjaan sesudah
+v1.12.7: tindak lanjut review 1 Des 2026 (heading Markdown semantik,
+`GET /healthz`, batas belanja harian per provider, TOTP faktor kedua,
+backup otomatis harian — lihat `docs/review-2026-12-01.md` dan
+`docs/launch-checks.md`), ronde testing menyeluruh 1 Des 2026 (lihat
+`docs/testing-round-2026-12-01.md`), lima fitur pilihan Arman
+(notifikasi Telegram tiga peristiwa, jadwal tugas interval menit +
+UI Pesan Terjadwal, skill installer dari arsip, Panel Git, audit log
+5.000 entri + filter), dan perbaikan header `X-Page-Session` pada
+unggahan XHR (lampiran tidak lagi ditolak 401 PIN). Bukti per fitur
+ada di bagian masing-masing di atas; validasi rilis penuh (backend +
+frontend + ratchet) hijau sebelum rilis.

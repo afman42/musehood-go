@@ -90,6 +90,9 @@ Backend memeriksa file setiap 750 ms. Selama menunggu, chat menampilkan indikato
 | POST | `/api/debate` | Debat dua kursi (pro/kontra/rebuttal/kesimpulan) |
 | GET | `/api/export?message=…` | Ekspor satu diskusi (HTML/JSON) |
 | GET | `/api/tool-log` | Log audit pemakaian tool (filter `?seat=`, `?tool=`, `?limit=`) |
+| GET | `/api/git/projects` `/api/git/status` `/api/git/diff` `/api/git/log` | Panel Git: daftar proyek; status file berubah; diff per file; log commit |
+| POST | `/api/git/stage` `/api/git/commit` | Panel Git: stage file terpilih; commit dengan pesan (menunggu persetujuan pemilik) |
+| GET | `/healthz` | Cek kesehatan publik untuk monitoring eksternal (hanya status + versi, tanpa PIN) |
 | POST | `/api/skills/install` | Pasang skill dari URL SKILL.md, repo git, atau arsip .zip/.tar/.tar.gz |
 | POST | `/api/providers/{id}/health` / `/latency-test` | Cek kesehatan provider; uji latency berperingkat |
 | POST | `/api/external/message` | Pesan masuk via API eksternal (header `Authorization: Bearer <token>`) |

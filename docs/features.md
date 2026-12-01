@@ -363,9 +363,21 @@ Rilis v1.12.7 merangkum pekerjaan sesudah v1.12.6 (detail di bagian-bagian di at
 - **Aturan ossrules**: `AGENTS.md` kini memuat tabel validasi per jenis perubahan, aturan budget konteks, daftar file generated + perintah rebuild, 7 larangan "never" dengan alternatif, dan ratchet (`scripts/ratchet.sh` + workflow CI: coverage ≥81,8% dan file >1.900 baris tidak boleh naik).
 - **Cookie sesi `Secure`** saat HTTPS, dan banner pertanyaan tidak lagi menimpa composer di layar sempit.
 
-### Tindak lanjut review 1 Des 2026 (belum dirilis)
+### v1.12.8 (1 Des 2026)
 
-Perbaikan celah terbuka dari `docs/review-2026-12-01.md`, disetujui Arman 1 Des 2026; commit lokal terpisah per item, belum push/rilis/deploy:
+Rilis v1.12.8 merangkum pekerjaan sesudah v1.12.7: tindak lanjut review 1 Des 2026 (bagian di bawah), lima fitur pilihan Arman, dan satu perbaikan lampiran:
+
+- **Notifikasi Telegram**: jembatan Telegram kini juga mengirim pesan saat kursi selesai menjawab, kursi error, dan permintaan persetujuan menunggu (nama kursi + ruang; detail persetujuan disensor pola rahasianya). Token tidak tampil di `/api/state` dan cadangan.
+- **Jadwal tugas bawaan**: pesan terjadwal kini mendukung interval menit langsung (1–10.080) dan dikelola dari bagian **Pesan Terjadwal** di Pengaturan (daftar, tambah 6 mode, aktif/nonaktif, hapus). Jadwal tidak terkirim dobel sesudah restart.
+- **Skill installer dari arsip**: `POST /api/skills/install` menerima arsip .zip/.tar/.tar.gz/.tgz (maks 5 MB) selain URL SKILL.md dan repo git; ekstraksi menolak path traversal dan tautan simbolik/keras; file pendamping di folder skill ikut tersalin.
+- **Panel Git**: dialog dari Kerja ruang untuk proyek aktif — file berubah, diff per file, stage terpilih, commit dengan pesan (selalu menunggu persetujuan pemilik; kebijakan `git_commit` deny menolak), dan log commit. Endpoint `/api/git/projects|status|diff|log|stage|commit`.
+- **Audit log tool**: retensi naik 500 → 5.000 entri, nama ruang tercatat, sensor argumen diperluas ke semua tool (pola api_key/Bearer/sk-/JWT/token bot), filter per kursi/tool lewat `GET /api/tool-log?seat=&tool=`.
+- **Perbaikan lampiran PIN**: unggahan file/gambar lewat XHR kini memasang header `X-Page-Session`; sebelumnya lampiran ditolak 401 "PIN diperlukan" walau chat biasa jalan.
+- **Launch-checks 1 Des 2026** (lihat `docs/launch-checks.md`): batas belanja harian per provider, TOTP faktor kedua di atas PIN, endpoint publik `GET /healthz`, backup otomatis harian ke `backups/`, heading Markdown semantik `<h1>`–`<h6>`.
+
+### Tindak lanjut review 1 Des 2026 (dirilis di v1.12.8)
+
+Perbaikan celah terbuka dari `docs/review-2026-12-01.md`, disetujui Arman 1 Des 2026; commit lokal terpisah per item, dirilis di v1.12.8:
 
 - **Heading Markdown semantik**: heading kini dirender sebagai elemen `<h1>`–`<h6>` asli (sebelumnya `<p class="md-h">`) dengan class yang sama persis, sehingga pembaca layar mendapat struktur heading dan tampilan tidak bergeser (`.md-h` mengatur margin/berat/ukuran; reset global dilengkapi h4–h6).
 - **Batas belanja harian per provider** (`dailyLimitUsd`): biaya hari ini dari token tercatat × harga provider; panggilan model baru ditolak bila batas tercapai (chat, streaming, tool native). Streaming tidak tercatat tokennya — jujur tidak ikut terhitung.
