@@ -512,6 +512,9 @@ func (a *App) chatWithNativeTools(ctx context.Context, cfg settings, s seat, his
 	if s.Model == nil || *s.Model == "" {
 		return workerReply{}, false, nil
 	}
+	if err := a.providerSpendBlocked(cfg); err != nil {
+		return workerReply{}, true, err
+	}
 	defs := nativeToolDefinitionsMCP(a.buildToolInstructions(code, s, cfg.MCPServers, cfg.onDemandOn()), a.mcpNativeSchemas(cfg.MCPServers))
 	if len(defs) == 0 {
 		return workerReply{}, false, nil

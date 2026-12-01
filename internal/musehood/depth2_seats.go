@@ -50,11 +50,39 @@ func (a *App) recordDailyUsageLocked(code string, cfg settings, promptTokens, co
 	}
 	usage.TokensIn += promptTokens
 	usage.TokensOut += completionTokens
-	for _, p := range a.data.Providers {
-		if p.Name == cfg.ProviderName || (p.Alias != "" && p.Alias == cfg.ProviderName) {
-			usage.CostUSD += float64(promptTokens)/1e6*p.PriceInputPer1M +
-				float64(completionTokens)/1e6*p.PriceOutputPer1M
-			break
+	if p := a.data.providerForConfig(cfg); p != nil {
+		cost := float64(promptTokens)/1e6*p.PriceInputPer1M +
+			float64(completionTokens)/1e6*p.PriceOutputPer1M
+		usage.CostUSD += cost
+		// Biaya yang sama dicatat per provider untuk batas belanja
+		// harian provider (spendlimit.go).
+		if a.data.ProviderDailyUsage == nil {
+			a.data.ProviderDailyUsage = map[string]map[string]*dailyUsage{}
+		}
+		pday := a.data.ProviderDailyUsage[today]
+		if pday == nil {
+			pday = map[string]*dailyUsage{}
+			a.data.ProviderDailyUsage[today] = pday
+		}
+		pusage := pday[p.ID]
+		if pusage == nil {
+			pusage = &dailyUsage{}
+			pday[p.ID] = pusage
+		}
+		pusage.TokensIn += promptTokens
+		pusage.TokensOut += completionTokens
+		pusage.CostUSD += cost
+		for len(a.data.ProviderDailyUsage) > 40 {
+			oldest := ""
+			for date := range a.data.ProviderDailyUsage {
+				if date != today && (oldest == "" || date < oldest) {
+					oldest = date
+				}
+			}
+			if oldest == "" {
+				break
+			}
+			delete(a.data.ProviderDailyUsage, oldest)
 		}
 	}
 	// Jaga ukuran peta: buang tanggal tertua bila sudah lebih dari 40 hari.

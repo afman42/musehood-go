@@ -18,6 +18,7 @@
   let provApiKey = $state('');
   let provPriceIn = $state('');
   let provPriceOut = $state('');
+  let provDailyLimit = $state('');
   let editingProviderId = $state<string | null>(null);
   let fetchedModels = $state<Record<string, { models: string[]; testedAt: string }>>({});
   let providerTests = $state<Record<string, Record<string, ModelTestResult>>>({});
@@ -53,6 +54,7 @@
     provApiKey = '';
     provPriceIn = '';
     provPriceOut = '';
+    provDailyLimit = '';
     editingProviderId = null;
     connectionError = '';
   }
@@ -66,6 +68,7 @@
     provApiKey = '';
     provPriceIn = provider.priceInputPer1M ? String(provider.priceInputPer1M) : '';
     provPriceOut = provider.priceOutputPer1M ? String(provider.priceOutputPer1M) : '';
+    provDailyLimit = provider.dailyLimitUsd ? String(provider.dailyLimitUsd) : '';
   }
 
   async function saveProvider() {
@@ -80,6 +83,8 @@
       const priceOut = Number.parseFloat(provPriceOut);
       body.priceInputPer1M = Number.isFinite(priceIn) && priceIn >= 0 ? priceIn : 0;
       body.priceOutputPer1M = Number.isFinite(priceOut) && priceOut >= 0 ? priceOut : 0;
+      const dailyLimit = Number.parseFloat(provDailyLimit);
+      body.dailyLimitUsd = Number.isFinite(dailyLimit) && dailyLimit >= 0 ? dailyLimit : 0;
       if (editingProviderId) {
         await api(`/api/providers/${editingProviderId}`, body);
         notify('Provider diperbarui.');
@@ -278,6 +283,8 @@
     <label>API key<input aria-label="API key provider" type="password" placeholder={editingProviderId ? 'Biarkan kosong untuk mempertahankan key' : 'Masukkan API key gateway'} autocomplete="new-password" spellcheck="false" bind:value={provApiKey}></label>
     <label>Harga input (USD/1jt token)<input aria-label="Harga input provider" type="number" min="0" step="any" placeholder="Opsional, untuk estimasi biaya" bind:value={provPriceIn}></label>
     <label>Harga output (USD/1jt token)<input aria-label="Harga output provider" type="number" min="0" step="any" placeholder="Opsional, untuk estimasi biaya" bind:value={provPriceOut}></label>
+    <label>Batas belanja harian (USD)<input aria-label="Batas belanja harian provider" type="number" min="0" step="any" placeholder="Kosong/0 = tanpa batas" bind:value={provDailyLimit}></label>
+    <span class="field-hint">Bila biaya hari ini (dari harga token di atas) mencapai batas ini, panggilan model baru ke provider ini ditolak sampai besok. Panggilan streaming tidak tercatat tokennya, jadi tidak ikut terhitung.</span>
     <div class="provider-form-actions">
       <button class="secondary-button" type="button" onclick={saveProvider} disabled={savingProvider}>{savingProvider ? 'Menyimpan…' : editingProviderId ? 'Simpan perubahan' : 'Tambah provider'}</button>
       {#if editingProviderId}

@@ -355,6 +355,10 @@ type gatewayProvider struct {
 	// untuk estimasi biaya di statistik. Nol = belum diisi.
 	PriceInputPer1M  float64 `json:"priceInputPer1M,omitempty"`
 	PriceOutputPer1M float64 `json:"priceOutputPer1M,omitempty"`
+	// DailyLimitUSD adalah batas biaya harian provider ini (USD);
+	// panggilan model baru ditolak bila biaya hari ini mencapainya.
+	// Nol = tanpa batas.
+	DailyLimitUSD float64 `json:"dailyLimitUsd,omitempty"`
 	// Disabled menonaktifkan provider tanpa menghapusnya: dilewati cek
 	// kesehatan otomatis dan resolusi alias/model kursi, dan tidak bisa
 	// diaktifkan sebagai provider aktif. API key tetap tersimpan.
@@ -373,6 +377,7 @@ type gatewayProviderView struct {
 	Disabled         bool            `json:"disabled"`
 	PriceInputPer1M  float64         `json:"priceInputPer1M,omitempty"`
 	PriceOutputPer1M float64         `json:"priceOutputPer1M,omitempty"`
+	DailyLimitUSD    float64         `json:"dailyLimitUsd,omitempty"`
 	Health           *providerHealth `json:"health,omitempty"`
 }
 type message struct {
@@ -668,6 +673,9 @@ type data struct {
 	// DailyUsage adalah pemakaian token+biaya per tanggal ("2006-01-02")
 	// per kode kursi (fitur 5 budget harian).
 	DailyUsage map[string]map[string]*dailyUsage `json:"dailyUsage,omitempty"`
+	// ProviderDailyUsage adalah pemakaian token+biaya per tanggal per ID
+	// provider, untuk penegakan batas belanja harian provider.
+	ProviderDailyUsage map[string]map[string]*dailyUsage `json:"providerDailyUsage,omitempty"`
 	// SkillUsage adalah hitungan pemakaian skill per nama skill
 	// (fitur 27), dihitung saat skill disuntikkan ke system prompt.
 	SkillUsage map[string]int `json:"skillUsage,omitempty"`
@@ -1135,7 +1143,7 @@ func (d *data) resolveModelProviderLocked(cfg settings, model string) (settings,
 }
 
 func (d *data) providerView(p gatewayProvider) gatewayProviderView {
-	return gatewayProviderView{ID: p.ID, Name: p.Name, Alias: p.Alias, BaseURL: p.BaseURL, Protocol: p.Protocol, HasAPIKey: p.APIKey != "", Active: p.ID == d.Settings.ActiveProviderID, Disabled: p.Disabled, PriceInputPer1M: p.PriceInputPer1M, PriceOutputPer1M: p.PriceOutputPer1M}
+	return gatewayProviderView{ID: p.ID, Name: p.Name, Alias: p.Alias, BaseURL: p.BaseURL, Protocol: p.Protocol, HasAPIKey: p.APIKey != "", Active: p.ID == d.Settings.ActiveProviderID, Disabled: p.Disabled, PriceInputPer1M: p.PriceInputPer1M, PriceOutputPer1M: p.PriceOutputPer1M, DailyLimitUSD: p.DailyLimitUSD}
 }
 
 func (d *data) providerViews() []gatewayProviderView {
@@ -1198,6 +1206,7 @@ type providerInput struct {
 	Protocol         *string  `json:"protocol"`
 	PriceInputPer1M  *float64 `json:"priceInputPer1M"`
 	PriceOutputPer1M *float64 `json:"priceOutputPer1M"`
+	DailyLimitUSD    *float64 `json:"dailyLimitUsd"`
 	Disabled         *bool    `json:"disabled"`
 	ClearAPIKey      bool     `json:"clearApiKey"`
 }
@@ -1261,18 +1270,9 @@ func (a *App) createProviderLocked(input providerInput) (gatewayProviderView, er
 	if key == "" && proto != "ollama" {
 		return gatewayProviderView{}, problem(400, "API key wajib diisi kecuali protokol Ollama.")
 	}
-	if err := validatePrice(input.PriceInputPer1M); err != nil {
-		return gatewayProviderView{}, err
-	}
-	if err := validatePrice(input.PriceOutputPer1M); err != nil {
-		return gatewayProviderView{}, err
-	}
 	p := gatewayProvider{ID: newProviderID(), Name: name, Alias: alias, BaseURL: base, APIKey: key, Protocol: proto}
-	if input.PriceInputPer1M != nil {
-		p.PriceInputPer1M = *input.PriceInputPer1M
-	}
-	if input.PriceOutputPer1M != nil {
-		p.PriceOutputPer1M = *input.PriceOutputPer1M
+	if err := applyProviderPricing(&p, input); err != nil {
+		return gatewayProviderView{}, err
 	}
 	if input.Disabled != nil {
 		p.Disabled = *input.Disabled
@@ -1345,17 +1345,8 @@ func (a *App) updateProviderLocked(id string, input providerInput) (gatewayProvi
 	if p.APIKey == "" && p.Protocol != "ollama" {
 		return gatewayProviderView{}, problem(400, "API key wajib diisi kecuali protokol Ollama.")
 	}
-	if err := validatePrice(input.PriceInputPer1M); err != nil {
+	if err := applyProviderPricing(p, input); err != nil {
 		return gatewayProviderView{}, err
-	}
-	if err := validatePrice(input.PriceOutputPer1M); err != nil {
-		return gatewayProviderView{}, err
-	}
-	if input.PriceInputPer1M != nil {
-		p.PriceInputPer1M = *input.PriceInputPer1M
-	}
-	if input.PriceOutputPer1M != nil {
-		p.PriceOutputPer1M = *input.PriceOutputPer1M
 	}
 	if input.Disabled != nil {
 		if *input.Disabled && p.ID == next.Settings.ActiveProviderID {

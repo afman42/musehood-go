@@ -369,6 +369,9 @@ func (a *App) chat(ctx context.Context, cfg settings, s seat, history []gatewayM
 	if s.Model == nil || *s.Model == "" {
 		return "", problem(400, fmt.Sprintf("Nama model %s (%s) belum diisi di Pengaturan.", s.Name, s.Code))
 	}
+	if err := a.providerSpendBlocked(cfg); err != nil {
+		return "", err
+	}
 	cacheKey := ""
 	if a.responseCacheEnabled() {
 		cacheKey = responseCacheKey(cfg, *s.Model, history)
@@ -406,6 +409,9 @@ func (a *App) chatStream(ctx context.Context, cfg settings, s seat, history []ga
 	}
 	if s.Model == nil || *s.Model == "" {
 		return "", problem(400, fmt.Sprintf("Nama model %s (%s) belum diisi di Pengaturan.", s.Name, s.Code))
+	}
+	if err := a.providerSpendBlocked(cfg); err != nil {
+		return "", err
 	}
 	start := time.Now()
 	text, err := a.protocolChatStream(ctx, cfg, *s.Model, history, onDelta)
