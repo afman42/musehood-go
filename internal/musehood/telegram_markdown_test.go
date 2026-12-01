@@ -53,4 +53,26 @@ func TestMarkdownToTelegramV2(t *testing.T) {
 			t.Errorf("balasan utuh hilang %q di:\n%s", want, reply)
 		}
 	}
+
+	// Tabel sempit -> blok kode monospace, kolom diratakan spasi.
+	narrow := markdownToTelegramV2("| Nama | Skor |\n| --- | --- |\n| Ana | 9 |\n| Budi | 10 |")
+	wantNarrow := "```\nNama | Skor\n-----+-----\nAna  | 9\nBudi | 10\n```"
+	if narrow != wantNarrow {
+		t.Errorf("tabel sempit salah:\n%q\nmau:\n%q", narrow, wantNarrow)
+	}
+	// Tabel lebar (>40 karakter) -> daftar "Kolom: nilai" per baris.
+	wide := markdownToTelegramV2("| Nama Panjang | Keterangan Sangat Panjang | Nilai |\n| --- | --- | --- |\n| sesuatu | penjelasan yang cukup panjang | 42 |")
+	if strings.Contains(wide, "```") {
+		t.Errorf("tabel lebar tidak boleh jadi blok kode:\n%s", wide)
+	}
+	for _, want := range []string{"Nama Panjang: sesuatu", "Keterangan Sangat Panjang: penjelasan yang cukup panjang", "Nilai: 42"} {
+		if !strings.Contains(wide, want) {
+			t.Errorf("tabel lebar hilang %q di:\n%s", want, wide)
+		}
+	}
+	// Baris berpipa tanpa pemisah bukan tabel.
+	plain := markdownToTelegramV2("pilih a | b saja")
+	if plain != `pilih a \| b saja` {
+		t.Errorf("baris pipa biasa salah: %q", plain)
+	}
 }

@@ -38,7 +38,8 @@ func markdownToTelegramV2(text string) string {
 	lines := strings.Split(text, "\n")
 	var out []string
 	inFence := false
-	for _, line := range lines {
+	for i := 0; i < len(lines); i++ {
+		line := lines[i]
 		trimmed := strings.TrimSpace(line)
 		if strings.HasPrefix(trimmed, "```") {
 			if inFence {
@@ -57,6 +58,14 @@ func markdownToTelegramV2(text string) string {
 		}
 		if inFence {
 			out = append(out, escapeCodeText(line))
+			continue
+		}
+		// Tabel Markdown: Telegram tidak mendukung tabel di parse_mode
+		// mana pun, jadi render sebagai blok kode monospace (kolom
+		// diratakan spasi) atau daftar per baris bila terlalu lebar.
+		if header, rows, consumed, ok := parseTable(lines[i:]); ok {
+			out = append(out, renderTable(header, rows)...)
+			i += consumed - 1
 			continue
 		}
 		if m := mdHeadingRe.FindStringSubmatch(line); m != nil {
@@ -213,4 +222,110 @@ func escapeLinkURL(s string) string {
 	s = strings.ReplaceAll(s, "\\", "\\\\")
 	s = strings.ReplaceAll(s, ")", "\\)")
 	return s
+}
+
+// parseTable membaca tabel Markdown di awal lines: baris header berisi
+// '|', baris berikutnya pemisah (---), lalu baris data. consumed =
+// jumlah baris yang dipakai tabel.
+func parseTable(lines []string) (header []string, rows [][]string, consumed int, ok bool) {
+	if len(lines) < 2 || !strings.Contains(lines[0], "|") || !isTableSeparator(lines[1]) {
+		return nil, nil, 0, false
+	}
+	header = splitTableRow(lines[0])
+	if len(header) == 0 {
+		return nil, nil, 0, false
+	}
+	consumed = 2
+	for consumed < len(lines) && strings.Contains(lines[consumed], "|") && strings.TrimSpace(lines[consumed]) != "" {
+		rows = append(rows, splitTableRow(lines[consumed]))
+		consumed++
+	}
+	return header, rows, consumed, true
+}
+
+// isTableSeparator mengenali baris pemisah tabel: sel-sel berisi
+// tanda hubung dengan titik dua opsional di ujung (penanda rata).
+func isTableSeparator(line string) bool {
+	cells := splitTableRow(line)
+	if len(cells) == 0 {
+		return false
+	}
+	for _, c := range cells {
+		c = strings.Trim(c, ":")
+		if c == "" || strings.Trim(c, "-") != "" {
+			return false
+		}
+	}
+	return true
+}
+
+// splitTableRow memecah satu baris tabel menjadi sel-sel ter-trim;
+// pipa di ujung baris opsional.
+func splitTableRow(line string) []string {
+	line = strings.TrimSpace(line)
+	line = strings.TrimPrefix(line, "|")
+	line = strings.TrimSuffix(line, "|")
+	parts := strings.Split(line, "|")
+	for i := range parts {
+		parts[i] = strings.TrimSpace(parts[i])
+	}
+	return parts
+}
+
+// renderTable menggambar tabel untuk Telegram: blok kode monospace
+// dengan kolom diratakan spasi bila lebar total ≤ 40 karakter; bila
+// lebih lebar, daftar per baris "Kolom: nilai".
+func renderTable(header []string, rows [][]string) []string {
+	cols := len(header)
+	widths := make([]int, cols)
+	for i, h := range header {
+		widths[i] = len([]rune(h))
+	}
+	for _, row := range rows {
+		for i := 0; i < cols && i < len(row); i++ {
+			if w := len([]rune(row[i])); w > widths[i] {
+				widths[i] = w
+			}
+		}
+	}
+	total := 0
+	for _, w := range widths {
+		total += w
+	}
+	if cols > 1 {
+		total += 3 * (cols - 1) // pemisah " | "
+	}
+	if total > 40 {
+		var out []string
+		for ri, row := range rows {
+			if ri > 0 {
+				out = append(out, "")
+			}
+			for i := 0; i < cols && i < len(row); i++ {
+				out = append(out, tgbot.EscapeMarkdown(header[i])+": "+inlineMarkdownV2(row[i]))
+			}
+		}
+		return out
+	}
+	pad := func(cells []string) string {
+		parts := make([]string, cols)
+		for i := 0; i < cols; i++ {
+			v := ""
+			if i < len(cells) {
+				v = cells[i]
+			}
+			parts[i] = v + strings.Repeat(" ", widths[i]-len([]rune(v)))
+		}
+		return escapeCodeText(strings.TrimRight(strings.Join(parts, " | "), " "))
+	}
+	sepParts := make([]string, cols)
+	for i, w := range widths {
+		sepParts[i] = strings.Repeat("-", w)
+	}
+	out := []string{"```", pad(header), strings.Join(sepParts, "-+-")}
+	for _, row := range rows {
+		out = append(out, pad(row))
+	}
+	out = append(out, "```")
+	return out
 }
