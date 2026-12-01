@@ -127,12 +127,12 @@ func TestLoadStateWithFullToolLog(t *testing.T) {
 	}
 
 	start = time.Now()
-	out := f.api("GET", "/api/tool-log?limit=500", nil, 200)
+	out := f.api("GET", fmt.Sprintf("/api/tool-log?limit=%d", maxToolLogEntries), nil, 200)
 	logElapsed := time.Since(start)
 	if entries, _ := out["entries"].([]any); len(entries) != maxToolLogEntries {
 		t.Fatalf("tool-log harus %d entri: %v", maxToolLogEntries, out)
 	}
-	t.Logf("tool-log 500 entri dalam %v", logElapsed)
+	t.Logf("tool-log %d entri dalam %v", maxToolLogEntries, logElapsed)
 	if logElapsed > 5*time.Second {
 		t.Fatalf("tool-log terlalu lambat: %v", logElapsed)
 	}

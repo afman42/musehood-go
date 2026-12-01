@@ -207,7 +207,7 @@ func TestToolLogRecordedAndCapped(t *testing.T) {
 	}
 
 	// Cap 5.000 FIFO.
-	for i := 0; i < 505; i++ {
+	for i := 0; i < maxToolLogEntries+5; i++ {
 		f.app.recordToolLog(context.Background(), s, "uji", fmt.Sprintf("arg-%d", i), "ok", time.Millisecond)
 	}
 	f.app.mu.Lock()
@@ -217,7 +217,7 @@ func TestToolLogRecordedAndCapped(t *testing.T) {
 	if total != maxToolLogEntries {
 		t.Fatalf("log harus dibatasi %d, dapat %d", maxToolLogEntries, total)
 	}
-	// 1 (password_gen) + 505 = 506 entri; 6 tertua dibuang → arg-5 pertama.
+	// 1 (password_gen) + cap+5 = cap+6 entri; 6 tertua dibuang → arg-5 pertama.
 	if first != "arg-5" {
 		t.Fatalf("entri tertua harus arg-5 (FIFO), dapat %q", first)
 	}

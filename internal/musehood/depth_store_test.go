@@ -147,7 +147,7 @@ func TestStoreToolLogCapAfterReload(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	for i := 0; i < 600; i++ {
+	for i := 0; i < maxToolLogEntries+100; i++ {
 		d.ToolLog = append(d.ToolLog, toolLogEntry{Time: now(), SeatCode: "M01", Tool: "uji", Arg: fmt.Sprintf("arg-%d", i), OK: true})
 	}
 	if err := writeJSONFile(filepath.Join(dir, "data.json"), d); err != nil {
@@ -157,7 +157,7 @@ func TestStoreToolLogCapAfterReload(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if len(loaded.ToolLog) != 600 {
+	if len(loaded.ToolLog) != maxToolLogEntries+100 {
 		t.Fatalf("reload harus mempertahankan isi file apa adanya, dapat %d", len(loaded.ToolLog))
 	}
 	// Pencatatan berikutnya menegakkan cap 5.000 kembali (FIFO).
