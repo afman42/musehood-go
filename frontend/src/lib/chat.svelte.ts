@@ -104,6 +104,9 @@ export function createChat(hooks: ChatHooks = {}) {
   let serverResults = $state.raw<SearchResult[]>([]);
   let timer: ReturnType<typeof setTimeout>;
   let searchTimer: ReturnType<typeof setTimeout>;
+  // Nomor urut pencarian: respons query lama yang tiba belakangan
+  // tidak boleh menimpa hasil query yang lebih baru.
+  let searchSeq = 0;
   let requested = 0;
   let applied = 0;
   let messageKey = '';
@@ -605,6 +608,7 @@ export function createChat(hooks: ChatHooks = {}) {
 
   function scheduleSearch(q: string, filters?: SearchFilters) {
     clearTimeout(searchTimer);
+    const seq = ++searchSeq;
     const hasFilters = Boolean(filters && (filters.seat || filters.room || filters.from || filters.to || filters.hasImage || filters.includeArchived || filters.tag));
     if (!q && !hasFilters) { serverResults = []; return; }
     searchTimer = setTimeout(async () => {
@@ -618,7 +622,7 @@ export function createChat(hooks: ChatHooks = {}) {
         if (filters?.includeArchived) params.set('includeArchived', '1');
         if (filters?.tag) params.set('tag', filters.tag);
         const out = await api<{ results: SearchResult[] }>(`/api/search?${params.toString()}`);
-        serverResults = out.results;
+        if (seq === searchSeq) serverResults = out.results;
       } catch { /* pencarian lokal di ruang aktif tetap jalan */ }
     }, 300);
   }
@@ -635,6 +639,7 @@ export function createChat(hooks: ChatHooks = {}) {
 
   function clearSearchResults() {
     clearTimeout(searchTimer);
+    searchSeq++;
     serverResults = [];
   }
 

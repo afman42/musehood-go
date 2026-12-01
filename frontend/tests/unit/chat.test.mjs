@@ -171,6 +171,48 @@ test('scheduleSearch debounce + clearSearchResults', async () => {
   assert.deepEqual(chat.serverResults, []);
 });
 
+test('scheduleSearch: respons query lama yang tiba belakangan tidak menimpa query baru', async () => {
+  stubFetch();
+  globalThis.fetch = async (url) => {
+    const u = String(url);
+    if (u.startsWith('/api/search?q=lama')) {
+      await wait(400);
+      return { ok: true, status: 200, json: async () => ({ results: [{ id: 'lama', text: 'lama' }] }) };
+    }
+    if (u.startsWith('/api/search?q=baru')) {
+      return { ok: true, status: 200, json: async () => ({ results: [{ id: 'baru', text: 'baru' }] }) };
+    }
+    return { ok: true, status: 200, json: async () => ({}) };
+  };
+  const chat = createChat({});
+  chat.scheduleSearch('lama');
+  await wait(350); // timer 300 ms menyala, request lama sedang terbang
+  chat.scheduleSearch('baru');
+  await wait(350); // request baru selesai lebih dulu
+  assert.deepEqual(chat.serverResults.map(r => r.id), ['baru']);
+  await wait(500); // respons lama tiba belakangan — tidak boleh menimpa
+  assert.deepEqual(chat.serverResults.map(r => r.id), ['baru']);
+});
+
+test('clearSearchResults: request yang sudah terbang tidak menghidupkan lagi hasil', async () => {
+  stubFetch();
+  globalThis.fetch = async (url) => {
+    const u = String(url);
+    if (u.startsWith('/api/search')) {
+      await wait(300);
+      return { ok: true, status: 200, json: async () => ({ results: [{ id: 'm1', text: 'satu' }] }) };
+    }
+    return { ok: true, status: 200, json: async () => ({}) };
+  };
+  const chat = createChat({});
+  chat.scheduleSearch('satu');
+  await wait(350); // request sedang terbang
+  chat.clearSearchResults();
+  assert.deepEqual(chat.serverResults, []);
+  await wait(400); // respons tiba sesudah dibersihkan
+  assert.deepEqual(chat.serverResults, []);
+});
+
 test('startPolling berulang lalu berhenti', async () => {
   stubFetch();
   const chat = createChat({});
