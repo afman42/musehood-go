@@ -375,6 +375,12 @@ Rilis v1.12.8 merangkum pekerjaan sesudah v1.12.7: tindak lanjut review 1 Des 20
 - **Perbaikan lampiran PIN**: unggahan file/gambar lewat XHR kini memasang header `X-Page-Session`; sebelumnya lampiran ditolak 401 "PIN diperlukan" walau chat biasa jalan.
 - **Launch-checks 1 Des 2026** (lihat `docs/launch-checks.md`): batas belanja harian per provider, TOTP faktor kedua di atas PIN, endpoint publik `GET /healthz`, backup otomatis harian ke `backups/`, heading Markdown semantik `<h1>`–`<h6>`.
 
+### v1.12.13 (1 Des 2026)
+
+Pesan yang masuk dari Telegram kini menampilkan indikator "mengetik…" selama kursi bekerja: bot mengirim `sendChatAction` typing saat pekerjaan dimulai dan mengulanginya tiap ±4 detik (indikator Telegram kedaluwarsa ±5 detik), sama seperti animasi "sedang bekerja" di chat web. Indikator berhenti saat balasan terkirim atau pekerjaan error.
+
+Jembatan Telegram juga punya menu tombol inline: `/start` dan tombol **Menu** membuka menu utama berisi **Pilih Kursi** (tombol per kursi; pilihan tersimpan per chat dan dipakai pesan berikutnya), **Status** (kursi dan pekerjaan yang berjalan), **Ganti Ruang** (tombol per ruang), dan **Bantuan**. Navigasi memakai `callback_query`; hanya chat terdaftar yang diproses.
+
 ### v1.12.12 (1 Des 2026)
 
 Tabel Markdown dalam balasan kursi kini tampil terbaca di Telegram (Bot API tidak mendukung tabel di parse_mode mana pun): tabel sempit dirender sebagai blok kode monospace dengan kolom diratakan spasi; tabel yang lebih lebar dari 40 karakter diubah menjadi daftar per baris `Kolom: nilai`.
