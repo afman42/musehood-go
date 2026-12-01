@@ -61,6 +61,24 @@ test('parseMarkdown: daftar ul dan ol', () => {
   assert.equal(blocks[1].items.length, 2);
 });
 
+test('parseMarkdown: kutipan bersarang sangat dalam tidak meledakkan stack', () => {
+  const deep = '>'.repeat(20000) + ' halo';
+  const blocks = parseMarkdown(deep);
+  assert.equal(blocks[0].type, 'quote');
+  // Kedalaman pohon hasil parse dibatasi.
+  let depth = 0;
+  let cur = blocks[0];
+  while (cur && cur.type === 'quote') { depth++; cur = cur.blocks[0]; }
+  assert.ok(depth <= 64, `kedalaman kutipan ${depth} melebihi batas`);
+});
+
+test('parseMarkdown: daftar bersarang sangat dalam tidak meledakkan stack', () => {
+  let deep = '- ujung';
+  for (let i = 0; i < 2000; i++) deep = '- tingkat\n' + deep.split('\n').map(l => '  ' + l).join('\n');
+  const blocks = parseMarkdown(deep);
+  assert.equal(blocks[0].type, 'ul');
+});
+
 test('parseMarkdown: blockquote rekursif', () => {
   const blocks = parseMarkdown('> kutipan **tebal**\n> baris dua');
   assert.equal(blocks[0].type, 'quote');

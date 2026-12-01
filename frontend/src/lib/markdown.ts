@@ -139,6 +139,12 @@ function startsBlock(line: string): boolean {
 const parseCache = new Map<string, Block[]>();
 const PARSE_CACHE_MAX = 1000;
 
+// Batas kedalaman rekursi blok (kutipan/daftar bersarang). Tanpa batas,
+// teks berisi ribuan tanda '>' membuat parser rekursif meledakkan
+// stack (RangeError) saat render. Melewati batas ini, isi diperlakukan
+// sebagai paragraf polos.
+const MAX_BLOCK_DEPTH = 32;
+
 export function parseMarkdown(text: string): Block[] {
   const hit = parseCache.get(text);
   if (hit) return hit;
@@ -148,7 +154,7 @@ export function parseMarkdown(text: string): Block[] {
   return blocks;
 }
 
-function parseList(lines: string[], start: number): { block: Block; next: number } {
+function parseList(lines: string[], start: number, depth: number): { block: Block; next: number } {
   const first = matchListItem(lines[start])!;
   const ordered = first.ordered;
   const baseIndent = first.indent;
@@ -191,7 +197,9 @@ function parseList(lines: string[], start: number): { block: Block; next: number
       itemLines.push(ln.trim());
       j++;
     }
-    const inner = parseMarkdownUncached(itemLines.join('\n'));
+    const inner: Block[] = depth >= MAX_BLOCK_DEPTH
+      ? [{ type: 'p', children: parseInline(itemLines.join('\n')) }]
+      : parseMarkdownUncached(itemLines.join('\n'), depth + 1);
     let children: Inline[] = [];
     let rest = inner;
     if (inner.length > 0 && inner[0].type === 'p') {
@@ -213,7 +221,7 @@ function parseList(lines: string[], start: number): { block: Block; next: number
   return { block, next: i };
 }
 
-function parseMarkdownUncached(text: string): Block[] {
+function parseMarkdownUncached(text: string, depth = 0): Block[] {
   const lines = text.replace(/\r\n/g, '\n').replace(/\r/g, '\n').split('\n');
   const blocks: Block[] = [];
   let i = 0;
@@ -274,11 +282,14 @@ function parseMarkdownUncached(text: string): Block[] {
         }
         break;
       }
-      blocks.push({ type: 'quote', blocks: parseMarkdown(buf.join('\n')) });
+      const inner: Block[] = depth >= MAX_BLOCK_DEPTH
+        ? [{ type: 'p', children: parseInline(buf.join('\n')) }]
+        : parseMarkdownUncached(buf.join('\n'), depth + 1);
+      blocks.push({ type: 'quote', blocks: inner });
       continue;
     }
     if (matchListItem(line)) {
-      const { block, next } = parseList(lines, i);
+      const { block, next } = parseList(lines, i, depth);
       blocks.push(block);
       i = next;
       continue;
