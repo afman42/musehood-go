@@ -88,7 +88,7 @@ test('MessageBubble: tabel Markdown ter-render sebagai table', async () => {
   });
   const html = raw.replace(/<!--[^>]*-->/g, '');
   assert.match(html, /<table class="md-table">/);
-  assert.match(html, /<th>File<\/th>/);
+  assert.match(html, /<th scope="col">File<\/th>/);
   assert.match(html, /<td><code class="md-inline-code">a\.js<\/code><\/td>/);
   assert.match(html, /<td><strong>200<\/strong><\/td>/);
   assert.ok(!html.includes('| File |'), 'sintaks tabel mentah tidak boleh tampil');

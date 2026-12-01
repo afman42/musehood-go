@@ -61,7 +61,7 @@
       <div class="work-row">
         <span class="work-label">Objektif (goal)</span>
         {#if goalEditing}
-          <input class="work-input" bind:value={goalDraft} placeholder="Objektif persisten ruang…" maxlength="2000" />
+          <input class="work-input" bind:value={goalDraft} placeholder="Objektif persisten ruang…" aria-label="Objektif persisten ruang" maxlength="2000" />
           <button class="work-btn" type="button" onclick={saveGoal}>Simpan</button>
           <button class="work-btn ghost" type="button" onclick={() => (goalEditing = false)}>Batal</button>
         {:else}
@@ -97,7 +97,7 @@
           </div>
         {/each}
         <form class="todo-add" onsubmit={submitTodo}>
-          <input class="work-input" bind:value={newTodo} placeholder="Tambah todo…" maxlength="500" />
+          <input class="work-input" bind:value={newTodo} placeholder="Tambah todo…" aria-label="Tambah todo" maxlength="500" />
           <button class="work-btn" type="submit">Tambah</button>
         </form>
       </div>
