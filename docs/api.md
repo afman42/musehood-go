@@ -90,7 +90,7 @@ Backend memeriksa file setiap 750 ms. Selama menunggu, chat menampilkan indikato
 | POST | `/api/debate` | Debat dua kursi (pro/kontra/rebuttal/kesimpulan) |
 | GET | `/api/export?message=…` | Ekspor satu diskusi (HTML/JSON) |
 | GET | `/api/tool-log` | Log audit pemakaian tool |
-| POST | `/api/skills/install` | Pasang skill dari URL SKILL.md atau repo git |
+| POST | `/api/skills/install` | Pasang skill dari URL SKILL.md, repo git, atau arsip .zip/.tar/.tar.gz |
 | POST | `/api/providers/{id}/health` / `/latency-test` | Cek kesehatan provider; uji latency berperingkat |
 | POST | `/api/external/message` | Pesan masuk via API eksternal (header `Authorization: Bearer <token>`) |
 | POST | `/api/external-token/regenerate` | Buat ulang token API eksternal (tampil sekali) |
