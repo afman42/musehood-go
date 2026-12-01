@@ -1,5 +1,6 @@
 <script lang="ts">
   import type { Room } from './types';
+  import GitPanel from './GitPanel.svelte';
 
   let { room, onAddTodo, onTodoStatus, onDeleteTodo, onCheckpoint, onRewind, onModes }: {
     room: Room;
@@ -12,6 +13,7 @@
   } = $props();
 
   let open = $state(false);
+  let gitPanel = $state<ReturnType<typeof GitPanel>>();
   let newTodo = $state('');
   let goalDraft = $state('');
   let goalEditing = $state(false);
@@ -112,6 +114,12 @@
         {/each}
         <button class="work-btn" type="button" onclick={() => void onCheckpoint('')}>+ Checkpoint sekarang</button>
       </div>
+
+      <div class="work-section">
+        <span class="work-label">Git proyek</span>
+        <button class="work-btn" type="button" onclick={() => gitPanel?.open()}>Buka panel Git</button>
+      </div>
     </div>
   {/if}
+  <GitPanel bind:this={gitPanel} />
 </div>

@@ -28,11 +28,9 @@ import (
 	"github.com/andybalholm/brotli"
 )
 
-// Options adalah konfigurasi konstruktor App. Nilai kosong memakai
-// bawaan: DataDir direktori kerja, PollInterval/MuseWait bawaan
-// internal, TrustedHosts hanya host loopback. TrustedHosts menerima
-// daftar dipisah koma berisi hostname, IP literal, pola "*.domain"
-// (subdomain mana pun), atau "*" (host apa pun); port diabaikan.
+// Options adalah konfigurasi konstruktor App. Nilai kosong memakai bawaan:
+// DataDir direktori kerja, PollInterval/MuseWait bawaan internal,
+// TrustedHosts hanya host loopback. TrustedHosts menerima daftar dipisah koma berisi hostname, IP literal, pola "*.domain" (subdomain mana pun), atau "*" (host apa pun); port diabaikan.
 type Options struct {
 	DataDir      string
 	Frontend     fs.FS
@@ -517,7 +515,7 @@ func (a *App) api(w http.ResponseWriter, r *http.Request) (int, json.RawMessage,
 	path := r.URL.Path
 	var want string
 	switch path {
-	case "/api/state", "/api/queue/muse", "/api/stats", "/api/search", "/api/skills", "/api/tools", "/api/tool-log", "/api/personas", "/api/update/check", "/api/roles", "/api/memories", "/api/rollout", "/api/rollouts":
+	case "/api/state", "/api/queue/muse", "/api/stats", "/api/search", "/api/skills", "/api/tools", "/api/tool-log", "/api/personas", "/api/update/check", "/api/roles", "/api/memories", "/api/rollout", "/api/rollouts", "/api/git/projects", "/api/git/status", "/api/git/diff", "/api/git/log":
 		want = http.MethodGet
 	case "/api/providers", "/api/rooms", "/api/presets", "/api/scheduled", "/api/templates", "/api/chains", "/api/mcp-servers":
 		if r.Method != http.MethodGet && r.Method != http.MethodPost {
@@ -525,7 +523,7 @@ func (a *App) api(w http.ResponseWriter, r *http.Request) (int, json.RawMessage,
 			return 0, nil, problem(405, "Metode tidak diizinkan untuk endpoint ini.")
 		}
 		want = r.Method
-	case "/api/settings", "/api/message", "/api/test-connection", "/api/test-model", "/api/progress", "/api/clear", "/api/upload-avatar", "/api/upload-image", "/api/upload-file", "/api/seats", "/api/vote", "/api/login", "/api/logout", "/api/lock", "/api/pin", "/api/totp/setup", "/api/totp/enable", "/api/totp/disable", "/api/debate", "/api/skills/install", "/api/update/apply", "/api/external-token/regenerate", "/api/external/message", "/api/abtest", "/api/ollama/detect", "/api/ollama/add", "/api/review", "/api/commit-workflow", "/api/autoresearch":
+	case "/api/settings", "/api/message", "/api/test-connection", "/api/test-model", "/api/progress", "/api/clear", "/api/upload-avatar", "/api/upload-image", "/api/upload-file", "/api/seats", "/api/vote", "/api/login", "/api/logout", "/api/lock", "/api/pin", "/api/totp/setup", "/api/totp/enable", "/api/totp/disable", "/api/debate", "/api/skills/install", "/api/update/apply", "/api/external-token/regenerate", "/api/external/message", "/api/abtest", "/api/ollama/detect", "/api/ollama/add", "/api/review", "/api/commit-workflow", "/api/autoresearch", "/api/git/stage", "/api/git/commit":
 		want = http.MethodPost
 	default:
 		if strings.HasPrefix(path, "/api/queue/muse/") && !strings.Contains(strings.TrimPrefix(path, "/api/queue/muse/"), "/") {
@@ -703,6 +701,8 @@ func (a *App) api(w http.ResponseWriter, r *http.Request) (int, json.RawMessage,
 		return a.respondLocked(200, func() (any, error) {
 			return map[string]any{"name": name, "source": "lokal"}, nil
 		})
+	case "/api/git/projects", "/api/git/status", "/api/git/diff", "/api/git/log", "/api/git/stage", "/api/git/commit":
+		return a.gitUI(w, r)
 	case "/api/debate":
 		var body struct {
 			SeatA  string `json:"seatA"`
