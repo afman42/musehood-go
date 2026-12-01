@@ -166,10 +166,27 @@ func normalizeShellCommand(command string) string {
 	return strings.Join(strings.Fields(command), " ")
 }
 
+// shellFirstTokenMatches membandingkan token pertama perintah dengan
+// token pertama awalan. Nama polos dan path absolut dibandingkan per
+// nama dasar agar "/usr/bin/git status" cocok dengan awalan
+// "git status". Path relatif ("./git", "bin/git") hanya cocok persis:
+// executable lokal di folder proyek tidak boleh mewarisi aturan untuk
+// binary sistem bernama sama.
+func shellFirstTokenMatches(got, want string) bool {
+	if got == want {
+		return true
+	}
+	if strings.Contains(got, "/") && !filepath.IsAbs(got) {
+		return false
+	}
+	if strings.Contains(want, "/") && !filepath.IsAbs(want) {
+		return false
+	}
+	return filepath.Base(got) == filepath.Base(want)
+}
+
 // shellPrefixMatches melaporkan apakah token perintah diawali token
-// awalan (token utuh, bukan potongan kata). Token pertama dibandingkan
-// per nama dasar agar "/usr/bin/git status" cocok dengan awalan
-// "git status".
+// awalan (token utuh, bukan potongan kata).
 func shellPrefixMatches(command, prefix string) bool {
 	cmdTokens := strings.Fields(normalizeShellCommand(command))
 	prefixTokens := strings.Fields(normalizeShellCommand(prefix))
@@ -179,7 +196,7 @@ func shellPrefixMatches(command, prefix string) bool {
 	for i, want := range prefixTokens {
 		got := cmdTokens[i]
 		if i == 0 {
-			if filepath.Base(got) != filepath.Base(want) {
+			if !shellFirstTokenMatches(got, want) {
 				return false
 			}
 			continue

@@ -36,6 +36,8 @@ func TestShellRuleDecision(t *testing.T) {
 		{"ls -la", "prompt"},    // tanpa aturan cocok: perilaku lama
 		{"gitstatus", "prompt"}, // token utuh, bukan potongan kata
 		{"echo git status", "prompt"},
+		{"./git status", "prompt"},   // executable lokal tidak mewarisi aturan binary sistem
+		{"bin/git status", "prompt"}, // path relatif hanya cocok persis
 	}
 	for _, c := range cases {
 		got, _ := shellRuleDecision(rules, c.command)
