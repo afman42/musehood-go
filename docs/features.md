@@ -12,7 +12,7 @@ Bagian dari dokumentasi [Musehood Go](../README.md): fitur percakapan dan ruang,
 - **Status kirim & progres unggah**: selama pesan dikirim, tombol kirim menampilkan "Mengirim… N dtk" dengan penghitung detik berjalan. Unggahan gambar/file menampilkan bar progres + persen, dan lampiran yang selesai diunggah ditandai "✓ siap dikirim" sebelum pesan dikirim.
 - **Voting jawaban terbaik**: tombol Vote meminta kursi gateway yang menjawab diskusi terakhir memilih jawaban terbaik; pemenang ditandai dan integrator menerbitkan ringkasan hasil voting.
 - **Regenerate**: tombol ↻ pada balasan kursi menjalankan ulang jawaban kursi itu (pesan lama diganti; langkah gambar menghasilkan gambar baru).
-- **Pesan terjadwal**: tombol ⏰ **Jadwalkan** di composer mengirim pesan sekali pada waktu tertentu, atau berulang harian/mingguan/tiap N jam (zona waktu mengikuti browser). Jadwal dikelola dari dialog yang sama.
+- **Pesan terjadwal**: tombol ⏰ **Jadwalkan** di composer mengirim pesan sekali pada waktu tertentu, atau berulang harian/mingguan/tiap N menit/tiap N jam/pola cron (zona waktu mengikuti browser). Jadwal dikelola dari dialog yang sama atau dari bagian **Pesan Terjadwal** di Pengaturan. Jadwal tersimpan di server, tetap jalan sesudah restart, dan tidak terkirim dobel.
 - **Draft otomatis**: teks composer yang belum terkirim tersimpan per ruang di browser dan pulih saat kembali ke ruang itu.
 - **Notifikasi browser**: bila diaktifkan di Pengaturan, notifikasi muncul saat kursi selesai membalas dan tab tidak aktif.
 - **Bersihkan chat** menghapus riwayat, status tugas, dan antrean aktif setelah konfirmasi. Pengaturan tetap tersimpan.
