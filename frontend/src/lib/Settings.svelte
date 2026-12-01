@@ -13,6 +13,7 @@
   import SettingsStats from './SettingsStats.svelte';
   import SettingsToolLog from './SettingsToolLog.svelte';
   import SettingsSchedule from './SettingsSchedule.svelte';
+  import SettingsSkillsInstall from './SettingsSkillsInstall.svelte';
   import SettingsMCP from './SettingsMCP.svelte';
   import SettingsOmp from './SettingsOmp.svelte';
   import SettingsSecurity from './SettingsSecurity.svelte';
@@ -33,6 +34,7 @@
   let providersPanel = $state<ReturnType<typeof SettingsProviders>>();
   let toolLogPanel = $state<ReturnType<typeof SettingsToolLog>>();
   let schedulePanel = $state<ReturnType<typeof SettingsSchedule>>();
+  let skillsInstallPanel = $state<ReturnType<typeof SettingsSkillsInstall>>();
   let mcpPanel = $state<ReturnType<typeof SettingsMCP>>();
   let uploadTarget = '';
   let groupName = $state('');
@@ -136,6 +138,7 @@
       providersPanel?.resetForm();
       toolLogPanel?.reload();
       schedulePanel?.reload();
+      skillsInstallPanel?.reload();
       mcpPanel?.reload();
       saveStatus = '';
       if (!dialog.open) dialog.showModal();
@@ -201,6 +204,7 @@
       <h3>Skill kursi</h3><p class="section-hint">Saklar utama skill (SKILL.md). Nonaktif berarti skill yang dipilih per kursi tidak disisipkan ke instruksi kursi.</p>
       <label class="toggle-row"><span><strong>Skill kursi</strong><small>{skillsEnabled ? 'Aktif — skill per kursi dipakai saat menjawab.' : 'Nonaktif — pilihan skill tersimpan tapi tidak dipakai.'}</small></span><input id="skillsEnabled" type="checkbox" role="switch" bind:checked={skillsEnabled}></label>
     </section>
+    <SettingsSkillsInstall bind:this={skillsInstallPanel} {notify} />
     <section class="settings-section">
       <h3>Identitas grup</h3><p class="section-hint">Satu pemilik, tujuh kursi. Semua berada di ruang yang sama.</p>
       <div class="identity-row">
