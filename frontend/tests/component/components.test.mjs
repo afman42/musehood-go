@@ -112,11 +112,26 @@ test('MessageBubble: gambar, autolink, heading setext, hr', async () => {
     message: { ...baseMessage, text: 'Judul Setext\n============\n\n![logo](https://example.com/logo.png)\n\nLihat https://example.com/docs dan [situs](https://example.com "Judul")\n\n- - -' },
   });
   const html = raw.replace(/<!--[^>]*-->/g, '');
-  assert.match(html, /<p class="md-h md-h1">Judul Setext<\/p>/);
+  assert.match(html, /<h1 class="md-h md-h1">Judul Setext<\/h1>/);
   assert.match(html, /<img class="md-img" src="https:\/\/example\.com\/logo\.png" alt="logo"/);
   assert.match(html, /<a href="https:\/\/example\.com\/docs"[^>]*>https:\/\/example\.com\/docs<\/a>/);
   assert.match(html, /<a href="https:\/\/example\.com" title="Judul"[^>]*>situs<\/a>/);
   assert.match(html, /<hr class="md-hr"\/?>/);
+});
+
+test('MessageBubble: heading ATX level 1-6 jadi elemen h1-h6 semantik', async () => {
+  const raw = await renderComponent('MessageBubble', {
+    ...bubbleProps,
+    message: { ...baseMessage, text: '# Satu\n\n## Dua\n\n### Tiga\n\n#### Empat\n\n##### Lima\n\n###### Enam' },
+  });
+  const html = raw.replace(/<!--[^>]*-->/g, '');
+  assert.match(html, /<h1 class="md-h md-h1">Satu<\/h1>/);
+  assert.match(html, /<h2 class="md-h md-h2">Dua<\/h2>/);
+  assert.match(html, /<h3 class="md-h md-h3">Tiga<\/h3>/);
+  assert.match(html, /<h4 class="md-h md-h4">Empat<\/h4>/);
+  assert.match(html, /<h5 class="md-h md-h5">Lima<\/h5>/);
+  assert.match(html, /<h6 class="md-h md-h6">Enam<\/h6>/);
+  assert.doesNotMatch(html, /<p class="md-h/);
 });
 
 test('MessageBubble: blok kode ter-render sebagai pre (polos di SSR)', async () => {
