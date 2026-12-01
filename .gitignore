@@ -38,3 +38,4 @@ release-*.log
 
 # Isi runtime: host tunnel berotasi, ditulis ulang runner tiap URL berubah
 /trusted-hosts.env
+/coverage.txt
