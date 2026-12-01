@@ -227,8 +227,11 @@ func (a *App) telegramUpdateHandler(ctx context.Context, b *tgbot.Bot, update *m
 	}
 	a.data.TelegramOffset = update.ID + 1
 	if strconv.FormatInt(update.Message.Chat.ID, 10) == a.data.Settings.TelegramChatID {
-		if _, err := a.submitLocked(update.Message.Text, "", "", nil, a.data.ActiveRoomID, "", false); err != nil {
+		if j, err := a.submitLocked(update.Message.Text, "", "", nil, a.data.ActiveRoomID, "", false); err != nil {
 			log.Printf("telegram: pesan masuk gagal diproses: %v", err)
+		} else if j != nil {
+			// Tampilkan indikator "mengetik…" selama kursi bekerja.
+			a.startTelegramTyping(j.ID)
 		}
 	}
 	if err := a.saveLocked(); err != nil {
