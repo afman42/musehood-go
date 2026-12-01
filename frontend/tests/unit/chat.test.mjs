@@ -213,6 +213,51 @@ test('clearSearchResults: request yang sudah terbang tidak menghidupkan lagi has
   assert.deepEqual(chat.serverResults, []);
 });
 
+test('sendMessage: refresh gagal sesudah POST sukses tidak melaporkan gagal', async () => {
+  stubFetch();
+  globalThis.fetch = async (url) => {
+    const u = String(url);
+    if (u === '/api/message') return { ok: true, status: 200, json: async () => ({}) };
+    if (u === '/api/state') throw new Error('jaringan goyang');
+    return { ok: true, status: 200, json: async () => ({}) };
+  };
+  const chat = createChat({});
+  // Pesan sudah terkirim (POST sukses); refresh yang gagal tidak boleh
+  // membuat pemanggil mengira pengiriman gagal (risiko kirim ganda).
+  await chat.sendMessage({ text: 'halo' });
+});
+
+test('flushOutbox: pesan yang diantrekan di tengah flush tidak hilang', async () => {
+  stubFetch();
+  const store = new Map();
+  store.set('musehood-outbox', JSON.stringify([{ text: 'antre1' }]));
+  globalThis.localStorage = {
+    getItem: k => (store.has(k) ? store.get(k) : null),
+    setItem: (k, v) => store.set(k, String(v)),
+    removeItem: k => store.delete(k),
+  };
+  globalThis.fetch = async (url, init = {}) => {
+    const u = String(url);
+    if (u === '/api/message') {
+      const body = typeof init.body === 'string' ? JSON.parse(init.body) : {};
+      if (body.text === 'antre1') {
+        await wait(300);
+        return { ok: true, status: 200, json: async () => ({}) };
+      }
+      throw new TypeError('Failed to fetch');
+    }
+    if (u === '/api/state') return { ok: true, status: 200, json: async () => structuredClone(stateBody) };
+    return { ok: true, status: 200, json: async () => ({}) };
+  };
+  const chat = createChat({});
+  const stop = chat.startPolling(); // memicu flushOutbox untuk antre1
+  await chat.sendMessage({ text: 'antre2' }); // gagal jaringan → ikut antre di tengah flush
+  await wait(500); // flush antre1 selesai
+  stop();
+  const left = JSON.parse(store.get('musehood-outbox') ?? '[]');
+  assert.deepEqual(left.map(i => i.text), ['antre2']);
+});
+
 test('startPolling berulang lalu berhenti', async () => {
   stubFetch();
   const chat = createChat({});

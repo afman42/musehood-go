@@ -408,7 +408,10 @@ export function createChat(hooks: ChatHooks = {}) {
       }
       throw error;
     }
-    await refresh();
+    // Pesan sudah terkirim; refresh yang gagal tidak boleh dilaporkan
+    // sebagai kegagalan kirim (pemanggil bisa mengirim ulang → ganda).
+    // Polling berikutnya akan memuat keadaan terbaru.
+    await refresh().catch(() => { /* dimuat ulang oleh polling */ });
   }
 
   let flushing = false;
@@ -431,8 +434,12 @@ export function createChat(hooks: ChatHooks = {}) {
           // Error server untuk item ini: buang agar tidak menyumbat antrean.
         }
       }
-      saveOutbox(remaining);
-      if (remaining.length === 0) await refresh();
+      // Pesan yang diantrekan sendMessage di tengah flush berada di
+      // ekor daftar tersimpan sesudah `items`; pertahankan agar tidak
+      // tertimpa hasil flush ini.
+      const appended = loadOutbox().slice(items.length);
+      saveOutbox([...remaining, ...appended]);
+      if (remaining.length === 0) await refresh().catch(() => { /* dimuat ulang oleh polling */ });
     } finally {
       flushing = false;
     }
