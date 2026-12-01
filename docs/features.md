@@ -362,6 +362,16 @@ Rilis v1.12.7 merangkum pekerjaan sesudah v1.12.6 (detail di bagian-bagian di at
 - **Aturan ossrules**: `AGENTS.md` kini memuat tabel validasi per jenis perubahan, aturan budget konteks, daftar file generated + perintah rebuild, 7 larangan "never" dengan alternatif, dan ratchet (`scripts/ratchet.sh` + workflow CI: coverage ≥81,8% dan file >1.900 baris tidak boleh naik).
 - **Cookie sesi `Secure`** saat HTTPS, dan banner pertanyaan tidak lagi menimpa composer di layar sempit.
 
+### Tindak lanjut review 1 Des 2026 (belum dirilis)
+
+Perbaikan celah terbuka dari `docs/review-2026-12-01.md`, disetujui Arman 1 Des 2026; commit lokal terpisah per item, belum push/rilis/deploy:
+
+- **Heading Markdown semantik**: heading kini dirender sebagai elemen `<h1>`–`<h6>` asli (sebelumnya `<p class="md-h">`) dengan class yang sama persis, sehingga pembaca layar mendapat struktur heading dan tampilan tidak bergeser (`.md-h` mengatur margin/berat/ukuran; reset global dilengkapi h4–h6).
+- **Batas belanja harian per provider** (`dailyLimitUsd`): biaya hari ini dari token tercatat × harga provider; panggilan model baru ditolak bila batas tercapai (chat, streaming, tool native). Streaming tidak tercatat tokennya — jujur tidak ikut terhitung.
+- **TOTP faktor kedua** (RFC 6238, stdlib saja): login PIN + kode 6 digit; setup/enable/disable via Pengaturan → Keamanan; secret tidak keluar lewat state/backup. Tanpa QR (entri manual).
+- **`GET /healthz`** publik untuk monitoring uptime eksternal (hanya status + versi).
+- **Backup otomatis harian** ke `backups/` (7 terakhir, isi sama dengan cadangan manual), saklar `autoBackupEnabled` bawaan aktif.
+
 ## PWA, tema, dan bahasa
 
 - **PWA**: aplikasi dapat di-install (manifest + ikon 192/512 + service worker `musehood-v2`). Service worker meng-cache shell aplikasi, menyimpan snapshot `/api/state` untuk mode offline, dan memakai network-first untuk `/api/` sehingga data selalu segar; pesan yang ditulis saat offline masuk antrean lokal dan terkirim saat koneksi kembali.

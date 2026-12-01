@@ -35,6 +35,17 @@ Gateway memakai `GET /v1/models`, `POST /v1/chat/completions` (atau endpoint ses
 
 API: `GET/POST /api/providers`, `POST/DELETE /api/providers/{id}`, `POST /api/providers/{id}/activate`, `GET /api/providers/{id}/models`, `POST /api/providers/{id}/test-models`, `POST /api/test-model`, `POST /api/test-connection`.
 
+**Batas belanja harian per provider** (`dailyLimitUsd`, diisi di form provider; 0/kosong = tanpa batas): biaya hari ini per provider dihitung dari token panggilan sukses × harga token provider, dan panggilan model baru ke provider itu ditolak (error 429 jujur) bila batas tercapai. Penegakan berlaku di jalur chat, streaming, dan tool-calling native. Jujur: panggilan streaming tidak mencatat token, jadi biayanya tidak ikut terhitung — batas ini penjaga kasar, bukan meteran persis.
+
+## Keamanan login (PIN + TOTP)
+
+PIN aplikasi (`/api/pin`) mengunci semua endpoint `/api/*`. Di atasnya, **TOTP** (RFC 6238, kode 6 digit dari aplikasi authenticator) bisa diaktifkan sebagai faktor kedua: Pengaturan → Keamanan → "Buat secret TOTP" menampilkan secret sekali untuk entri manual (tanpa QR), lalu verifikasi dengan kode dari authenticator untuk mengaktifkan. Login berikutnya butuh PIN + kode; layar login menampilkan kolom kode sesudah PIN terbukti benar. Menonaktifkan butuh PIN. API: `POST /api/totp/setup`, `POST /api/totp/enable` (`{secret, code}`), `POST /api/totp/disable` (`{pin}`), login `POST /api/login` menerima `{pin, totp}`. Secret tidak pernah keluar lewat state (`hasTotp` saja) maupun cadangan.
+
+## Monitoring dan backup otomatis
+
+- **`GET /healthz`** publik tanpa PIN/sesi: mengembalikan `{"status":"ok","version":...}` untuk ping layanan uptime eksternal. Host tetap melewati `TRUSTED_HOSTS`.
+- **Backup otomatis** (`autoBackupEnabled`, bawaan aktif; saklar di Pengaturan → Cadangan): sekali sehari server menulis cadangan yang sama dengan `GET /api/backup` (rahasia dikosongkan) ke folder `backups/` di samping data, menyimpan 7 berkas terakhir (`backup-YYYYMMDD-HHMMSS.json`, mode 0600).
+
 ## Statistik pemakaian
 
 `GET /api/stats` mengembalikan pemakaian per kursi dan per model (jumlah request, sukses/gagal, latensi, token) untuk chat dan gambar. Bila harga provider diisi (per 1M token input/output), statistik menyertakan **estimasi biaya** (`estimatedCostUsd`) per model. Tabel statistik tampil di Pengaturan.
