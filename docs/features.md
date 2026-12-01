@@ -375,6 +375,10 @@ Rilis v1.12.8 merangkum pekerjaan sesudah v1.12.7: tindak lanjut review 1 Des 20
 - **Perbaikan lampiran PIN**: unggahan file/gambar lewat XHR kini memasang header `X-Page-Session`; sebelumnya lampiran ditolak 401 "PIN diperlukan" walau chat biasa jalan.
 - **Launch-checks 1 Des 2026** (lihat `docs/launch-checks.md`): batas belanja harian per provider, TOTP faktor kedua di atas PIN, endpoint publik `GET /healthz`, backup otomatis harian ke `backups/`, heading Markdown semantik `<h1>`–`<h6>`.
 
+### v1.12.12 (1 Des 2026)
+
+Tabel Markdown dalam balasan kursi kini tampil terbaca di Telegram (Bot API tidak mendukung tabel di parse_mode mana pun): tabel sempit dirender sebagai blok kode monospace dengan kolom diratakan spasi; tabel yang lebih lebar dari 40 karakter diubah menjadi daftar per baris `Kolom: nilai`.
+
 ### v1.12.11 (1 Des 2026)
 
 Balasan kursi yang ditulis model dalam Markdown biasa kini dikonversi ke MarkdownV2 Telegram sebelum dikirim sebagai notifikasi: **tebal** → `*tebal*`, miring → `_miring_`, coret → `~coret~`, kode sebaris/blok dipertahankan, tautan dan kutipan didukung; judul (`#`) menjadi baris tebal dan daftar menjadi baris `•` / nomor polos (Telegram tidak punya judul/daftar/tabel). Teks di luar entitas di-escape 18 karakter khusus lewat helper library.
