@@ -640,9 +640,8 @@ func (a *App) sandboxPath(name string) (string, error) {
 	return full, nil
 }
 
-// runTool menjalankan satu tool dan mencatatnya ke log audit tool;
-// nilai kedua adalah URL gambar bila tool menghasilkan gambar
-// (generate_image), selain itu kosong.
+// runTool menjalankan satu tool dan mencatatnya ke log audit tool; nilai
+// kedua adalah URL gambar bila tool menghasilkan gambar, selain itu kosong.
 func (a *App) runTool(ctx context.Context, cfg settings, s seat, name, arg string, code bool) (string, string) {
 	start := time.Now()
 	a.fireToolHook(cfg, "tool.pre", s, name, arg, "", 0)
@@ -1449,6 +1448,7 @@ func (a *App) requestApproval(ctx context.Context, s seat, kind, language, detai
 	}
 	a.approvals[req.ID] = req
 	a.approvalMu.Unlock()
+	a.notifyApprovalTelegram(s, kind, detail)
 	defer func() {
 		a.approvalMu.Lock()
 		delete(a.approvals, req.ID)

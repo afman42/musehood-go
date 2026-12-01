@@ -84,7 +84,7 @@ const dict: Record<string, Record<Locale, string>> = {
   webhookHint: { id: 'POST JSON ke URL ini setiap balasan kursi selesai.', en: 'POSTs JSON to this URL whenever a seat reply completes.' },
   webhookUrl: { id: 'URL webhook', en: 'Webhook URL' },
   telegramBridge: { id: 'Jembatan Telegram', en: 'Telegram bridge' },
-  telegramBridgeHint: { id: 'Pesan dari chat Telegram terdaftar masuk sebagai pesan pemilik; balasan kursi dikirim kembali.', en: 'Messages from the registered Telegram chat arrive as owner messages; seat replies are sent back.' },
+  telegramBridgeHint: { id: 'Pesan dari chat Telegram terdaftar masuk sebagai pesan pemilik; balasan kursi dikirim kembali. Notifikasi juga dikirim saat kursi selesai, kursi error, dan persetujuan menunggu.', en: 'Messages from the registered Telegram chat arrive as owner messages; seat replies are sent back. Notifications are also sent when a seat finishes, a seat errors, and an approval is waiting.' },
   telegramToken: { id: 'Token bot Telegram', en: 'Telegram bot token' },
   telegramChatId: { id: 'ID chat Telegram', en: 'Telegram chat ID' },
   externalToken: { id: 'Token API eksternal', en: 'External API token' },

@@ -45,10 +45,7 @@ func (a *App) notifyCompletedLocked(m *message) {
 		url := cfg.WebhookURL
 		a.wg.Go(func() { a.fireWebhook(url, payload) })
 	}
-	if cfg.TelegramEnabled != nil && *cfg.TelegramEnabled && cfg.TelegramBotToken != "" && cfg.TelegramChatID != "" {
-		token, chatID, text := cfg.TelegramBotToken, cfg.TelegramChatID, truncateRunes(m.Text, 4096)
-		a.wg.Go(func() { a.telegramSend(token, chatID, text) })
-	}
+	a.notifyTelegramText(cfg, formatTelegramCompleted(seatDisplayName(&a.data, m.Seat), roomName, m.Text))
 }
 
 // fireWebhook mengirim payload webhook (fire-and-forget, timeout 10 dtk);
