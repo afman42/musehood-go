@@ -35,3 +35,6 @@ release-*.log
 /projects/
 /exports/
 /snapshots/
+
+# Isi runtime: host tunnel berotasi, ditulis ulang runner tiap URL berubah
+/trusted-hosts.env
