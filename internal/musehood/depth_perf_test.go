@@ -5,6 +5,7 @@ package musehood
 // penuh, konkurensi rerun+fork+arsip, dan stres percobaan login PIN.
 
 import (
+	"context"
 	"fmt"
 	"strings"
 	"sync"
@@ -46,7 +47,7 @@ func BenchmarkRecordToolLog(b *testing.B) {
 	arg := strings.Repeat("argumen panjang untuk diuji ", 20)
 	b.ResetTimer()
 	for i := 0; i < b.N; i++ {
-		app.recordToolLog(s, "web_search", arg, "hasil", time.Millisecond)
+		app.recordToolLog(context.Background(), s, "web_search", arg, "hasil", time.Millisecond)
 	}
 }
 

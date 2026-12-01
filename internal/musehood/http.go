@@ -932,22 +932,7 @@ func (a *App) api(w http.ResponseWriter, r *http.Request) (int, json.RawMessage,
 			return map[string]any{"servers": a.mcpServerViewsLocked()}, nil
 		})
 	case "/api/tool-log":
-		limit := 100
-		if raw := r.URL.Query().Get("limit"); raw != "" {
-			if n, err := strconv.Atoi(raw); err == nil && n > 0 {
-				limit = n
-			}
-		}
-		if limit > maxToolLogEntries {
-			limit = maxToolLogEntries
-		}
-		return a.respondLocked(200, func() (any, error) {
-			entries := []toolLogEntry{}
-			for i := len(a.data.ToolLog) - 1; i >= 0 && len(entries) < limit; i-- {
-				entries = append(entries, a.data.ToolLog[i])
-			}
-			return map[string]any{"entries": entries}, nil
-		})
+		return a.toolLogEndpoint(w, r)
 	case "/api/stats":
 		return a.respondLocked(200, func() (any, error) {
 			return map[string]any{"stats": a.statsWithCostLocked(), "cacheHits": a.cacheHitCount(), "reactions": a.reactionsStatsLocked(), "ratings": a.ratingsStatsLocked()}, nil

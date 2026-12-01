@@ -359,7 +359,7 @@ func TestSecurityToolLogArgTruncation(t *testing.T) {
 	f := setup(t, nil)
 	s := seat{Code: "M01", Name: "Plamo"}
 	longArg := strings.Repeat("é", 500) // multi-byte: pastikan potong per rune
-	f.app.recordToolLog(s, "uji", longArg, "ok", 0)
+	f.app.recordToolLog(context.Background(), s, "uji", longArg, "ok", 0)
 	out := f.api("GET", "/api/tool-log", nil, 200)
 	entries, _ := out["entries"].([]any)
 	if len(entries) != 1 {
@@ -375,7 +375,7 @@ func TestSecurityToolLogArgTruncation(t *testing.T) {
 		t.Fatal("arg log harus UTF-8 sah setelah pemotongan")
 	}
 	// Argumen pendek tidak berubah.
-	f.app.recordToolLog(s, "uji", "pendek", "ok", 0)
+	f.app.recordToolLog(context.Background(), s, "uji", "pendek", "ok", 0)
 	out = f.api("GET", "/api/tool-log?limit=1", nil, 200)
 	entries, _ = out["entries"].([]any)
 	entry, _ = entries[0].(map[string]any)

@@ -101,8 +101,8 @@ func assertErrorShape(t *testing.T, status int, raw []byte, want int) {
 func TestContractToolLogShape(t *testing.T) {
 	f := setup(t, nil)
 	s := seat{Code: "M01", Name: "Plamo"}
-	f.app.recordToolLog(s, "web_search", "berita hari ini", "hasil", 12*time.Millisecond)
-	f.app.recordToolLog(s, "run_code", "python\nprint(1)", "Error: gagal", 3*time.Millisecond)
+	f.app.recordToolLog(context.Background(), s, "web_search", "berita hari ini", "hasil", 12*time.Millisecond)
+	f.app.recordToolLog(context.Background(), s, "run_code", "python\nprint(1)", "Error: gagal", 3*time.Millisecond)
 
 	out := f.api("GET", "/api/tool-log", nil, 200)
 	entries, _ := out["entries"].([]any)

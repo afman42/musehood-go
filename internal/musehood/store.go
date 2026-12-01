@@ -69,8 +69,7 @@ type seat struct {
 	RolePreset string `json:"rolePreset,omitempty"`
 }
 
-// modelForTask mengembalikan nama model kursi ini untuk jenis tugas
-// ("chat", "tools", "summary"); kosong pada field tugas berarti Model.
+// modelForTask mengembalikan nama model kursi ini untuk jenis tugas ("chat", "tools", "summary"); kosong pada field tugas berarti Model.
 func (s seat) modelForTask(task string) string {
 	taskModel := ""
 	switch task {
@@ -746,6 +745,7 @@ type toolLogEntry struct {
 	Time       string `json:"time"`
 	SeatCode   string `json:"seatCode"`
 	SeatName   string `json:"seatName"`
+	Room       string `json:"room,omitempty"`
 	Tool       string `json:"tool"`
 	Arg        string `json:"arg,omitempty"`
 	OK         bool   `json:"ok"`

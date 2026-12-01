@@ -6,6 +6,7 @@ package musehood
 // melewati restart App.
 
 import (
+	"context"
 	"encoding/json"
 	"fmt"
 	"net/http/httptest"
@@ -159,9 +160,9 @@ func TestStoreToolLogCapAfterReload(t *testing.T) {
 	if len(loaded.ToolLog) != 600 {
 		t.Fatalf("reload harus mempertahankan isi file apa adanya, dapat %d", len(loaded.ToolLog))
 	}
-	// Pencatatan berikutnya menegakkan cap 500 kembali (FIFO).
+	// Pencatatan berikutnya menegakkan cap 5.000 kembali (FIFO).
 	app := &App{dir: dir, data: loaded}
-	app.recordToolLog(seat{Code: "M01", Name: "Plamo"}, "uji", "arg-baru", "ok", 0)
+	app.recordToolLog(context.Background(), seat{Code: "M01", Name: "Plamo"}, "uji", "arg-baru", "ok", 0)
 	if len(app.data.ToolLog) != maxToolLogEntries {
 		t.Fatalf("cap harus %d setelah pencatatan, dapat %d", maxToolLogEntries, len(app.data.ToolLog))
 	}
@@ -235,7 +236,7 @@ func TestStoreConcurrentSaveAndLoadAtomic(t *testing.T) {
 		go func(n int) {
 			defer wg.Done()
 			for i := 0; i < 15; i++ {
-				f.app.recordToolLog(seat{Code: "M01", Name: "Plamo"}, "uji", fmt.Sprintf("w%d-%d", n, i), "ok", 0)
+				f.app.recordToolLog(context.Background(), seat{Code: "M01", Name: "Plamo"}, "uji", fmt.Sprintf("w%d-%d", n, i), "ok", 0)
 				f.app.mu.Lock()
 				err := f.app.saveLocked()
 				f.app.mu.Unlock()

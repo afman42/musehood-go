@@ -206,9 +206,9 @@ func TestToolLogRecordedAndCapped(t *testing.T) {
 		t.Fatalf("entri log salah: %v", entry)
 	}
 
-	// Cap 500 FIFO.
+	// Cap 5.000 FIFO.
 	for i := 0; i < 505; i++ {
-		f.app.recordToolLog(s, "uji", fmt.Sprintf("arg-%d", i), "ok", time.Millisecond)
+		f.app.recordToolLog(context.Background(), s, "uji", fmt.Sprintf("arg-%d", i), "ok", time.Millisecond)
 	}
 	f.app.mu.Lock()
 	total := len(f.app.data.ToolLog)

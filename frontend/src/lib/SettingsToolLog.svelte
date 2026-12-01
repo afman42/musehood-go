@@ -5,6 +5,11 @@
   let { notify }: { notify: (message: string, error?: boolean) => void } = $props();
 
   let entries = $state<ToolLogEntry[]>([]);
+  let seatFilter = $state('');
+  let toolFilter = $state('');
+  // Pilihan filter diambil dari entri yang sedang tampil.
+  const seatOptions = $derived([...new Map(entries.map((e) => [e.seatCode, e.seatName])).entries()]);
+  const toolOptions = $derived([...new Set(entries.map((e) => e.tool))].sort());
   // Penjaga muatan sekali jalan: sengaja NON-reaktif (seperti
   // SettingsRooms/SettingsSeats) agar $effect di bawah tidak
   // berlangganan variabel yang ditulisnya sendiri — dengan $state,
@@ -13,7 +18,10 @@
 
   async function load() {
     try {
-      const result = await api<{ entries: ToolLogEntry[] }>('/api/tool-log?limit=100');
+      const params = new URLSearchParams({ limit: '100' });
+      if (seatFilter) params.set('seat', seatFilter);
+      if (toolFilter) params.set('tool', toolFilter);
+      const result = await api<{ entries: ToolLogEntry[] }>(`/api/tool-log?${params}`);
       entries = result.entries ?? [];
       loaded = true;
     } catch (error) {
@@ -40,19 +48,28 @@
 
 <fieldset>
   <legend>Log Audit Tool</legend>
-  <p class="hint">100 pemakaian tool terakhir oleh kursi (server menyimpan maksimal 500 entri).</p>
+  <p class="hint">100 pemakaian tool terakhir oleh kursi (server menyimpan maksimal 5.000 entri; argumen disensor dari pola rahasia).</p>
+  <label>Filter kursi<select bind:value={seatFilter} onchange={load}>
+    <option value="">Semua kursi</option>
+    {#each seatOptions as [code, name] (code)}<option value={code}>{name} ({code})</option>{/each}
+  </select></label>
+  <label>Filter tool<select bind:value={toolFilter} onchange={load}>
+    <option value="">Semua tool</option>
+    {#each toolOptions as tool (tool)}<option value={tool}>{tool}</option>{/each}
+  </select></label>
   <div class="settings-actions">
     <button class="secondary-button" type="button" onclick={load}>Segarkan</button>
   </div>
   {#if entries.length}
     <div class="table-scroll">
       <table class="stats-table">
-        <thead><tr><th>Waktu</th><th>Kursi</th><th>Tool</th><th>Argumen</th><th>Status</th><th>Durasi</th></tr></thead>
+        <thead><tr><th>Waktu</th><th>Kursi</th><th>Ruang</th><th>Tool</th><th>Argumen</th><th>Status</th><th>Durasi</th></tr></thead>
         <tbody>
           {#each entries as entry (entry.time + '|' + entry.seatCode + '|' + entry.tool + '|' + entry.durationMs + '|' + (entry.arg ?? ''))}
             <tr>
               <td>{timeText(entry.time)}</td>
               <td>{entry.seatName} ({entry.seatCode})</td>
+              <td>{entry.room ?? ''}</td>
               <td><code>{entry.tool}</code></td>
               <td class="tool-log-arg">{entry.arg ?? ''}</td>
               <td>{entry.ok ? 'OK' : 'Gagal'}</td>

@@ -273,18 +273,20 @@ func (a *App) toolEnvFile(arg string) string {
 // redactToolArg menyensor nilai rahasia dari argumen tool sebelum
 // dicatat ke log audit dan kartu tool (env_file set).
 func redactToolArg(name, arg string) string {
-	if name != "env_file" {
-		return arg
-	}
-	lines := strings.Split(arg, "\n")
-	for i, line := range lines {
-		trimmed := strings.TrimSpace(line)
-		if strings.HasPrefix(trimmed, "set ") {
-			kv := strings.TrimSpace(strings.TrimPrefix(trimmed, "set "))
-			if key, _, found := strings.Cut(kv, "="); found {
-				lines[i] = "set " + strings.TrimSpace(key) + "=***"
+	if name == "env_file" {
+		lines := strings.Split(arg, "\n")
+		for i, line := range lines {
+			trimmed := strings.TrimSpace(line)
+			if strings.HasPrefix(trimmed, "set ") {
+				kv := strings.TrimSpace(strings.TrimPrefix(trimmed, "set "))
+				if key, _, found := strings.Cut(kv, "="); found {
+					lines[i] = "set " + strings.TrimSpace(key) + "=***"
+				}
 			}
 		}
+		arg = strings.Join(lines, "\n")
 	}
-	return strings.Join(lines, "\n")
+	// Semua tool: sensor pola rahasia umum (api_key=, Bearer, sk-, dll.)
+	// agar log audit tidak menyimpan nilai rahasia.
+	return redactSecretPatterns(arg)
 }

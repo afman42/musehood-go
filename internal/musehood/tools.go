@@ -647,7 +647,7 @@ func (a *App) runTool(ctx context.Context, cfg settings, s seat, name, arg strin
 	a.fireToolHook(cfg, "tool.pre", s, name, arg, "", 0)
 	result, image := a.runToolInner(ctx, cfg, s, name, arg, code)
 	a.fireToolHook(cfg, "tool.post", s, name, arg, result, time.Since(start))
-	a.recordToolLog(s, name, arg, result, time.Since(start))
+	a.recordToolLog(ctx, s, name, arg, result, time.Since(start))
 	return result, image
 }
 
@@ -675,16 +675,18 @@ func (a *App) fireToolHook(cfg settings, event string, s seat, name, arg, result
 	a.wg.Go(func() { a.fireWebhook(url, payload) })
 }
 
-const maxToolLogEntries = 500
+const maxToolLogEntries = 5000
 
-// recordToolLog menambahkan satu entri audit pemakaian tool (maks 500,
-// FIFO). Seperti recordStat, penyimpanan ke disk terjadi pada save
-// berikutnya.
-func (a *App) recordToolLog(s seat, name, arg, result string, duration time.Duration) {
+// recordToolLog menambahkan satu entri audit pemakaian tool (maks 5.000, FIFO).
+func (a *App) recordToolLog(ctx context.Context, s seat, name, arg, result string, duration time.Duration) {
 	a.mu.Lock()
 	defer a.mu.Unlock()
+	room := ""
+	if r := a.data.findRoom(toolRunInfoFrom(ctx).RoomID); r != nil {
+		room = r.Name
+	}
 	a.data.ToolLog = append(a.data.ToolLog, toolLogEntry{
-		Time: now(), SeatCode: s.Code, SeatName: s.Name, Tool: name,
+		Time: now(), SeatCode: s.Code, SeatName: s.Name, Room: room, Tool: name,
 		Arg: truncateRunes(redactToolArg(name, arg), 200), OK: toolResultOK(result),
 		DurationMs: duration.Milliseconds(),
 	})
@@ -694,10 +696,8 @@ func (a *App) recordToolLog(s seat, name, arg, result string, duration time.Dura
 }
 
 func (a *App) runToolInner(ctx context.Context, cfg settings, s seat, name, arg string, code bool) (string, string) {
-	// Normalisasi pola OpenCode/oh-my-pi: alias nama tool + argumen
-	// JSON terstruktur diterjemahkan ke format posisional lama.
-	// Argumen JSON yang tidak lengkap mengembalikan pesan error yang
-	// mengarahkan model memperbaikinya sendiri.
+	// Normalisasi pola OpenCode/oh-my-pi: alias nama tool + argumen JSON
+	// terstruktur diterjemahkan ke format posisional lama; argumen JSON yang tidak lengkap mengembalikan pesan error agar model memperbaikinya sendiri.
 	var normErr string
 	name, arg, normErr = normalizeToolCall(name, arg)
 	if normErr != "" {
