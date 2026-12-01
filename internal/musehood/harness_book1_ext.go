@@ -146,6 +146,7 @@ type contextLayerBudgets struct {
 	Tools        int
 	SkillCatalog int
 	RoomMode     int
+	Humans       int
 }
 
 var layerBudgets = contextLayerBudgets{
@@ -156,6 +157,7 @@ var layerBudgets = contextLayerBudgets{
 	Tools:        8000,
 	SkillCatalog: 2000,
 	RoomMode:     1000,
+	Humans:       500,
 }
 
 // estimateTokens memperkirakan jumlah token teks: kira-kira 4 rune

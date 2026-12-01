@@ -61,6 +61,9 @@ type App struct {
 	skillsMu        sync.Mutex
 	skillsCache     []skillDef
 	skillsCacheAt   time.Time
+	humansMu        sync.Mutex
+	humansCache     *humansProfile
+	humansCacheAt   time.Time
 	data            data
 	secrets         []string
 	redactor        *strings.Replacer

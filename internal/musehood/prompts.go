@@ -176,6 +176,12 @@ func (a *App) gatewayMessages(s seat, d data, j *job) []gatewayMessage {
 			system += wrapFragment("room-mode", 9, trimToTokenBudget(roomModePrompt(r, s, d.Settings), layerBudgets.RoomMode, "mode ruang"))
 		}
 	}
+	// HUMANS.md: preferensi bentuk komunikasi pemilik dari
+	// ~/.humans/HUMANS.md. Precedence paling rendah (10) — bentuk saja,
+	// bukan izin; aturan repo dan batas persetujuan tetap menang.
+	if layer := a.humansLayer(); layer != "" {
+		system += wrapFragment("humans", 10, trimToTokenBudget(layer, layerBudgets.Humans, "preferensi HUMANS"))
+	}
 	history := []gatewayMessage{{"system", system}}
 	for _, m := range contextFor(d, j).Messages {
 		role := "assistant"
