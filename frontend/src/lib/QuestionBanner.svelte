@@ -25,6 +25,7 @@
 {#each questions as question (question.id)}
   <div class="approval-banner question-banner" role="alertdialog" aria-label="Pertanyaan kursi">
     <p class="approval-title">❓ {question.seatName} ({question.seatCode}) bertanya:</p>
+    <!-- svelte-ignore a11y_no_noninteractive_tabindex -- area gulir wajib bisa difokus keyboard (axe scrollable-region-focusable) -->
     <p class="question-text" tabindex="0">{question.text}</p>
     {#if question.options?.length}
       <div class="question-options">
