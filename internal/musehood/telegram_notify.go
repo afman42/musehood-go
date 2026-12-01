@@ -84,6 +84,7 @@ func splitTelegramText(text string, max int) []string {
 		}
 		if curLen+add > max {
 			flush()
+			add = lineLen
 		}
 		cur = append(cur, line)
 		curLen += add
