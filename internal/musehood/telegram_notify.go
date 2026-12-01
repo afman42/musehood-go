@@ -23,12 +23,73 @@ func telegramNotifyOn(cfg settings) bool {
 // (fire-and-forget lewat wg App agar Close menunggu kiriman selesai).
 // Teksnya MarkdownV2 (lihat formatter di bawah); telegramSendFormatted
 // mengirim ulang sebagai teks polos bila Telegram menolak formatnya.
+// Teks melebihi batas 4096 karakter Telegram dipotong jadi beberapa
+// pesan berurutan (judul hanya di pesan pertama).
 func (a *App) notifyTelegramText(cfg settings, text string) {
 	if !telegramNotifyOn(cfg) {
 		return
 	}
 	token, chatID := cfg.TelegramBotToken, cfg.TelegramChatID
-	a.wg.Go(func() { a.telegramSendFormatted(token, chatID, text) })
+	a.wg.Go(func() {
+		for _, chunk := range splitTelegramText(text, 4000) {
+			a.telegramSendFormatted(token, chatID, chunk)
+		}
+	})
+}
+
+// splitTelegramText memotong teks terformat menjadi potongan maksimal
+// max rune di batas baris (baris tunggal yang lebih panjang dipotong
+// paksa tanpa menyisakan backslash menggantung).
+func splitTelegramText(text string, max int) []string {
+	if len([]rune(text)) <= max {
+		return []string{text}
+	}
+	var chunks []string
+	var cur []string
+	curLen := 0
+	flush := func() {
+		if len(cur) > 0 {
+			chunks = append(chunks, strings.Join(cur, "\n"))
+			cur = nil
+			curLen = 0
+		}
+	}
+	for _, line := range strings.Split(text, "\n") {
+		lineLen := len([]rune(line))
+		if lineLen > max {
+			flush()
+			runes := []rune(line)
+			for len(runes) > max {
+				part := string(runes[:max])
+				// Jangan sisakan backslash menggantung di ujung potongan.
+				n := 0
+				for i := len(part) - 1; i >= 0 && part[i] == '\\'; i-- {
+					n++
+				}
+				if n%2 == 1 {
+					part = part[:len(part)-1]
+				}
+				chunks = append(chunks, part)
+				runes = runes[max:]
+			}
+			if len(runes) > 0 {
+				cur = []string{string(runes)}
+				curLen = len(runes)
+			}
+			continue
+		}
+		add := lineLen
+		if curLen > 0 {
+			add++ // newline pemisah
+		}
+		if curLen+add > max {
+			flush()
+		}
+		cur = append(cur, line)
+		curLen += add
+	}
+	flush()
+	return chunks
 }
 
 // notifyApprovalTelegram memberi tahu pemilik bahwa ada permintaan
@@ -95,8 +156,9 @@ func formatTelegramCompleted(seatName, roomName, text string) string {
 	head += "*"
 	// Balasan kursi ditulis model dalam Markdown biasa: konversi ke
 	// MarkdownV2 (tebal/miring/coret/kode/tautan/kutipan; judul jadi
-	// baris tebal, daftar jadi • / nomor polos).
-	return head + "\n\n" + truncateEscaped(markdownToTelegramV2(truncateRunes(text, 3000)), 3500)
+	// baris tebal, daftar jadi • / nomor polos). Panjang berlebih
+	// dipotong jadi beberapa pesan oleh notifyTelegramText.
+	return head + "\n\n" + markdownToTelegramV2(text)
 }
 
 func formatTelegramError(seatName, roomName, errText string) string {

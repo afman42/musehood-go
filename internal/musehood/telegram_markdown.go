@@ -142,6 +142,14 @@ func inlineMarkdownV2(s string) string {
 				continue
 			}
 		}
+		// Spoiler: ||...|| (sama di MarkdownV2)
+		if i+1 < len(runes) && runes[i] == '|' && runes[i+1] == '|' {
+			if j := indexPair(runes, i+2, '|'); j > i+2 {
+				b.WriteString("||" + inlineMarkdownV2(string(runes[i+2:j])) + "||")
+				i = j + 2
+				continue
+			}
+		}
 		// Miring: *...* (bukan **, sudah ditangani di atas)
 		if runes[i] == '*' {
 			if j := indexRune(runes, i+1, '*'); j > i+1 {

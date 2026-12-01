@@ -25,8 +25,26 @@ func TestFormatTelegramMessages(t *testing.T) {
 		t.Fatalf("format persetujuan salah: %q", approval)
 	}
 	long := formatTelegramCompleted("Plamo", "", strings.Repeat("a", 9000))
-	if len([]rune(long)) > 3600 {
-		t.Fatalf("pesan selesai tidak dipotong: %d rune", len([]rune(long)))
+	if len([]rune(long)) < 9000 {
+		t.Fatalf("format selesai memotong teks: %d rune (pemotongan tugas splitter)", len([]rune(long)))
+	}
+	// Splitter: teks panjang jadi beberapa potongan ≤ batas, urutan utuh.
+	chunks := splitTelegramText(long, 4000)
+	if len(chunks) < 3 {
+		t.Fatalf("splitter menghasilkan %d potongan, mau ≥3", len(chunks))
+	}
+	for i, c := range chunks {
+		if len([]rune(c)) > 4000 {
+			t.Fatalf("potongan %d melebihi batas: %d rune", i, len([]rune(c)))
+		}
+	}
+	if !strings.HasPrefix(chunks[0], "*Plamo selesai menjawab*") {
+		t.Fatalf("judul tidak di potongan pertama: %q", chunks[0][:40])
+	}
+	// Splitter menghormati batas baris.
+	byLine := splitTelegramText("satu\ndua\ntiga\nempat", 10)
+	if len(byLine) != 2 || byLine[0] != "satu\ndua" || byLine[1] != "tiga\nempat" {
+		t.Fatalf("splitter batas baris salah: %q", byLine)
 	}
 	// Teks dinamis dengan karakter khusus MarkdownV2 wajib ter-escape
 	// agar Telegram tidak menolak pesan atau menafsirkannya sebagai format.

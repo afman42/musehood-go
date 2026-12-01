@@ -151,6 +151,8 @@ func (a *App) telegramBot(token string) (*tgbot.Bot, error) {
 		// Handler sinkron agar update diproses berurutan: penjaga dedup
 		// offset di telegramUpdateHandler mengandalkan urutan itu.
 		tgbot.WithNotAsyncHandlers(),
+		// Jembatan hanya meneruskan pesan teks biasa.
+		tgbot.WithAllowedUpdates(tgbot.AllowedUpdates{"message"}),
 	)
 }
 

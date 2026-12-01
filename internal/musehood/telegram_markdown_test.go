@@ -12,6 +12,7 @@ func TestMarkdownToTelegramV2(t *testing.T) {
 		"*miring*":                        "_miring_",
 		"_miring_":                        "_miring_",
 		"~~coret~~":                       "~coret~",
+		"||rahasia||":                     "||rahasia||",
 		"`kode`":                          "`kode`",
 		"# Judul Besar":                   "*Judul Besar*",
 		"### Sub judul":                   "*Sub judul*",
