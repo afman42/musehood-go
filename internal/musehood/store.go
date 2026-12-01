@@ -680,9 +680,9 @@ type data struct {
 	SkillUsage map[string]int `json:"skillUsage,omitempty"`
 	// LoginLog adalah audit percobaan masuk PIN (fitur 28), maks 200 entri.
 	LoginLog []loginEvent `json:"loginLog,omitempty"`
-	// TelegramOffset adalah offset update Telegram terakhir yang sudah
-	// diproses jembatan Telegram (fitur 43).
-	TelegramOffset int64 `json:"telegramOffset,omitempty"`
+	// TelegramOffset: offset update terakhir (fitur 43). TelegramPrefsByChat: pilihan kursi/ruang per chat dari menu inline.
+	TelegramOffset      int64                        `json:"telegramOffset,omitempty"`
+	TelegramPrefsByChat map[string]telegramChatPrefs `json:"telegramPrefsByChat,omitempty"`
 	// Chains adalah rantai prompt tersimpan (fitur 24), maks 20.
 	Chains []promptChain `json:"chains,omitempty"`
 	// Documents adalah dokumen terlampir per ruang untuk konteks RAG

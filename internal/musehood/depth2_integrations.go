@@ -20,7 +20,6 @@ import (
 	"os"
 	"path/filepath"
 	"runtime"
-	"strconv"
 	"strings"
 	"time"
 
@@ -151,8 +150,8 @@ func (a *App) telegramBot(token string) (*tgbot.Bot, error) {
 		// Handler sinkron agar update diproses berurutan: penjaga dedup
 		// offset di telegramUpdateHandler mengandalkan urutan itu.
 		tgbot.WithNotAsyncHandlers(),
-		// Jembatan hanya meneruskan pesan teks biasa.
-		tgbot.WithAllowedUpdates(tgbot.AllowedUpdates{"message"}),
+		// Jembatan meneruskan pesan teks dan ketukan tombol inline.
+		tgbot.WithAllowedUpdates(tgbot.AllowedUpdates{"message", "callback_query"}),
 	)
 }
 
@@ -213,29 +212,32 @@ func (a *App) telegramLoop() {
 	}
 }
 
-// telegramUpdateHandler meneruskan pesan teks dari chat terdaftar ke
-// ruang aktif. Update yang sudah pernah diproses (ID di bawah offset
-// tersimpan) diabaikan; chat lain selalu diabaikan.
+// telegramUpdateHandler meneruskan update dari chat terdaftar:
+// pesan teks menjadi pekerjaan kursi (atau perintah menu), ketukan
+// tombol inline menjadi navigasi menu. Update yang sudah pernah
+// diproses (ID di bawah offset tersimpan) diabaikan; chat lain selalu
+// diabaikan. Kiriman menu dijalankan sesudah a.mu dilepas agar
+// panggilan jaringan tidak menahan kunci.
 func (a *App) telegramUpdateHandler(ctx context.Context, b *tgbot.Bot, update *models.Update) {
-	if update.Message == nil || update.Message.Text == "" {
-		return
-	}
 	a.mu.Lock()
-	defer a.mu.Unlock()
 	if update.ID < a.data.TelegramOffset {
+		a.mu.Unlock()
 		return
 	}
 	a.data.TelegramOffset = update.ID + 1
-	if strconv.FormatInt(update.Message.Chat.ID, 10) == a.data.Settings.TelegramChatID {
-		if j, err := a.submitLocked(update.Message.Text, "", "", nil, a.data.ActiveRoomID, "", false); err != nil {
-			log.Printf("telegram: pesan masuk gagal diproses: %v", err)
-		} else if j != nil {
-			// Tampilkan indikator "mengetik…" selama kursi bekerja.
-			a.startTelegramTyping(j.ID)
-		}
+	var send func()
+	switch {
+	case update.CallbackQuery != nil:
+		send = a.telegramCallbackLocked(update.CallbackQuery)
+	case update.Message != nil && update.Message.Text != "":
+		send = a.telegramMessageLocked(update.Message)
 	}
 	if err := a.saveLocked(); err != nil {
 		log.Print("telegram: gagal menyimpan offset. Periksa penyimpanan lokal.")
+	}
+	a.mu.Unlock()
+	if send != nil {
+		send()
 	}
 }
 
@@ -257,12 +259,18 @@ func (a *App) telegramSendFormatted(token, chatID, text string) {
 // Telegram menjawab ok. Penolakan dicatat dengan deskripsinya (tanpa
 // token) agar kegagalan kirim terlihat di log, bukan hilang diam-diam.
 func (a *App) telegramPost(token, chatID, text, parseMode string) bool {
+	return a.telegramPostMarkup(token, chatID, text, parseMode, nil)
+}
+
+// telegramPostMarkup adalah telegramPost dengan reply markup opsional
+// (keyboard inline / reply untuk menu Telegram).
+func (a *App) telegramPostMarkup(token, chatID, text, parseMode string, markup models.ReplyMarkup) bool {
 	b, err := a.telegramBot(token)
 	if err != nil {
 		log.Printf("telegram: bot gagal dibuat: %s", telegramErrText(err))
 		return false
 	}
-	params := &tgbot.SendMessageParams{ChatID: chatID, Text: text}
+	params := &tgbot.SendMessageParams{ChatID: chatID, Text: text, ReplyMarkup: markup}
 	if parseMode != "" {
 		params.ParseMode = models.ParseMode(parseMode)
 	}
