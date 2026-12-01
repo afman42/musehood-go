@@ -143,6 +143,7 @@ Tool coding bekerja pada **proyek bernama** di folder `projects/<nama>/` di dire
 | `run_server` | Dev server proyek sebagai proses latar di 127.0.0.1 (port 4100–4199, satu per proyek; `status`/`stop`) |
 | `allowlist_shell` | Perintah aman tanpa persetujuan (ls/cat/grep/find tanpa -exec, versi tool, git baca-saja); metakarakter shell ditolak |
 | `git_commit` | `git add -A` + commit di folder proyek — **persetujuan pemilik** (kind `git`) |
+| Panel Git (UI) | Dari **Kerja ruang → Buka panel Git**: pilih proyek, lihat file berubah + diff per file, stage terpilih, commit dengan pesan (tetap menunggu persetujuan pemilik, kebijakan `git_commit` deny menolak), dan log commit. Endpoint: `/api/git/projects`, `/api/git/status`, `/api/git/diff`, `/api/git/log`, `/api/git/stage`, `/api/git/commit` |
 | `git_branch` | Branch proyek: `list`/`create <nama>`/`checkout <nama>` (checkout kotor = persetujuan) |
 | `git_stash` | Stash proyek: `push`/`pop`/`list` (pop = persetujuan) |
 | `outline` | Daftar fungsi/kelas per file (Go/Python/JS/TS) dengan nomor baris |
