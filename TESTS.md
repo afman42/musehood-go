@@ -845,7 +845,7 @@ unggahan XHR (lampiran tidak lagi ditolak 401 PIN). Bukti per fitur
 ada di bagian masing-masing di atas; validasi rilis penuh (backend +
 frontend + ratchet) hijau sebelum rilis.
 
-## Dukungan HUMANS.md (1 Des 2026, sesudah v1.12.8)
+## Dukungan HUMANS.md + Markdown Telegram (dirilis di v1.12.9)
 
 Perintah Arman: muat profil `~/.humans/HUMANS.md` (draft 0.3) sebagai
 lapisan preferensi bentuk komunikasi — bentuk saja, bukan izin.
@@ -861,4 +861,4 @@ hijau, ratchet OK. Ekstensi pi `~/.pi/agent/extensions/humans-md.ts`
 memuat profil yang sama di `before_agent_start`; tes sesi pi baru
 (rs/glm-5.3-flash): menjawab isi profil dengan benar, dan jawaban umum
 mengikuti bentuk profil (TL;DR di awal, 142 kata < batas 149, contoh).
-Commit lokal terpisah sesudah rilis v1.12.8; belum push/deploy.
+Dirilis di v1.12.9 bersama render MarkdownV2 notifikasi Telegram (escape teks dinamis + cadangan teks polos; tes formatter, escaping, parse_mode, dan fallback lolos).

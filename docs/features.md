@@ -375,7 +375,11 @@ Rilis v1.12.8 merangkum pekerjaan sesudah v1.12.7: tindak lanjut review 1 Des 20
 - **Perbaikan lampiran PIN**: unggahan file/gambar lewat XHR kini memasang header `X-Page-Session`; sebelumnya lampiran ditolak 401 "PIN diperlukan" walau chat biasa jalan.
 - **Launch-checks 1 Des 2026** (lihat `docs/launch-checks.md`): batas belanja harian per provider, TOTP faktor kedua di atas PIN, endpoint publik `GET /healthz`, backup otomatis harian ke `backups/`, heading Markdown semantik `<h1>`–`<h6>`.
 
-### Dukungan HUMANS.md (1 Des 2026, sesudah v1.12.8)
+### v1.12.9 (1 Des 2026)
+
+Rilis kecil sesudah v1.12.8: dukungan HUMANS.md (bagian di bawah) dan notifikasi Telegram yang me-render MarkdownV2 (judul peristiwa tebal; teks dinamis di-escape; bila Telegram menolak formatnya, pesan dikirim ulang sebagai teks polos).
+
+### Dukungan HUMANS.md (dirilis di v1.12.9)
 
 Profil pemilik di `~/.humans/HUMANS.md` (draft 0.3, https://humansmd.dev/) dimuat sebagai lapisan preferensi bentuk komunikasi di system prompt kursi (fragmen `humans`, precedence 10 — paling rendah, budget 500 token): awali TL;DR, batas kata, utamakan tabel/contoh, pilihan yang mudah dibatalkan diputuskan lalu dilaporkan, pertanyaan non-pemblokir di akhir tugas dengan rekomendasi, interupsi hanya bila terblokir, plus catatan pemilik. Bentuk saja, bukan izin: aturan repo (`AGENTS.md`) dan batas persetujuan tool tetap menang. Parser frontmatter YAML sederhana (`humans.go`); field tak dikenal diabaikan; file tidak ada/tidak valid = perilaku lama. Path bisa diganti lewat env `MUSEHOOD_HUMANS_PATH` (untuk tes). Ekstensi pi `~/.pi/agent/extensions/humans-md.ts` melakukan hal yang sama untuk sesi pi.
 
