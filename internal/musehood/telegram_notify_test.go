@@ -14,20 +14,37 @@ import (
 
 func TestFormatTelegramMessages(t *testing.T) {
 	done := formatTelegramCompleted("Plamo", "Utama", "Halo dunia")
-	if !strings.Contains(done, "Plamo selesai menjawab di ruang Utama") || !strings.Contains(done, "Halo dunia") {
+	if !strings.Contains(done, "*Plamo selesai menjawab di ruang Utama*") || !strings.Contains(done, "Halo dunia") {
 		t.Fatalf("format selesai salah: %q", done)
 	}
 	failed := formatTelegramError("Plamo", "", "gateway timeout")
-	if !strings.Contains(failed, "Plamo gagal menjawab") || !strings.Contains(failed, "gateway timeout") {
+	if !strings.Contains(failed, "*Plamo gagal menjawab*") || !strings.Contains(failed, "gateway timeout") {
 		t.Fatalf("format error salah: %q", failed)
 	}
 	approval := formatTelegramApproval("Plamo", "shell", "rm -rf /tmp/x")
-	if !strings.Contains(approval, "Persetujuan menunggu: Plamo (shell)") || !strings.Contains(approval, "rm -rf /tmp/x") {
+	if !strings.Contains(approval, "*Persetujuan menunggu: Plamo (shell)*") || !strings.Contains(approval, `rm \-rf /tmp/x`) {
 		t.Fatalf("format persetujuan salah: %q", approval)
 	}
 	long := formatTelegramCompleted("Plamo", "", strings.Repeat("a", 9000))
 	if len([]rune(long)) > 3600 {
 		t.Fatalf("pesan selesai tidak dipotong: %d rune", len([]rune(long)))
+	}
+	// Teks dinamis dengan karakter khusus MarkdownV2 wajib ter-escape
+	// agar Telegram tidak menolak pesan atau menafsirkannya sebagai format.
+	tricky := formatTelegramCompleted("A*B_C[D]", "Ruang (1)", "halo *dunia* _x_ [y](z) `kode` #tag a.b! c+d-e=f|g{h} ~i~ >j< \\")
+	for _, want := range []string{`A\*B\_C\[D\]`, `Ruang \(1\)`, `\*dunia\*`, `\_x\_`, `\[y\]\(z\)`, "\\`kode\\`", `\#tag`, `a\.b\!`, `c\+d\-e\=f\|g\{h\}`, `\~i\~`, `\>j<`, `\\`} {
+		if !strings.Contains(tricky, want) {
+			t.Fatalf("escape MarkdownV2 hilang %q di: %q", want, tricky)
+		}
+	}
+	// Potongan tidak boleh menyisakan backslash menggantung.
+	cut := formatTelegramCompleted("Plamo", "", strings.Repeat(".", 9000))
+	if strings.HasSuffix(cut, "\\") && !strings.HasSuffix(cut, "\\\\") {
+		t.Fatalf("potongan menyisakan escape menggantung: ...%q", cut[len(cut)-8:])
+	}
+	// unescape mengembalikan teks polos untuk kiriman cadangan.
+	if got := unescapeMarkdownV2(`a\.b \*c\* \\`); got != `a.b *c* \` {
+		t.Fatalf("unescapeMarkdownV2 salah: %q", got)
 	}
 }
 
@@ -141,9 +158,12 @@ func TestTelegramNotifyEvents(t *testing.T) {
 		if msg["chat_id"] != "424242" {
 			t.Fatalf("chat_id salah: %v", msg)
 		}
+		if msg["parse_mode"] != "MarkdownV2" {
+			t.Fatalf("parse_mode bukan MarkdownV2: %v", msg)
+		}
 		joined += msg["text"] + "\n---\n"
 	}
-	for _, want := range []string{"selesai menjawab", "Jawaban selesai.", "gagal menjawab", "gateway timeout", "Persetujuan menunggu", "ls -la"} {
+	for _, want := range []string{"selesai menjawab", `Jawaban selesai\.`, "gagal menjawab", "gateway timeout", "Persetujuan menunggu", `ls \-la`} {
 		if !strings.Contains(joined, want) {
 			t.Fatalf("notifikasi %q tidak terkirim; diterima:\n%s", want, joined)
 		}
@@ -171,5 +191,49 @@ func TestTelegramNotifyDisabled(t *testing.T) {
 	defer mock.mu.Unlock()
 	if len(mock.sent) != 0 {
 		t.Fatalf("notifikasi terkirim padahal nonaktif: %v", mock.sent)
+	}
+}
+
+// TestTelegramSendFormattedFallback memastikan penolakan format dari
+// Telegram memicu kiriman ulang teks polos tanpa parse_mode.
+func TestTelegramSendFormattedFallback(t *testing.T) {
+	var mu sync.Mutex
+	var sent []map[string]string
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		raw, _ := io.ReadAll(r.Body)
+		var body map[string]string
+		_ = json.Unmarshal(raw, &body)
+		mu.Lock()
+		sent = append(sent, body)
+		first := len(sent) == 1
+		mu.Unlock()
+		if first {
+			w.WriteHeader(http.StatusBadRequest)
+			io.WriteString(w, `{"ok":false,"description":"Bad Request: can't parse entities"}`)
+			return
+		}
+		io.WriteString(w, `{"ok":true}`)
+	}))
+	defer server.Close()
+	previous := telegramBaseURL
+	telegramBaseURL = server.URL
+	defer func() { telegramBaseURL = previous }()
+
+	f := setup(t, nil)
+	f.app.telegramSendFormatted("123456789:AAEabcdefghijklmnopqrstuvwxyz123", "424242", `*Judul* isi\.`)
+
+	mu.Lock()
+	defer mu.Unlock()
+	if len(sent) != 2 {
+		t.Fatalf("mau 2 kiriman (format + cadangan), dapat %d: %v", len(sent), sent)
+	}
+	if sent[0]["parse_mode"] != "MarkdownV2" {
+		t.Fatalf("kiriman pertama bukan MarkdownV2: %v", sent[0])
+	}
+	if _, ok := sent[1]["parse_mode"]; ok {
+		t.Fatalf("kiriman cadangan masih membawa parse_mode: %v", sent[1])
+	}
+	if sent[1]["text"] != "*Judul* isi." {
+		t.Fatalf("teks cadangan bukan teks polos hasil unescape: %q", sent[1]["text"])
 	}
 }

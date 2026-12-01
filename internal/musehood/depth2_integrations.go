@@ -207,24 +207,54 @@ func (a *App) telegramPollOnce(cfg settings, offset int64) {
 }
 
 func (a *App) telegramSend(token, chatID, text string) {
-	payload, err := json.Marshal(map[string]string{"chat_id": chatID, "text": text})
-	if err != nil {
+	a.telegramPost(token, chatID, text, "")
+}
+
+// telegramSendFormatted mengirim pesan dengan parse_mode MarkdownV2.
+// Bila Telegram menolak formatnya (entitas tidak valid), pesan dikirim
+// ulang sebagai teks polos agar notifikasi tetap sampai.
+func (a *App) telegramSendFormatted(token, chatID, text string) {
+	if a.telegramPost(token, chatID, text, "MarkdownV2") {
 		return
+	}
+	a.telegramPost(token, chatID, unescapeMarkdownV2(text), "")
+}
+
+// telegramPost mengirim satu sendMessage; true bila Telegram menjawab
+// ok. Penolakan dicatat dengan deskripsinya (tanpa token) agar kegagalan
+// kirim terlihat di log, bukan hilang diam-diam.
+func (a *App) telegramPost(token, chatID, text, parseMode string) bool {
+	body := map[string]string{"chat_id": chatID, "text": text}
+	if parseMode != "" {
+		body["parse_mode"] = parseMode
+	}
+	payload, err := json.Marshal(body)
+	if err != nil {
+		return false
 	}
 	ctx, cancel := context.WithTimeout(a.ctx, 15*time.Second)
 	defer cancel()
 	req, err := http.NewRequestWithContext(ctx, http.MethodPost, telegramBaseURL+"/bot"+token+"/sendMessage", bytes.NewReader(payload))
 	if err != nil {
-		return
+		return false
 	}
 	req.Header.Set("Content-Type", "application/json")
 	resp, err := a.client.Do(req)
 	if err != nil {
 		log.Printf("telegram sendMessage gagal: %v", err)
-		return
+		return false
 	}
 	defer resp.Body.Close()
-	_, _ = io.Copy(io.Discard, io.LimitReader(resp.Body, 1<<20))
+	raw, _ := io.ReadAll(io.LimitReader(resp.Body, 1<<20))
+	var out struct {
+		OK          bool   `json:"ok"`
+		Description string `json:"description"`
+	}
+	if err := json.Unmarshal(raw, &out); err != nil || !out.OK {
+		log.Printf("telegram sendMessage ditolak (HTTP %d): %s", resp.StatusCode, out.Description)
+		return false
+	}
+	return true
 }
 
 // --- Auto-update (fitur 45) ---

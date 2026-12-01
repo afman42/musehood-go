@@ -19,12 +19,14 @@ func telegramNotifyOn(cfg settings) bool {
 
 // notifyTelegramText mengirim satu pesan Telegram bila notifikasi aktif
 // (fire-and-forget lewat wg App agar Close menunggu kiriman selesai).
+// Teksnya MarkdownV2 (lihat formatter di bawah); telegramSendFormatted
+// mengirim ulang sebagai teks polos bila Telegram menolak formatnya.
 func (a *App) notifyTelegramText(cfg settings, text string) {
 	if !telegramNotifyOn(cfg) {
 		return
 	}
 	token, chatID := cfg.TelegramBotToken, cfg.TelegramChatID
-	a.wg.Go(func() { a.telegramSend(token, chatID, text) })
+	a.wg.Go(func() { a.telegramSendFormatted(token, chatID, text) })
 }
 
 // notifyApprovalTelegram memberi tahu pemilik bahwa ada permintaan
@@ -46,29 +48,76 @@ func seatDisplayName(d *data, code string) string {
 	return code
 }
 
-func formatTelegramCompleted(seatName, roomName, text string) string {
-	head := seatName + " selesai menjawab"
-	if roomName != "" {
-		head += " di ruang " + roomName
+// escapeMarkdownV2 meng-escape semua karakter khusus MarkdownV2
+// Telegram agar teks dinamis (nama kursi, ruang, isi pesan, detail
+// error) tampil apa adanya, bukan ditafsirkan sebagai format.
+func escapeMarkdownV2(s string) string {
+	var b strings.Builder
+	for _, r := range s {
+		switch r {
+		case '_', '*', '[', ']', '(', ')', '~', '`', '>', '#', '+', '-', '=', '|', '{', '}', '.', '!', '\\':
+			b.WriteByte('\\')
+		}
+		b.WriteRune(r)
 	}
-	return head + ":\n\n" + truncateRunes(text, 3500)
+	return b.String()
+}
+
+// unescapeMarkdownV2 membuang backslash escape; dipakai kiriman
+// cadangan teks polos bila Telegram menolak format MarkdownV2.
+func unescapeMarkdownV2(s string) string {
+	var b strings.Builder
+	runes := []rune(s)
+	for i := 0; i < len(runes); i++ {
+		if runes[i] == '\\' && i+1 < len(runes) {
+			i++
+		}
+		b.WriteRune(runes[i])
+	}
+	return b.String()
+}
+
+// truncateEscaped memotong teks yang sudah di-escape ke batas rune
+// tanpa menyisakan backslash menggantung di ujung (Telegram menolak
+// escape yang tidak lengkap).
+func truncateEscaped(s string, max int) string {
+	s = truncateRunes(s, max)
+	n := 0
+	for i := len(s) - 1; i >= 0 && s[i] == '\\'; i-- {
+		n++
+	}
+	if n%2 == 1 {
+		s = s[:len(s)-1]
+	}
+	return s
+}
+
+func formatTelegramCompleted(seatName, roomName, text string) string {
+	head := "*" + escapeMarkdownV2(seatName) + " selesai menjawab"
+	if roomName != "" {
+		head += " di ruang " + escapeMarkdownV2(roomName)
+	}
+	head += "*"
+	return head + "\n\n" + truncateEscaped(escapeMarkdownV2(text), 3500)
 }
 
 func formatTelegramError(seatName, roomName, errText string) string {
-	head := seatName + " gagal menjawab"
+	head := "*" + escapeMarkdownV2(seatName) + " gagal menjawab"
 	if roomName != "" {
-		head += " di ruang " + roomName
+		head += " di ruang " + escapeMarkdownV2(roomName)
 	}
-	return head + ":\n\n" + truncateRunes(errText, 1000)
+	head += "*"
+	return head + "\n\n" + truncateEscaped(escapeMarkdownV2(errText), 1000)
 }
 
 func formatTelegramApproval(seatName, kind, detail string) string {
-	head := "Persetujuan menunggu: " + seatName
+	head := "*Persetujuan menunggu: " + escapeMarkdownV2(seatName)
 	if kind != "" {
-		head += " (" + kind + ")"
+		head += " (" + escapeMarkdownV2(kind) + ")"
 	}
-	return head + "\n\n" + truncateRunes(redactSecretPatterns(detail), 800) +
-		"\n\nBuka Musehood Go untuk menyetujui atau menolak."
+	head += "*"
+	return head + "\n\n" + truncateEscaped(escapeMarkdownV2(redactSecretPatterns(detail)), 800) +
+		"\n\nBuka Musehood Go untuk menyetujui atau menolak\\."
 }
 
 // Pola nilai rahasia yang disensor dari teks keluar (notifikasi + log
