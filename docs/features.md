@@ -375,6 +375,10 @@ Rilis v1.12.8 merangkum pekerjaan sesudah v1.12.7: tindak lanjut review 1 Des 20
 - **Perbaikan lampiran PIN**: unggahan file/gambar lewat XHR kini memasang header `X-Page-Session`; sebelumnya lampiran ditolak 401 "PIN diperlukan" walau chat biasa jalan.
 - **Launch-checks 1 Des 2026** (lihat `docs/launch-checks.md`): batas belanja harian per provider, TOTP faktor kedua di atas PIN, endpoint publik `GET /healthz`, backup otomatis harian ke `backups/`, heading Markdown semantik `<h1>`–`<h6>`.
 
+### v1.12.10 (1 Des 2026)
+
+Jembatan Telegram dipindahkan ke library `github.com/go-telegram/bot` v1.31.0 (zero-dependencies, MIT, mengikuti dokumentasi resmi Bot API): kirim memakai `SendMessage` + `ParseMode` MarkdownV2 + helper `EscapeMarkdown`, terima memakai long-polling `getUpdates` library dengan handler sinkron dan dedup offset persisten. Perilaku luar sama dengan v1.12.9.
+
 ### v1.12.9 (1 Des 2026)
 
 Rilis kecil sesudah v1.12.8: dukungan HUMANS.md (bagian di bawah) dan notifikasi Telegram yang me-render MarkdownV2 (judul peristiwa tebal; teks dinamis di-escape; bila Telegram menolak formatnya, pesan dikirim ulang sebagai teks polos).
