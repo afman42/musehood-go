@@ -162,8 +162,8 @@
   <h3>Kursi AI</h3><p class="section-hint">Nama tampil, peran, jalur jawaban, dan model dapat diganti untuk semua kursi — termasuk kursi Admin dan Integrasi. Kode kursi bawaan tetap dan kursi bawaan tidak dapat dihapus. Kursi custom dapat ditambah dan dihapus di bawah.</p>
   <div class="skill-install">
     <h4>Pasang skill dari URL</h4>
-    <p class="field-hint">Tempel URL HTTPS ke file SKILL.md langsung atau URL repo git yang berisi SKILL.md. Skill terpasang muncul di pemilih skill tiap kursi.</p>
-    <label>URL skill<input aria-label="URL skill" type="url" placeholder="https://…/SKILL.md atau https://github.com/pemilik/repo" autocomplete="off" spellcheck="false" bind:value={skillUrl}></label>
+    <p class="field-hint">Tempel URL HTTPS ke file SKILL.md langsung, URL repo git yang berisi SKILL.md, atau arsip .zip/.tar/.tar.gz berisi SKILL.md (maks 5 MB; jalur file berbahaya ditolak). Skill terpasang muncul di pemilih skill tiap kursi.</p>
+    <label>URL skill<input aria-label="URL skill" type="url" placeholder="https://…/SKILL.md, repo git, atau https://…/skill.zip" autocomplete="off" spellcheck="false" bind:value={skillUrl}></label>
     <label class="toggle-row"><span><strong>Timpa bila sudah ada</strong><small>Skill dengan nama sama diganti isinya.</small></span><input type="checkbox" role="switch" bind:checked={skillOverwrite}></label>
     <button class="secondary-button" type="button" onclick={installSkill} disabled={installingSkill || !skillUrl.trim()}>{installingSkill ? 'Memasang…' : 'Pasang Skill'}</button>
   </div>
