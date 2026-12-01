@@ -648,6 +648,7 @@
     <RoomBar rooms={current.rooms} activeRoomId={current.activeRoomId} onSwitch={switchRoom} onAdd={() => void openRoomDialog()} onSummarize={() => chat.summarizeRoom().catch((e) => chat.notify(errorText(e), true))} onTogglePin={(room) => chat.toggleRoomPin(room).catch((e) => chat.notify(errorText(e), true))} />
     {@const workRoom = current.rooms.find((room) => room.id === current.activeRoomId)}
     {#if workRoom}
+      {#key workRoom.id}
       <RoomWorkPanel room={workRoom}
         onAddTodo={(text) => chat.addRoomTodo(workRoom.id, text).catch((e) => chat.notify(errorText(e), true))}
         onTodoStatus={(todoId, status) => chat.setRoomTodoStatus(workRoom.id, todoId, status).catch((e) => chat.notify(errorText(e), true))}
@@ -655,6 +656,7 @@
         onCheckpoint={(label) => chat.addRoomCheckpoint(workRoom.id, label).catch((e) => chat.notify(errorText(e), true))}
         onRewind={(checkpointId) => chat.rewindRoom(workRoom.id, checkpointId).catch((e) => chat.notify(errorText(e), true))}
         onModes={(patch) => chat.setRoomModes(workRoom.id, patch).catch((e) => chat.notify(errorText(e), true))} />
+      {/key}
     {/if}
   {/if}
   {#if searchOpen}
