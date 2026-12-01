@@ -25,7 +25,7 @@
 {#each questions as question (question.id)}
   <div class="approval-banner question-banner" role="alertdialog" aria-label="Pertanyaan kursi">
     <p class="approval-title">❓ {question.seatName} ({question.seatCode}) bertanya:</p>
-    <p class="question-text">{question.text}</p>
+    <p class="question-text" tabindex="0">{question.text}</p>
     {#if question.options?.length}
       <div class="question-options">
         {#each question.options as option (option)}
