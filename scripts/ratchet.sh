@@ -34,7 +34,7 @@ while IFS= read -r f; do
     fail=1
   fi
 done <<EOF
-$(find . -name "*.go" -not -path "./frontend/node_modules/*" -not -path "./frontend/build/*")
+$(find . -name "*.go" -not -path "./vendor/*" -not -path "./frontend/node_modules/*" -not -path "./frontend/build/*")
 EOF
 if [ "$LINES_ONLY" -eq 0 ] && [ -n "$COVERAGE_FILE" ]; then
   base_cov=$(awk '$1=="coverage"{print $2}' "$BASELINE")

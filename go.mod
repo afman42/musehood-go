@@ -4,6 +4,7 @@ go 1.27
 
 require (
 	github.com/andybalholm/brotli v1.3.0
+	github.com/go-telegram/bot v1.31.0
 	modernc.org/sqlite v1.63.0
 )
 
