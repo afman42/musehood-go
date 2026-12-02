@@ -12,6 +12,7 @@
   import SettingsTemplates from './SettingsTemplates.svelte';
   import SettingsStats from './SettingsStats.svelte';
   import SettingsToolLog from './SettingsToolLog.svelte';
+  import SettingsEventLog from './SettingsEventLog.svelte';
   import SettingsSchedule from './SettingsSchedule.svelte';
   import SettingsMCP from './SettingsMCP.svelte';
   import SettingsOmp from './SettingsOmp.svelte';
@@ -32,6 +33,7 @@
   let fileInput: HTMLInputElement;
   let providersPanel = $state<ReturnType<typeof SettingsProviders>>();
   let toolLogPanel = $state<ReturnType<typeof SettingsToolLog>>();
+  let eventLogPanel = $state<ReturnType<typeof SettingsEventLog>>();
   let schedulePanel = $state<ReturnType<typeof SettingsSchedule>>();
   let mcpPanel = $state<ReturnType<typeof SettingsMCP>>();
   let uploadTarget = '';
@@ -135,6 +137,7 @@
       syncSeats();
       providersPanel?.resetForm();
       toolLogPanel?.reload();
+      eventLogPanel?.reload();
       schedulePanel?.reload();
       mcpPanel?.reload();
       saveStatus = '';
@@ -222,6 +225,7 @@
     <SettingsTemplates {current} {refresh} {notify} />
     <SettingsStats {current} />
     <SettingsToolLog bind:this={toolLogPanel} {notify} />
+    <SettingsEventLog bind:this={eventLogPanel} {current} {refresh} {notify} />
     <SettingsSchedule bind:this={schedulePanel} {current} {notify} />
     <SettingsMCP bind:this={mcpPanel} {notify} />
     <SettingsOmp {current} {mutate} {notify} />
