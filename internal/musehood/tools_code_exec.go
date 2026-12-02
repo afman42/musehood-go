@@ -3,7 +3,9 @@ package musehood
 import (
 	"context"
 	"fmt"
+	"io"
 	"net"
+	"net/http"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -710,7 +712,111 @@ func (a *App) toolRunServer(ctx context.Context, s seat, arg string) string {
 		return truncateToolResult(fmt.Sprintf("Server proyek %q langsung berhenti. Log:\n%s", project, strings.Join(log.tail(20), "\n")))
 	case <-time.After(800 * time.Millisecond):
 	}
-	return a.withSandboxNote(fmt.Sprintf("Server proyek %q berjalan di http://127.0.0.1:%d (perintah: %s). Cek dengan run_server \"status\", hentikan dengan \"stop\".", project, port, command))
+	return a.withSandboxNote(fmt.Sprintf("Server proyek %q berjalan di http://127.0.0.1:%d (perintah: %s). Uji responsnya dengan http_test, cek log dengan run_server \"status\", hentikan dengan \"stop\".", project, port, command))
+}
+
+// --- http_test: uji HTTP ke server proyek yang berjalan ---
+//
+// Kursi tidak bisa menguji servernya sendiri lewat jalur lain:
+// run_shell/run_code berjalan di namespace jaringan terpisah
+// (--unshare-net) sehingga 127.0.0.1 di sana bukan loopback host,
+// dan fetch_url menolak alamat privat (penjaga SSRF). http_test
+// menutup celah itu dengan jalur sempit: permintaan dibuat proses
+// aplikasi langsung ke 127.0.0.1 pada port yang terdaftar oleh
+// run_server untuk proyek itu. Port lain, host lain, dan URL penuh
+// tidak bisa dijangkau lewat tool ini.
+
+var httpMethods = map[string]bool{
+	"GET": true, "POST": true, "PUT": true, "PATCH": true,
+	"DELETE": true, "HEAD": true, "OPTIONS": true,
+}
+
+// localTestClient adalah klien HTTP khusus uji server lokal: tanpa
+// proxy (proxy egress merusak loopback) dan tanpa mengikuti redirect
+// (kursi melihat status 3xx apa adanya).
+var localTestClient = &http.Client{
+	Timeout:   10 * time.Second,
+	Transport: &http.Transport{Proxy: nil},
+	CheckRedirect: func(req *http.Request, via []*http.Request) error {
+		return http.ErrUseLastResponse
+	},
+}
+
+func (a *App) toolHTTPTest(ctx context.Context, arg string) string {
+	project, rest := parseProjectArg(arg)
+	method := "GET"
+	path := "/"
+	body := ""
+	if trimmed := strings.TrimSpace(rest); trimmed != "" {
+		lines := strings.Split(trimmed, "\n")
+		first := strings.TrimSpace(lines[0])
+		fields := strings.Fields(first)
+		switch {
+		case len(fields) >= 2 && httpMethods[strings.ToUpper(fields[0])]:
+			method = strings.ToUpper(fields[0])
+			path = fields[1]
+			body = strings.Join(lines[1:], "\n")
+		case strings.HasPrefix(first, "/"):
+			path = first
+			body = strings.Join(lines[1:], "\n")
+		default:
+			return "Error: format http_test — baris pertama \"[METODE] /path\" (mis. \"GET /\", \"POST /api/echo\"), baris berikutnya isi body bila ada."
+		}
+	}
+	if !strings.HasPrefix(path, "/") || strings.Contains(path, "://") {
+		return "Error: path http_test harus diawali \"/\" dan tidak boleh berisi host/URL."
+	}
+	a.serverMu.Lock()
+	srv := a.servers[project]
+	a.serverMu.Unlock()
+	if srv == nil || !srv.running() {
+		return fmt.Sprintf("Error: tidak ada server berjalan untuk proyek %q. Jalankan dulu dengan run_server.", project)
+	}
+	target := fmt.Sprintf("http://127.0.0.1:%d%s", srv.port, path)
+	var lastErr error
+	// Server yang baru dimulai bisa butuh sesaat sebelum menerima
+	// koneksi; coba ulang sebentar khusus untuk kegagalan koneksi.
+	for attempt := 0; attempt < 10; attempt++ {
+		var reqBody io.Reader
+		if body != "" {
+			reqBody = strings.NewReader(body)
+		}
+		req, err := http.NewRequestWithContext(ctx, method, target, reqBody)
+		if err != nil {
+			return "Error: permintaan tidak valid: " + err.Error()
+		}
+		start := time.Now()
+		resp, err := localTestClient.Do(req)
+		if err != nil {
+			lastErr = err
+			if attempt < 9 {
+				select {
+				case <-ctx.Done():
+					return "Error: uji dibatalkan."
+				case <-time.After(300 * time.Millisecond):
+				}
+				continue
+			}
+			break
+		}
+		raw, _ := io.ReadAll(io.LimitReader(resp.Body, 64*1024))
+		_ = resp.Body.Close()
+		var b strings.Builder
+		fmt.Fprintf(&b, "HTTP %s (%s %s, %s)\n", resp.Status, method, target, time.Since(start).Round(time.Millisecond))
+		for _, h := range []string{"Content-Type", "Content-Length", "Location"} {
+			if v := resp.Header.Get(h); v != "" {
+				fmt.Fprintf(&b, "%s: %s\n", h, v)
+			}
+		}
+		b.WriteString("\n")
+		if len(raw) == 0 {
+			b.WriteString("(body kosong)")
+		} else {
+			b.Write(raw)
+		}
+		return truncateToolResult(b.String())
+	}
+	return fmt.Sprintf("Error: server proyek %q tidak menjawab di %s (%v). Cek log dengan run_server \"status\".", project, target, lastErr)
 }
 
 // --- allowlist_shell ---

@@ -189,6 +189,7 @@ const codeToolInstruction = `
 - run_lint: lint proyek (go vet + gofmt -l, py_compile + ruff, eslint bila terpasang). Argumen: kosongkan (atau awalan project:<nama>).
 - format_code: format kode proyek (gofmt, black/prettier bila tersedia). Argumen: kosongkan (atau awalan project:<nama>).
 - run_server: jalankan dev server proyek sebagai proses latar di 127.0.0.1. Argumen: perintah server (mis. "go run .", "npm start", "python3 -m http.server"), atau "status"/"stop". Satu server per proyek.
+- http_test: uji HTTP ke server proyek yang sedang berjalan (dari run_server). Argumen: baris pertama "[METODE] /path" (mis. "GET /", "POST /api/echo"), baris berikutnya isi body bila ada; awalan project:<nama> bila perlu. JSON: {"method":"GET","path":"/","body":""}. Pakai tool ini untuk menguji server lokal — curl dari run_shell dan fetch_url tidak bisa menjangkau 127.0.0.1 server (sandbox tanpa jaringan; fetch_url menolak alamat privat). Alur uji server: run_server mulai → http_test → run_server "stop".
 - allowlist_shell: jalankan perintah aman tanpa persetujuan (ls, cat, head, tail, wc, pwd, echo, grep, find tanpa -exec, du, df, go/node/python3 --version, git status/log/diff) di folder proyek. Tanpa metakarakter shell. JSON: {"command":"ls -la"}.
 - execute: jalankan JavaScript di sandbox yang sama (maks 30 detik) dengan fungsi tool(nama, argumen) untuk memanggil tool lain dari dalam kode (maks 20 panggilan; setiap panggilan melewati cek izin/persetujuan yang sama). JSON: {"code":"console.log(await tool('current_time',''))"}. Bentuk lama: kode JavaScript saja; gunakan await tool("web_search", "...") dan console.log/return untuk hasil. Kode berbahaya memerlukan persetujuan pemilik.
 - eval: kernel persisten Python/JavaScript di sandbox (state bertahan antar-panggilan untuk ruang+kursi+bahasa yang sama, maks 30 detik per panggilan). JSON: {"language":"python","code":"print(1+1)"}. Bentuk lama: baris pertama bahasa, baris berikutnya kode; kode khusus "reset" mengosongkan state. Kode berbahaya memerlukan persetujuan pemilik.
@@ -838,29 +839,26 @@ func (a *App) runToolInner(ctx context.Context, cfg settings, s seat, name, arg 
 		return a.toolEditMany(arg), ""
 	case "project_snapshot":
 		return a.toolProjectSnapshot(ctx, s, arg), ""
-	case "run_build":
+	case "run_build", "run_tests", "run_lint", "format_code":
 		if !code {
 			return "Error: tool coding dimatikan di Pengaturan.", ""
 		}
-		return a.withSandboxNote(a.toolRunBuild(ctx, arg)), ""
-	case "run_tests":
+		switch name {
+		case "run_build":
+			return a.withSandboxNote(a.toolRunBuild(ctx, arg)), ""
+		case "run_tests":
+			return a.withSandboxNote(a.toolRunTests(ctx, arg)), ""
+		case "run_lint":
+			return a.withSandboxNote(a.toolRunLint(ctx, arg)), ""
+		default:
+			return a.withSandboxNote(a.toolFormatCode(ctx, arg)), ""
+		}
+	case "run_server", "http_test":
 		if !code {
 			return "Error: tool coding dimatikan di Pengaturan.", ""
 		}
-		return a.withSandboxNote(a.toolRunTests(ctx, arg)), ""
-	case "run_lint":
-		if !code {
-			return "Error: tool coding dimatikan di Pengaturan.", ""
-		}
-		return a.withSandboxNote(a.toolRunLint(ctx, arg)), ""
-	case "format_code":
-		if !code {
-			return "Error: tool coding dimatikan di Pengaturan.", ""
-		}
-		return a.withSandboxNote(a.toolFormatCode(ctx, arg)), ""
-	case "run_server":
-		if !code {
-			return "Error: tool coding dimatikan di Pengaturan.", ""
+		if name == "http_test" {
+			return a.toolHTTPTest(ctx, arg), ""
 		}
 		return a.toolRunServer(ctx, s, arg), ""
 	case "allowlist_shell":

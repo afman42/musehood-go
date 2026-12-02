@@ -113,7 +113,7 @@ var builtinToolNames = map[string]bool{
 	"copy_file": true, "mkdir": true, "search_code": true, "find_files": true,
 	"apply_patch": true, "edit_many": true, "project_snapshot": true,
 	"run_build": true, "run_tests": true, "run_lint": true, "format_code": true,
-	"run_server": true, "allowlist_shell": true,
+	"run_server": true, "http_test": true, "allowlist_shell": true,
 	"git_commit": true, "git_branch": true, "git_stash": true,
 	"outline": true, "find_references": true, "dependency_graph": true,
 	"todo_scan": true, "complexity_report": true, "generate_tests": true,

@@ -134,6 +134,7 @@ var codingToolSchemas = map[string]map[string]any{
 	"run_lint":    schemaObj(map[string]any{"project": strProp("Nama proyek (opsional).")}),
 	"format_code": schemaObj(map[string]any{"project": strProp("Nama proyek (opsional).")}),
 	"run_server":  schemaObj(map[string]any{"command": strProp("Perintah server, atau \"status\"/\"stop\"."), "project": strProp("Nama proyek (opsional).")}, "command"),
+	"http_test":   schemaObj(map[string]any{"method": strProp("Metode HTTP (bawaan GET)."), "path": strProp("Path yang diuji, diawali / (bawaan /)."), "body": strProp("Isi body permintaan (opsional)."), "project": strProp("Nama proyek (opsional).")}),
 	"create_project": schemaObj(map[string]any{
 		"name":     strProp("Nama proyek (huruf kecil, angka, -, _)."),
 		"template": strProp("Template: go, node, python, atau web."),
@@ -234,6 +235,7 @@ var codingToolExamples = map[string]string{
 	"eval":            `{"language":"python","code":"print(1+1)"}`,
 	"execute":         `{"code":"console.log(await tool('current_time',''))"}`,
 	"run_shell":       `{"command":"ls -la","description":"daftar file"}`,
+	"http_test":       `{"method":"GET","path":"/"}`,
 	"allowlist_shell": `{"command":"ls -la"}`,
 	"create_project":  `{"name":"proyekku","template":"python"}`,
 	"move_file":       `{"source":"lama.py","destination":"baru.py"}`,
@@ -691,6 +693,20 @@ func convertCodingArgs(name string, obj map[string]any) (string, string) {
 			return "", missingFieldError(name, "command")
 		}
 		return projectLine(obj) + command, ""
+	case "http_test":
+		method := strings.ToUpper(strings.TrimSpace(argString(obj, "method")))
+		if method == "" {
+			method = "GET"
+		}
+		path := strings.TrimSpace(argString(obj, "path", "url"))
+		if path == "" {
+			path = "/"
+		}
+		out := projectLine(obj) + method + " " + path
+		if body := argString(obj, "body", "data"); body != "" {
+			out += "\n" + body
+		}
+		return out, ""
 	case "create_project":
 		projName := argString(obj, "name", "project")
 		template := argString(obj, "template")
