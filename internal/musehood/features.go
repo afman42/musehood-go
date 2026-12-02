@@ -726,8 +726,10 @@ func (a *App) restore(w http.ResponseWriter, r *http.Request) {
 	}
 	previous := a.data
 	a.data = incoming
+	a.eventLogEnabled.Store(incoming.Settings.eventLogOn())
 	if err := a.saveLocked(); err != nil {
 		a.data = previous
+		a.eventLogEnabled.Store(previous.Settings.eventLogOn())
 		a.mu.Unlock()
 		a.writeJSON(w, r, 0, nil, err)
 		return

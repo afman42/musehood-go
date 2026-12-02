@@ -205,6 +205,9 @@ type settings struct {
 	// AutoBackupEnabled mengizinkan backup otomatis harian ke folder
 	// backups/ (7 terakhir). Nil berarti AKTIF.
 	AutoBackupEnabled *bool `json:"autoBackupEnabled,omitempty"`
+	// EventLogEnabled mengizinkan log proses (JSONL harian di folder
+	// logs/ direktori data). Nil berarti AKTIF.
+	EventLogEnabled *bool `json:"eventLogEnabled,omitempty"`
 	// DailySummaryTime adalah jam ringkasan harian "HH:MM" Asia/Jakarta; kosong = "21:00".
 	DailySummaryTime string `json:"dailySummaryTime,omitempty"`
 	// DailySummaryChannel adalah saluran ringkasan harian: "inbox"
@@ -1791,6 +1794,7 @@ type settingsUpdate struct {
 		ReviewerSeat         *string            `json:"reviewerSeat"`
 		DailySummaryEnabled  *bool              `json:"dailySummaryEnabled"`
 		AutoBackupEnabled    *bool              `json:"autoBackupEnabled"`
+		EventLogEnabled      *bool              `json:"eventLogEnabled"`
 		DailySummaryTime     *string            `json:"dailySummaryTime"`
 		DailySummaryChannel  *string            `json:"dailySummaryChannel"`
 		GitHubToken          *string            `json:"githubToken"`
@@ -2117,6 +2121,10 @@ func (a *App) updateSettingsLocked(input settingsUpdate) error {
 			enabled := *patch.AutoBackupEnabled
 			next.Settings.AutoBackupEnabled = &enabled
 		}
+		if patch.EventLogEnabled != nil {
+			enabled := *patch.EventLogEnabled
+			next.Settings.EventLogEnabled = &enabled
+		}
 		if patch.DailySummaryTime != nil {
 			at := strings.TrimSpace(*patch.DailySummaryTime)
 			if at != "" {
@@ -2318,6 +2326,7 @@ func (a *App) updateSettingsLocked(input settingsUpdate) error {
 		return err
 	}
 	a.data = next
+	a.eventLogEnabled.Store(next.Settings.eventLogOn())
 	return nil
 }
 

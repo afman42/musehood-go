@@ -23,6 +23,7 @@ import (
 	"strconv"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"time"
 
 	"github.com/andybalholm/brotli"
@@ -111,6 +112,17 @@ type App struct {
 	// (fitur 7), hanya di memori.
 	breakerMu sync.Mutex
 	breakers  map[string]*circuitBreaker
+	// eventMu dan kawan-kawan adalah penulis log proses (eventlog.go):
+	// file JSONL harian di folder logs/ direktori data. eventLogEnabled
+	// adalah saklarnya (pengaturan eventLogEnabled, nil = aktif),
+	// dibaca atomik agar logEvent aman dari konteks mana pun.
+	eventMu         sync.Mutex
+	eventFile       *os.File
+	eventDay        string
+	eventPart       int
+	eventSize       int64
+	eventSweptDay   string
+	eventLogEnabled atomic.Bool
 	// sseMu/sseSubs adalah pelanggan SSE /api/events (sinkronisasi
 	// state realtime); sseLast/ssePending* membatasi laju siaran.
 	sseMu          sync.Mutex
@@ -226,6 +238,11 @@ func New(opts Options) (*App, error) {
 			return nil
 		}},
 	}
+	// Log proses (eventlog.go): saklar dari pengaturan, sapu file lama,
+	// catat peristiwa mulai.
+	a.eventLogEnabled.Store(d.Settings.eventLogOn())
+	sweepEventLogs(a.eventLogDir(), time.Now())
+	a.logEvent(eventLogEntry{Kind: "system", Summary: "server mulai (versi " + opts.Version + ")"})
 	for _, host := range strings.Split(opts.TrustedHosts, ",") {
 		host = strings.TrimSpace(host)
 		switch {
@@ -334,6 +351,8 @@ func (a *App) Close() {
 	a.stopAllProjectServers()
 	a.wg.Wait()
 	a.client.CloseIdleConnections()
+	a.logEvent(eventLogEntry{Kind: "system", Summary: "server berhenti"})
+	a.closeEventLog()
 }
 
 // gatewayTransport mengklon transport bawaan (proxy dari env, timeout
@@ -523,7 +542,7 @@ func (a *App) api(w http.ResponseWriter, r *http.Request) (int, json.RawMessage,
 	path := r.URL.Path
 	var want string
 	switch path {
-	case "/api/state", "/api/queue/muse", "/api/stats", "/api/search", "/api/skills", "/api/tools", "/api/tool-log", "/api/personas", "/api/update/check", "/api/roles", "/api/memories", "/api/rollout", "/api/rollouts", "/api/git/projects", "/api/git/status", "/api/git/diff", "/api/git/log":
+	case "/api/state", "/api/queue/muse", "/api/stats", "/api/search", "/api/skills", "/api/tools", "/api/tool-log", "/api/event-log", "/api/personas", "/api/update/check", "/api/roles", "/api/memories", "/api/rollout", "/api/rollouts", "/api/git/projects", "/api/git/status", "/api/git/diff", "/api/git/log":
 		want = http.MethodGet
 	case "/api/providers", "/api/rooms", "/api/presets", "/api/scheduled", "/api/templates", "/api/chains", "/api/mcp-servers":
 		if r.Method != http.MethodGet && r.Method != http.MethodPost {
@@ -941,6 +960,8 @@ func (a *App) api(w http.ResponseWriter, r *http.Request) (int, json.RawMessage,
 		})
 	case "/api/tool-log":
 		return a.toolLogEndpoint(w, r)
+	case "/api/event-log":
+		return a.eventLogEndpoint(w, r)
 	case "/api/stats":
 		return a.respondLocked(200, func() (any, error) {
 			return map[string]any{"stats": a.statsWithCostLocked(), "cacheHits": a.cacheHitCount(), "reactions": a.reactionsStatsLocked(), "ratings": a.ratingsStatsLocked()}, nil
