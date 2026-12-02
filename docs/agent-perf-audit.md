@@ -19,6 +19,11 @@ Skill long-run-tips (slow-computer audit), dry-run: tidak ada yang diubah tanpa 
 | Tunnel localhost.run berotasi ±10–25 menit | runner + trusted-hosts.env | aktif, diketahui | Biarkan (keputusan Arman: perbaikan gratis dipilih, URL stabil berbayar ditolak) | — |
 | Pemulihan VM | restore-units.sh + watchdog heartbeat 30 menit | aktif | Biarkan; teruji berulang | — |
 
+## Pembaruan 2 Des 2026
+
+- `commandcode-proxy` dihapus 1 Des 2026 atas perintah Arman (bersama Hermes + Bridge). Unit yang dipulihkan `restore-units.sh` kini lima: musehood-go, agentrouter-proxy, lhr-tunnel, free-pi-proxy, tunnlgg-tunnel.
+- Pemulihan sesudah VM berganti kini diperiksa watchdog tiap 5 menit (bukan heartbeat 30 menit): menjalankan `restore-units.sh`, memverifikasi `GET /healthz` dan `getMe` bot Telegram, diam bila sehat. Teruji memulihkan kelima unit sesudah VM berganti.
+
 ## Menunggu persetujuan Arman
 
 - ~~Pembersihan 15 binary cadangan lama (±345 MB) ke trash.~~ — **selesai 30 Nov 2026** (disetujui Arman): 16 binary cadangan lama (377.540.686 byte) dipindah ke trash Muse sebagai satu entri `old-binary-backups-20261130/` (trash_id `20261130-094847-f1e8ad7226bb4f069dd0c8f97ff17da8`, bisa dipulihkan sampai 30 Des 2026); 3 cadangan terbaru disimpan di repo. Ruang repo bebas ±361 MB; ruang disk fisik bebas sesudah entri trash kedaluwarsa/dihapus permanen.
