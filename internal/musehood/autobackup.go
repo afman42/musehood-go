@@ -55,7 +55,8 @@ func autoBackupDue(dir string, now time.Time) bool {
 
 // rotateBackups menghapus berkas backup-*.json tertua sampai tersisa
 // keep berkas. Nama berkas berformat waktu sehingga urutan nama adalah
-// urutan kronologis. Berkas lain tidak disentuh.
+// urutan kronologis. Sisa berkas .tmp dari penulisan yang terputus
+// ikut dibersihkan. Berkas lain tidak disentuh.
 func rotateBackups(dir string, keep int) error {
 	entries, err := os.ReadDir(dir)
 	if err != nil {
@@ -63,6 +64,10 @@ func rotateBackups(dir string, keep int) error {
 	}
 	names := []string{}
 	for _, e := range entries {
+		if strings.HasPrefix(e.Name(), "backup-") && strings.HasSuffix(e.Name(), ".json.tmp") {
+			_ = os.Remove(filepath.Join(dir, e.Name()))
+			continue
+		}
 		if strings.HasPrefix(e.Name(), "backup-") && strings.HasSuffix(e.Name(), ".json") {
 			names = append(names, e.Name())
 		}
@@ -91,7 +96,14 @@ func (a *App) writeAutoBackup() error {
 		return err
 	}
 	name := "backup-" + time.Now().Format(autoBackupLayout) + ".json"
-	if err := os.WriteFile(filepath.Join(dir, name), append(raw, '\n'), 0o600); err != nil {
+	// Tulis ke berkas sementara lalu rename: crash di tengah tulis
+	// tidak menyisakan cadangan rusak yang terhitung "terbaru".
+	tmp := filepath.Join(dir, name+".tmp")
+	if err := os.WriteFile(tmp, append(raw, '\n'), 0o600); err != nil {
+		return err
+	}
+	if err := os.Rename(tmp, filepath.Join(dir, name)); err != nil {
+		_ = os.Remove(tmp)
 		return err
 	}
 	return rotateBackups(dir, autoBackupKeep)

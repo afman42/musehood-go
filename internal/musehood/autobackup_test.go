@@ -105,3 +105,33 @@ func TestWriteAutoBackup(t *testing.T) {
 		t.Fatal("cadangan seharusnya memuat provider")
 	}
 }
+
+// TestWriteAutoBackupAtomic: penulisan cadangan lewat berkas .tmp +
+// rename, sehingga tidak ada sisa .tmp dan sisa .tmp lama dari
+// penulisan terputus dibersihkan rotasi.
+func TestWriteAutoBackupAtomic(t *testing.T) {
+	f := setup(t, nil)
+	backupsDir := filepath.Join(f.dir, "backups")
+	if err := os.MkdirAll(backupsDir, 0o700); err != nil {
+		t.Fatal(err)
+	}
+	stale := filepath.Join(backupsDir, "backup-20260101-000000.json.tmp")
+	if err := os.WriteFile(stale, []byte("{"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if err := f.app.writeAutoBackup(); err != nil {
+		t.Fatal(err)
+	}
+	entries, err := os.ReadDir(backupsDir)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, e := range entries {
+		if strings.HasSuffix(e.Name(), ".tmp") {
+			t.Fatalf("sisa berkas .tmp tidak dibersihkan: %s", e.Name())
+		}
+	}
+	if len(entries) != 1 || !strings.HasSuffix(entries[0].Name(), ".json") {
+		t.Fatalf("berkas cadangan = %v, mau 1 berkas .json", entries)
+	}
+}
