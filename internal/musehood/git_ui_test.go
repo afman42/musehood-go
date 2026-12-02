@@ -6,6 +6,7 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
+	"unicode/utf8"
 )
 
 // gitCommitViaAPI menjalankan POST /api/git/commit di goroutine (handler
@@ -139,5 +140,33 @@ func TestGitUIInvalidPaths(t *testing.T) {
 	}
 	if !found {
 		t.Fatalf("proyek default tidak ada: %v", projects)
+	}
+}
+
+// TestGitDiffTruncationUTF8: diff panjang berisi rune multibyte
+// dipotong pada batas rune, bukan byte, sehingga respons tetap
+// UTF-8 valid.
+func TestGitDiffTruncationUTF8(t *testing.T) {
+	f := setup(t, nil)
+	dir := filepath.Join(f.dir, "projects", "uji-diff")
+	if err := os.MkdirAll(dir, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	// 21.000 rune "é" (2 byte) tanpa commit: diff --no-index terhadap
+	// /dev/null memuat seluruh isi file.
+	content := strings.Repeat("é", 21000) + "\n"
+	if err := os.WriteFile(filepath.Join(dir, "besar.txt"), []byte(content), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	out := f.api("GET", "/api/git/diff?project=uji-diff&file=besar.txt", nil, 200)
+	diff, _ := out["diff"].(string)
+	if diff == "" {
+		t.Fatalf("diff kosong: %v", out)
+	}
+	if !utf8.ValidString(diff) {
+		t.Fatal("diff hasil potongan bukan UTF-8 valid")
+	}
+	if !strings.Contains(diff, "(diff dipotong)") {
+		t.Fatalf("diff panjang harus ditandai terpotong: %q", diff[len(diff)-60:])
 	}
 }

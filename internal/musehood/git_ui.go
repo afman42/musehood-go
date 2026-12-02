@@ -185,8 +185,8 @@ func (a *App) gitDiff(ctx context.Context, project, file string) (int, json.RawM
 		// File belum terlacak: diff terhadap /dev/null (exit 1 wajar).
 		out, _ = a.runProjectGit(ctx, dir, "diff", "--no-index", "--", "/dev/null", file)
 	}
-	if len(out) > 20_000 {
-		out = out[:20_000] + "\n…(diff dipotong)"
+	if len([]rune(out)) > 20_000 {
+		out = truncateRunes(out, 20_000) + "\n…(diff dipotong)"
 	}
 	return 200, mustJSON(map[string]any{"project": project, "file": file, "diff": out}), nil
 }
