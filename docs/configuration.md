@@ -47,6 +47,7 @@ PIN aplikasi (`/api/pin`) mengunci semua endpoint `/api/*`. Di atasnya, **TOTP**
 
 - **`GET /healthz`** publik tanpa PIN/sesi: mengembalikan `{"status":"ok","version":...}` untuk ping layanan uptime eksternal. Host tetap melewati `TRUSTED_HOSTS`.
 - **Backup otomatis** (`autoBackupEnabled`, bawaan aktif; saklar di Pengaturan → Cadangan): sekali sehari server menulis cadangan yang sama dengan `GET /api/backup` (rahasia dikosongkan) ke folder `backups/` di samping data, menyimpan 7 berkas terakhir (`backup-YYYYMMDD-HHMMSS.json`, mode 0600).
+- **Log proses** (`eventLogEnabled`, bawaan aktif; saklar di Pengaturan → Log Proses): semua proses aplikasi — pemakaian tool, kursi mulai/selesai, panggilan provider dan reconnect-nya, pesan diterima, jadwal terkirim/gagal, notifikasi dan balasan menu Telegram, git stage/commit panel, keputusan persetujuan, backup otomatis, server mulai/berhenti — ditulis sebagai JSONL ke folder `logs/` di direktori data (`-data-dir`): satu file per hari `events-YYYY-MM-DD.jsonl` (mode 0600), bagian baru (`.1`, `.2`, …) sesudah 10 MB, file lebih tua dari 14 hari dihapus. Ringkasan dan detail disensor dari pola rahasia dan dipotong sebelum ditulis. Baca dari disk langsung (`grep`/`jq`), dari panel **Log Proses** di Pengaturan (filter jenis/kursi), atau `GET /api/event-log`. Kegagalan menulis log tidak pernah menggagalkan proses yang dicatat.
 
 ## Statistik pemakaian
 
