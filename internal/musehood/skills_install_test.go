@@ -182,3 +182,28 @@ func TestInstallSkillArchiveInvalidRejected(t *testing.T) {
 	url = serveSkillArchive(t, "skill.zip", makeSkillZip(t, map[string]string{"README.md": "tanpa skill"}, ""))
 	f.api("POST", "/api/skills/install", object{"url": url}, 400)
 }
+
+// TestInstallSkillArchiveBombRejected: arsip kecil yang mengembang
+// besar saat diekstrak (zip bomb) ditolak oleh batas total hasil
+// dekompresi, bukan hanya batas per file.
+func TestInstallSkillArchiveBombRejected(t *testing.T) {
+	files := map[string]string{"SKILL.md": skillZipBody}
+	chunk := strings.Repeat("0", 1<<20) // 1 MB per file, terkompresi kecil
+	for i := 0; i < 6; i++ {
+		files["data"+string(rune('a'+i))+".txt"] = chunk
+	}
+	archive := makeSkillZip(t, files, "")
+	if _, _, _, err := extractSkillArchive(archive, true); err == nil {
+		t.Fatal("arsip bom (total >5 MB hasil ekstrak) harus ditolak")
+	}
+}
+
+// TestSkillGitCloneSSRFRejected: clone repo skill ke alamat privat
+// ditolak penjaga SSRF sebelum git dijalankan, sama seperti jalur
+// unduh SKILL.md dan arsip.
+func TestSkillGitCloneSSRFRejected(t *testing.T) {
+	err := skillGitClone(context.Background(), "https://127.0.0.1/repo.git", t.TempDir())
+	if err == nil || !strings.Contains(err.Error(), "SSRF") {
+		t.Fatalf("clone ke alamat privat harus ditolak SSRF, dapat: %v", err)
+	}
+}

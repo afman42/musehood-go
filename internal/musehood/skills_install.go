@@ -103,6 +103,9 @@ var skillGitClone = func(ctx context.Context, rawURL, dir string) error {
 	if err != nil || u.Scheme != "https" {
 		return problem(400, "URL repo skill harus berupa URL HTTPS yang valid.")
 	}
+	if err := checkPublicURL(ctx, rawURL); err != nil {
+		return problem(400, "URL repo skill ditolak penjaga SSRF.")
+	}
 	ctx, cancel := context.WithTimeout(ctx, 120*time.Second)
 	defer cancel()
 	cmd := exec.CommandContext(ctx, "git", "clone", "--depth", "1", rawURL, dir)
@@ -246,6 +249,7 @@ func fileExists(name string) bool {
 func extractSkillArchive(data []byte, isZip bool) ([]byte, map[string][]byte, string, error) {
 	entries := map[string][]byte{}
 	var order []string
+	total := 0
 	add := func(name string, content []byte) error {
 		clean := path.Clean(name)
 		if clean == "." || strings.HasPrefix(clean, "../") || clean == ".." || path.IsAbs(clean) {
@@ -253,6 +257,12 @@ func extractSkillArchive(data []byte, isZip bool) ([]byte, map[string][]byte, st
 		}
 		if len(entries) >= maxSkillArchiveFiles {
 			return problem(400, "Arsip skill berisi terlalu banyak file.")
+		}
+		// Batas per file saja tidak cukup: 200 file x 5 MB hasil
+		// dekompresi dari arsip 5 MB bisa menghabiskan memori.
+		total += len(content)
+		if total > maxSkillArchiveBytes {
+			return problem(400, "Arsip skill terlalu besar sesudah diekstrak.")
 		}
 		entries[clean] = content
 		order = append(order, clean)
