@@ -145,8 +145,14 @@ func (f fixture) api(method, path string, body any, status int) object {
 }
 func (f fixture) state() object { return f.api("GET", "/api/state", nil, 200) }
 func (f fixture) wait(match func(object) bool) object {
+	return f.waitFor(4*time.Second, match)
+}
+
+// waitFor sama seperti wait tetapi dengan batas waktu sendiri; dipakai
+// tes berat yang memang butuh lebih lama (mis. di bawah -race).
+func (f fixture) waitFor(d time.Duration, match func(object) bool) object {
 	f.t.Helper()
-	deadline := time.Now().Add(4 * time.Second)
+	deadline := time.Now().Add(d)
 	for {
 		s := f.state()
 		if match(s) {

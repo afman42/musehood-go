@@ -81,7 +81,9 @@ func TestHeavyConcurrentMessages(t *testing.T) {
 		t.Fatal(err)
 	}
 	// Semua job selesai: 100 pesan pemilik + 100 balasan, tanpa duplikat.
-	s := f.wait(func(s object) bool {
+	// Batas tunggu khusus 60 detik: di bawah -race, 100 job butuh
+	// lebih dari 4 detik bawaan f.wait pada VM lambat.
+	s := f.waitFor(60*time.Second, func(s object) bool {
 		owner, reply := 0, 0
 		for _, m := range messages(s) {
 			switch m["authorType"] {
