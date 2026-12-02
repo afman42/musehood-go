@@ -862,3 +862,35 @@ memuat profil yang sama di `before_agent_start`; tes sesi pi baru
 (rs/glm-5.3-flash): menjawab isi profil dengan benar, dan jawaban umum
 mengikuti bentuk profil (TL;DR di awal, 142 kata < batas 149, contoh).
 Dirilis di v1.12.9 bersama render MarkdownV2 notifikasi Telegram (escape teks dinamis + cadangan teks polos; tes formatter, escaping, parse_mode, dan fallback lolos).
+
+## Review menyeluruh + ronde tes (2 Des 2026)
+
+Review gabungan skill atas kode yang berubah sejak 1 Des + sapuan
+repo; laporan lengkap di `docs/review-2026-12-02.md`. Hasil akhir
+sesudah 9 perbaikan berkode + 2 perbaikan tes (semua dengan tes
+regresi, commit lokal terpisah):
+
+- Backend: `go test ./...` hijau (636 fungsi tes internal + 5 main),
+  coverage total 82,5% (ratchet ≥81,8% lolos), `go vet`/`gofmt`
+  bersih, `govulncheck` 0 kerentanan. Fuzz 30 detik:
+  `FuzzParseToolBlock` 110.455 eksekusi dan `FuzzRepairLooseJSON`
+  81.286 eksekusi, tanpa crash. Subset `-race` (konkurensi, antrean,
+  spend, TOTP, health, PIN/lock, Telegram, http_test, symlink,
+  chains, SSE, hub) hijau sesudah perbaikan data race var Telegram
+  (atomics) dan batas tunggu khusus tes 100 pesan konkuren.
+- Frontend: `svelte-check` 0 error (1 peringatan lama), unit 108,
+  component 52.
+- E2E (binary uji + mock gateway): live-e2e 49, inti 21, Markdown
+  11, Pengaturan 20, Aksi Pesan 10, Depth 23, Depth Settings 10,
+  Health 10, Mobile UI 26, Mobile Input 15, PIN Lock 11, Chains 10,
+  Heavy 26 — semua PASS. Aksesibilitas axe 20+18+16+11 PASS.
+- Performa/stress: perf 34 PASS, buttons-perf 10 PASS (1 flake
+  timing pada jalan pertama), heavy-stress 16, heavy2-stress 18
+  (sesudah koreksi ekspektasi 118→119 pemilih kebijakan), heavy3 6.
+- Visual: heavy2-visual 8 PASS dan visual-heavy 8 PASS sesudah
+  pembaruan baseline (drift metrik font lingkungan, dibuktikan
+  identik pada binary produksi). frontend-visual 10 PASS, 2 FAIL
+  flake lama berisi teks dinamis (`dialog-pengaturan`,
+  `pengaturan-log-tool`) — tidak diperbarui karena akan gagal lagi.
+- Binary produksi dipulihkan persis (sha256 sama); healthz live
+  terverifikasi v1.12.16. Tidak ada push/rilis/deploy ronde ini.
