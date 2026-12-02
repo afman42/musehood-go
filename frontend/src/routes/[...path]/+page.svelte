@@ -19,6 +19,7 @@
   import { isNearBottom, highlightMessage, waitForPaint } from '../../lib/scroll';
   import { createDraftSync } from '../../lib/draft.svelte';
   import { Uploads } from '../../lib/uploads.svelte';
+  import { MessageSearch } from '../../lib/search.svelte';
   import { messageAuthorName } from '../../lib/format';
   import { DialogLoading, openLazyDialog, prefetchDialogs } from '../../lib/dialogs.svelte';
   import { startViewportSync } from '../../lib/viewport';
@@ -26,7 +27,7 @@
   import QuestionBanner from '../../lib/QuestionBanner.svelte';
   import { createChat } from '../../lib/chat.svelte';
   import { errorText } from '../../lib/api';
-  import { emptySearchFilters, type Message, type SearchFilters, type SearchResult, type Seat } from '../../lib/types';
+  import type { Message, SearchResult, Seat } from '../../lib/types';
   // Komponen berat (panel Pengaturan + dialog) dimuat malas lewat dynamic
   // import agar tidak masuk muatan awal (code splitting). Impor tipe saja
   // di sini — tidak menghasilkan kode runtime.
@@ -149,6 +150,9 @@
   const uploads = new Uploads();
   const uploadHooks = { notify: chat.notify, onDone: () => composer?.focus() };
 
+  // Pencarian pesan dalam ruang (keadaan bilah + hasil turunan).
+  const search = new MessageSearch(() => current?.messages ?? []);
+
   // State UI lokal.
   const emojis = ['👍', '❤️', '😂', '😮', '😢', '🙏', '🔥', '👏'];
   let submitting = $state(false);
@@ -158,21 +162,11 @@
   let editingId = $state('');
   let editText = $state('');
   let reactFor = $state('');
-  let searchOpen = $state(false);
-  let searchFilters = $state<SearchFilters>(emptySearchFilters());
   let selectedTemplate = $state('');
-  let query = $state('');
-  let matchIndex = $state(0);
   // Nama pengirim terpilih (fitur 21): '' = pemilik.
   let author = $state('');
   // Pesan lokal (hasil /bantu) yang tidak dikirim ke server (fitur 34).
   let localMessages = $state<Array<{ id: string; text: string }>>([]);
-
-  const matches = $derived(
-    query.trim()
-      ? (current?.messages ?? []).filter(m => m.text.toLowerCase().includes(query.trim().toLowerCase()))
-      : []
-  );
 
   // Pengumuman pembaca layar untuk balasan kursi terbaru.
   const liveAnnouncement = $derived.by(() => {
@@ -209,7 +203,7 @@
     if (!action) return;
     if (action === 'search') {
       event.preventDefault();
-      if (!searchOpen) toggleSearch();
+      if (!search.open) toggleSearch();
       else searchBar?.focus();
     } else if (action === 'send') {
       event.preventDefault();
@@ -429,21 +423,18 @@
   }
 
   async function toggleSearch() {
-    searchOpen = !searchOpen;
-    query = '';
-    matchIndex = 0;
-    chat.clearSearchResults();
-    if (searchOpen) {
+    search.toggle(() => chat.clearSearchResults());
+    if (search.open) {
       await tick();
       searchBar?.focus();
     }
   }
 
   async function jumpTo(direction: 1 | -1) {
-    if (!matches.length) return;
-    matchIndex = (matchIndex + direction + matches.length) % matches.length;
+    const id = search.step(direction);
+    if (!id) return;
     await tick();
-    highlightMessage(messages, matches[matchIndex].id);
+    highlightMessage(messages, id);
   }
 
   async function jumpToQuote(id: string) {
@@ -498,9 +489,9 @@
       {/key}
     {/if}
   {/if}
-  {#if searchOpen}
-    <SearchBar bind:this={searchBar} bind:query bind:filters={searchFilters} seats={current?.seats ?? []} rooms={current?.rooms ?? []} matchCount={matches.length} {matchIndex} serverResults={chat.serverResults}
-      onInput={() => chat.scheduleSearch(query.trim(), searchFilters)} onPrev={() => jumpTo(-1)} onNext={() => jumpTo(1)} onClose={toggleSearch} onJumpResult={jumpToResult} />
+  {#if search.open}
+    <SearchBar bind:this={searchBar} bind:query={search.query} bind:filters={search.filters} seats={current?.seats ?? []} rooms={current?.rooms ?? []} matchCount={search.matches.length} matchIndex={search.matchIndex} serverResults={chat.serverResults}
+      onInput={() => chat.scheduleSearch(search.query.trim(), search.filters)} onPrev={() => jumpTo(-1)} onNext={() => jumpTo(1)} onClose={toggleSearch} onJumpResult={jumpToResult} />
   {/if}
   <div class="visually-hidden" aria-live="polite">{liveAnnouncement}</div>
   {#if !chat.online}
@@ -519,7 +510,7 @@
       <BranchBar branches={activeRoom.branches} activeBranch={activeRoom.activeBranch ?? 'main'} onSwitch={(branchId) => chat.switchBranch(activeRoom.id, branchId).catch((e) => chat.notify(errorText(e), true))} />
     {/if}
   {/if}
-  <MessageList bind:container={messages} {current} roomSeats={chat.roomSeats} {editingId} bind:editText {reactFor} {emojis} {query} {localMessages}
+  <MessageList bind:container={messages} {current} roomSeats={chat.roomSeats} {editingId} bind:editText {reactFor} {emojis} query={search.query} {localMessages}
     onSuggest={(t) => composer?.setText(t)}
     onReply={startReply}
     onToggleReactPicker={(m) => reactFor = reactFor === m.id ? '' : m.id}
