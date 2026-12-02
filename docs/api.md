@@ -98,6 +98,15 @@ Backend memeriksa file setiap 750 ms. Selama menunggu, chat menampilkan indikato
 | POST | `/api/external/message` | Pesan masuk via API eksternal (header `Authorization: Bearer <token>`) |
 | POST | `/api/external-token/regenerate` | Buat ulang token API eksternal (tampil sekali) |
 | GET/POST | `/api/update/check` / `/api/update/apply` | Cek rilis GitHub terbaru; terapkan update (dengan `.bak`) |
+| POST | `/api/totp/setup` / `/api/totp/enable` / `/api/totp/disable` | TOTP faktor kedua: buat secret (tampil sekali); aktifkan `{secret, code}`; matikan `{pin}` |
+| GET | `/api/events` | SSE sinkronisasi state: event `state` tiap state berubah + heartbeat 20 dtk; frontend memakainya untuk refetch, polling tetap jadi fallback |
+| GET | `/api/rollout?messageId=…` / `/api/rollouts` | Rollout persisten per balasan kursi (putaran, tool, file diubah, verifikasi, alasan berhenti + teks replay); daftar rollout |
+| GET/DELETE | `/api/memories` + `/api/memories/{id}` | Daftar/hapus memori durable bersama |
+| POST | `/api/review` | `{project}` — buat job tinjauan diff proyek; hasil tampil sebagai pesan kursi |
+| POST | `/api/commit-workflow` | `{project}` — usulkan grup commit konvensional; kirim ulang dengan `approve:true` untuk commit |
+| POST | `/api/autoresearch` | `{project, script, iterations}` — benchmark sandbox N iterasi (maks 10) di branch `autoresearch/*`, metrik tercatat per iterasi |
+| POST | `/api/rooms/{id}/checkpoint` + `/rewind` | `{label}` — tandai titik di ruang; `{checkpointId}` — potong pesan sesudah checkpoint |
+| POST/DELETE | `/api/rooms/{id}/todos` (+ `/{todoId}/status`) | Kelola todo ruang: buat `{text}`; ubah status `{status}`; hapus todo |
 | GET | `/exports/<nama>.zip` | Unduh hasil `export_project` |
 
 Tool koding kursi menerima argumen terstruktur pola OpenCode/oh-my-pi: di jalur tool-calling native, `tools[]` untuk tool koding memakai skema JSON per tool (`path`, `content`, `oldString`/`newString`/`replaceAll`, `offset`/`limit`, `pattern`/`include`, `command`, `language`/`code`, `project`); di jalur teks, argumen blok `<<TOOL:nama>>` boleh JSON objek dengan field yang sama (alias `filePath`, `oldText`, `old_string` diterima). Nama tool gaya referensi juga diterima sebagai alias (`read`, `write`, `edit`, `bash`, `grep`, `glob`, `ls`, `patch`, `multi_edit`). Argumen JSON yang tidak lengkap menghasilkan pesan error tool berisi field yang hilang + contoh panggilan yang benar. Bentuk argumen posisional lama tetap berlaku untuk semua tool. Jalur native berjalan juga saat streaming (delta `tool_calls` diakumulasi per index), menerima `arguments` berbentuk objek JSON, dan membuatkan id lokal bila provider tidak mengirim `tool_call.id`; provider yang menolak atau mengabaikan `tools[]` jatuh ke protokol teks.
