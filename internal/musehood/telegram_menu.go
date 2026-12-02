@@ -211,7 +211,7 @@ func (a *App) telegramStatusMenuLocked(chatID string) (string, models.ReplyMarku
 			continue
 		}
 		who := ""
-		if j.Index < len(j.Steps) {
+		if j.Index >= 0 && j.Index < len(j.Steps) {
 			who = seatDisplayName(&a.data, j.Steps[j.Index].Seat)
 		}
 		b.WriteString("• " + escapeMarkdownV2(truncateRunes(j.Prompt, 50)) + " — " + escapeMarkdownV2(who) + "\n")
