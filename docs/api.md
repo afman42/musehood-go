@@ -90,6 +90,7 @@ Backend memeriksa file setiap 750 ms. Selama menunggu, chat menampilkan indikato
 | POST | `/api/debate` | Debat dua kursi (pro/kontra/rebuttal/kesimpulan) |
 | GET | `/api/export?message=…` | Ekspor satu diskusi (HTML/JSON) |
 | GET | `/api/tool-log` | Log audit pemakaian tool (filter `?seat=`, `?tool=`, `?limit=`) |
+| GET | `/api/event-log` | Log proses dari file JSONL di folder `logs/` direktori data: semua proses (tool, kursi, provider + reconnect, pesan, jadwal, Telegram, Git, persetujuan, backup, sistem), terbaru dulu (filter `?kind=`, `?seat=`, `?limit=` maks 1.000). Saklar: pengaturan `eventLogEnabled` (bawaan aktif) |
 | GET | `/api/git/projects` `/api/git/status` `/api/git/diff` `/api/git/log` | Panel Git: daftar proyek; status file berubah; diff per file; log commit |
 | POST | `/api/git/stage` `/api/git/commit` | Panel Git: stage file terpilih; commit dengan pesan (menunggu persetujuan pemilik) |
 | GET | `/healthz` | Cek kesehatan publik untuk monitoring eksternal (hanya status + versi, tanpa PIN) |
