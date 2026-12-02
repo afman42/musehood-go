@@ -305,48 +305,57 @@
     finally { submitting = false; composer?.focus(); }
   }
 
+  // Jalankan aksi chat: error diteruskan ke toast, pesan sukses
+  // (bila ada) ditampilkan sesudahnya. Mengembalikan true bila sukses.
+  async function run(action: () => Promise<unknown>, success?: string): Promise<boolean> {
+    try {
+      await action();
+      if (success) chat.notify(success);
+      return true;
+    } catch (error) {
+      chat.notify(errorText(error), true);
+      return false;
+    }
+  }
+
   async function progress() {
     asking = true;
-    try { forceScroll = true; await chat.progress(); }
-    catch (error) { chat.notify(errorText(error), true); }
-    finally { asking = false; }
+    forceScroll = true;
+    await run(() => chat.progress());
+    asking = false;
   }
 
   async function startVote() {
     voting = true;
-    try { forceScroll = true; await chat.startVote(); }
-    catch (error) { chat.notify(errorText(error), true); }
-    finally { voting = false; }
+    forceScroll = true;
+    await run(() => chat.startVote());
+    voting = false;
   }
 
   async function switchRoom(id: string) {
     if (!current || id === current.activeRoomId) return;
-    try {
-      forceScroll = true;
-      // Indikator "Memuat ruang…" bila perpindahan >150 ms (jaringan
-      // tunnel + render ruang besar bisa terasa membeku tanpa umpan
-      // balik); tunggu dua frame agar overlay tidak hilang sebelum
-      // ruang baru sempat terlukis.
-      await dialogLoading.run('ruang', async () => {
-        await chat.activateRoom(id);
-        await waitForPaint();
-      });
-      replyTo = undefined;
-    } catch (error) { chat.notify(errorText(error), true); }
+    forceScroll = true;
+    // Indikator "Memuat ruang…" bila perpindahan >150 ms (jaringan
+    // tunnel + render ruang besar bisa terasa membeku tanpa umpan
+    // balik); tunggu dua frame agar overlay tidak hilang sebelum
+    // ruang baru sempat terlukis.
+    if (await run(() => dialogLoading.run('ruang', async () => {
+      await chat.activateRoom(id);
+      await waitForPaint();
+    }))) replyTo = undefined;
   }
 
   async function createRoom(name: string, seatCodes: string[]) {
     const trimmed = name.trim();
     if (!trimmed) { chat.notify('Nama ruang wajib diisi.', true); return; }
-    try {
-      forceScroll = true;
-      await dialogLoading.run('ruang', async () => {
-        await chat.createRoom(trimmed, seatCodes);
-        await waitForPaint();
-      });
+    forceScroll = true;
+    if (await run(() => dialogLoading.run('ruang', async () => {
+      await chat.createRoom(trimmed, seatCodes);
+      await waitForPaint();
+    }))) {
       roomDialog?.close();
       chat.notify(`Ruang ${trimmed} dibuat.`);
-    } catch (error) { chat.notify(errorText(error), true); }
+    }
   }
 
   function startReply(message: Message) {
@@ -366,50 +375,40 @@
     const target = editingId;
     const value = editText.trim();
     if (!value) { chat.notify('Pesan tidak boleh kosong.', true); return; }
-    try {
-      await chat.saveEdit(target, value);
+    if (await run(() => chat.saveEdit(target, value))) {
       editingId = '';
       editText = '';
-    } catch (error) { chat.notify(errorText(error), true); }
+    }
   }
 
   async function removeMessage(message: Message) {
     if (!window.confirm('Hapus pesan ini secara permanen?')) return;
     if (editingId === message.id) { editingId = ''; editText = ''; }
-    try { await chat.removeMessage(message); }
-    catch (error) { chat.notify(errorText(error), true); }
+    await run(() => chat.removeMessage(message));
   }
 
   async function regenerateMessage(message: Message) {
-    try { await chat.regenerateMessage(message); }
-    catch (error) { chat.notify(errorText(error), true); }
+    await run(() => chat.regenerateMessage(message));
   }
 
   async function rerunMessage(message: Message) {
     if (!window.confirm('Jalankan ulang dari pesan ini? Semua pesan sesudahnya di ruang ini akan dihapus dan diskusi dibuat ulang.')) return;
-    try { await chat.rerunMessage(message); chat.notify('Diskusi dijalankan ulang dari pesan ini.'); }
-    catch (error) { chat.notify(errorText(error), true); }
+    await run(() => chat.rerunMessage(message), 'Diskusi dijalankan ulang dari pesan ini.');
   }
 
   async function forkMessage(message: Message) {
-    try {
-      await dialogLoading.run('ruang', async () => {
-        await chat.forkMessage(message);
-        await waitForPaint();
-      });
-      chat.notify('Ruang fork dibuat dan dibuka.');
-    }
-    catch (error) { chat.notify(errorText(error), true); }
+    await run(() => dialogLoading.run('ruang', async () => {
+      await chat.forkMessage(message);
+      await waitForPaint();
+    }), 'Ruang fork dibuat dan dibuka.');
   }
 
   async function branchMessage(message: Message) {
-    try { await chat.branchMessage(message); chat.notify('Branch baru dibuat dan dibuka.'); }
-    catch (error) { chat.notify(errorText(error), true); }
+    await run(() => chat.branchMessage(message), 'Branch baru dibuat dan dibuka.');
   }
 
   async function setTags(message: Message, tags: string[]) {
-    try { await chat.setMessageTags(message, tags); }
-    catch (error) { chat.notify(errorText(error), true); }
+    await run(() => chat.setMessageTags(message, tags));
   }
 
   function exportDiscussion(message: Message) {
@@ -433,53 +432,59 @@
   }
 
   async function rateMessage(message: Message, clicked: number) {
-    try { await chat.rateMessage(message, nextRating(message.rating ?? 0, clicked)); }
-    catch (error) { chat.notify(errorText(error), true); }
+    await run(() => chat.rateMessage(message, nextRating(message.rating ?? 0, clicked)));
   }
 
   async function pickAB(message: Message) {
-    if (!message.abGroup) return;
-    try { await chat.pickABWinner(message.abGroup, message.id); }
-    catch (error) { chat.notify(errorText(error), true); }
+    const group = message.abGroup;
+    if (!group) return;
+    await run(() => chat.pickABWinner(group, message.id));
   }
 
   async function toggleReact(message: Message, emoji: string) {
     reactFor = '';
-    try { await chat.toggleReact(message, emoji); }
-    catch (error) { chat.notify(errorText(error), true); }
+    await run(() => chat.toggleReact(message, emoji));
   }
 
   async function togglePin(message: Message) {
-    try { await chat.togglePin(message); }
-    catch (error) { chat.notify(errorText(error), true); }
+    await run(() => chat.togglePin(message));
+  }
+
+  // Unggahan gambar/file: pola yang sama, beda batas ukuran, fungsi
+  // unggah, dan state tujuan.
+  async function chooseUpload<T>(
+    input: HTMLInputElement,
+    maxBytes: number,
+    tooBig: string,
+    upload: (file: File, onProgress: (pct: number) => void) => Promise<T>,
+    apply: (result: T) => void,
+    setBusy: (busy: boolean) => void,
+  ) {
+    const file = input.files?.[0];
+    input.value = '';
+    if (!file) return;
+    if (file.size > maxBytes) { chat.notify(tooBig, true); return; }
+    setBusy(true);
+    uploadProgress = 0;
+    try {
+      apply(await upload(file, pct => { uploadProgress = pct; }));
+      composer?.focus();
+    } catch (error) { chat.notify(errorText(error), true); }
+    finally { setBusy(false); uploadProgress = null; }
   }
 
   async function chooseImage() {
-    const file = imageInput.files?.[0];
-    imageInput.value = '';
-    if (!file) return;
-    if (file.size > 2 * 1024 * 1024) { chat.notify('Ukuran gambar maksimal 2 MB.', true); return; }
-    uploadingImage = true;
-    uploadProgress = 0;
-    try {
-      pendingImage = await chat.uploadImage(file, pct => { uploadProgress = pct; });
-      composer?.focus();
-    } catch (error) { chat.notify(errorText(error), true); }
-    finally { uploadingImage = false; uploadProgress = null; }
+    await chooseUpload(imageInput, 2 * 1024 * 1024, 'Ukuran gambar maksimal 2 MB.',
+      (file, onProgress) => chat.uploadImage(file, onProgress),
+      (url) => { pendingImage = url; },
+      (busy) => { uploadingImage = busy; });
   }
 
   async function chooseFile() {
-    const file = fileInput.files?.[0];
-    fileInput.value = '';
-    if (!file) return;
-    if (file.size > 10 * 1024 * 1024) { chat.notify('Ukuran file maksimal 10 MB.', true); return; }
-    uploadingFile = true;
-    uploadProgress = 0;
-    try {
-      pendingFile = await chat.uploadFile(file, pct => { uploadProgress = pct; });
-      composer?.focus();
-    } catch (error) { chat.notify(errorText(error), true); }
-    finally { uploadingFile = false; uploadProgress = null; }
+    await chooseUpload(fileInput, 10 * 1024 * 1024, 'Ukuran file maksimal 10 MB.',
+      (file, onProgress) => chat.uploadFile(file, onProgress),
+      (att) => { pendingFile = att; },
+      (busy) => { uploadingFile = busy; });
   }
 
   async function toggleSearch() {
@@ -506,12 +511,12 @@
   }
 
   async function jumpToResult(result: SearchResult) {
-    try {
+    await run(async () => {
       if (current && result.roomId !== current.activeRoomId) {
         await chat.activateRoom(result.roomId);
       }
       await jumpToQuote(result.id);
-    } catch (error) { chat.notify(errorText(error), true); }
+    });
   }
 
   function authorName(message: Message): string {
