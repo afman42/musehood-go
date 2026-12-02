@@ -943,3 +943,24 @@ penuh hijau:
   82,6%, `go vet`/`gofmt` bersih, ratchet lolos, `govulncheck` 0;
   frontend svelte-check 0 error, unit 108, component 52, suite E2E
   semua PASS; build multi-arch 40 arsip (84 asset rilis).
+
+## Log proses di direktori data (2 Des 2026, belum dirilis)
+
+Fitur baru sesudah v1.12.18: log menyeluruh semua proses sebagai
+JSONL harian di folder `logs/` direktori data (`eventlog.go`),
+dengan panel **Log Proses** di Pengaturan dan endpoint
+`GET /api/event-log`. Tujuh tes baru (`eventlog_test.go`):
+tulis/baca + filter jenis/kursi, sensor rahasia di file, rotasi
+ukuran ke bagian `.1`, retensi 14 hari, saklar `eventLogEnabled`,
+kait tool (`runTool` menulis entri tool), kait provider
+(`runGatewayAttempts` menulis `provider_retry` + `provider`).
+Verifikasi: suite backend penuh hijau; frontend svelte-check
+0 error (1 peringatan lama), unit 108, component 52; E2E
+Pengaturan 20, Mobile UI 26, Mobile Input 15, inti 21, a11y 20 —
+semua PASS (satu kegagalan a11y awal, `scrollable-region-focusable`
+pada area gulir tabel log, diperbaiki dengan `tabindex="0"` +
+`svelte-ignore` seperti pola `.question-text`, lalu hijau).
+Bukti manual: binary uji dengan `-data-dir` sementara menulis
+`logs/events-2026-12-02.jsonl` dan endpoint mengembalikan entrinya.
+Binary produksi v1.12.18 dipulihkan persis sesudah E2E (sha256
+sama), healthz tetap v1.12.18. Belum push/rilis/deploy.
