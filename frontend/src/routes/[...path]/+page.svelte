@@ -1,6 +1,7 @@
 <script lang="ts">
   import { onMount, tick } from 'svelte';
   import Toast from '../../lib/Toast.svelte';
+  import LoginScreen from '../../lib/LoginScreen.svelte';
   import RoomBar from '../../lib/RoomBar.svelte';
   import RoomWorkPanel from '../../lib/RoomWorkPanel.svelte';
   import SearchBar from '../../lib/SearchBar.svelte';
@@ -181,10 +182,6 @@
   let selectedTemplate = $state('');
   let query = $state('');
   let matchIndex = $state(0);
-  let pinInput = $state('');
-  let totpInput = $state('');
-  let needTotp = $state(false);
-  let pinBusy = $state(false);
   // Nama pengirim terpilih (fitur 21): '' = pemilik.
   let author = $state('');
   // Pesan lokal (hasil /bantu) yang tidak dikirim ke server (fitur 34).
@@ -319,29 +316,6 @@
         event.preventDefault();
         switchRoom(room.id);
       }
-    }
-  }
-
-  async function submitLogin(event: SubmitEvent) {
-    event.preventDefault();
-    if (pinBusy) return;
-    pinBusy = true;
-    try {
-      await chat.login(pinInput, totpInput.trim());
-      pinInput = '';
-      totpInput = '';
-      needTotp = false;
-    } catch (error) {
-      // PIN benar tetapi server meminta faktor kedua: tampilkan kolom
-      // kode TOTP dan biarkan PIN terisi agar pemilik tinggal lanjut.
-      if (errorText(error) === 'Kode TOTP diperlukan.') {
-        needTotp = true;
-        chat.notify('PIN benar. Masukkan kode TOTP dari aplikasi authenticator.');
-      } else {
-        chat.notify(errorText(error), true);
-      }
-    } finally {
-      pinBusy = false;
     }
   }
 
@@ -612,18 +586,7 @@
 <svelte:window onkeydown={handleShortcut} />
 
 {#if chat.pinRequired}
-  <main class="login-screen">
-    <form class="login-card" onsubmit={submitLogin}>
-      <p class="eyebrow">MUSEHOOD</p>
-      <h1>Masukkan PIN</h1>
-      <p>Grup ini dilindungi PIN aplikasi. Halaman terkunci lagi setiap dimuat ulang.</p>
-      <label>PIN<input bind:value={pinInput} type="password" autocomplete="current-password" required maxlength="64" placeholder="PIN"></label>
-      {#if needTotp}
-        <label>Kode TOTP<input bind:value={totpInput} type="text" inputmode="numeric" autocomplete="one-time-code" required maxlength="6" placeholder="6 digit dari authenticator"></label>
-      {/if}
-      <button class="primary-button" type="submit" disabled={pinBusy}>Masuk</button>
-    </form>
-  </main>
+  <LoginScreen onLogin={(pin, totp) => chat.login(pin, totp)} notify={chat.notify} />
 {:else}
 <main class="app">
   <header class="group-header">
