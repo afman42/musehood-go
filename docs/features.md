@@ -376,6 +376,10 @@ Rilis v1.12.8 merangkum pekerjaan sesudah v1.12.7: tindak lanjut review 1 Des 20
 - **Perbaikan lampiran PIN**: unggahan file/gambar lewat XHR kini memasang header `X-Page-Session`; sebelumnya lampiran ditolak 401 "PIN diperlukan" walau chat biasa jalan.
 - **Launch-checks 1 Des 2026** (lihat `docs/launch-checks.md`): batas belanja harian per provider, TOTP faktor kedua di atas PIN, endpoint publik `GET /healthz`, backup otomatis harian ke `backups/`, heading Markdown semantik `<h1>`–`<h6>`.
 
+### v1.12.17 (2 Des 2026)
+
+Rilis perbaikan dari review menyeluruh 2 Desember 2026 (lihat `docs/review-2026-12-02.md`). Sebelas temuan diperbaiki, masing-masing dengan tes regresi: data race pada variabel Telegram (kini atomics); arsip skill yang bisa mengembang tanpa batas total saat diekstrak (kini dibatasi 5 MB); clone repo skill tanpa penjaga SSRF; `http_test` dan `run_server` yang bisa diarahkan ke port aplikasi sendiri (kini ditolak); kode TOTP yang bisa dipakai ulang dalam jendela waktu yang sama; backup otomatis yang ditulis tidak atomik (kini lewat berkas sementara lalu rename); diff panel Git yang dipotong per byte dan merusak UTF-8; indeks langkah Telegram tanpa batas bawah; daftar notifikasi frontend yang tumbuh tanpa batas; dan dua perbaikan tes (jumlah pemilih kebijakan yang basi dan batas tunggu tes konkuren di mode race). Baseline visual diperbarui terhadap binary produksi. Tidak ada fitur baru dan tidak ada perubahan tampilan.
+
 ### v1.12.16 (2 Des 2026)
 
 Kursi kini bisa menguji HTTP server yang ia jalankan sendiri. Tool baru `http_test` (total **119 tool bawaan**) mengirim permintaan HTTP langsung dari proses aplikasi ke `127.0.0.1` — hanya pada port yang terdaftar `run_server` untuk proyek itu; host lain, port lain, dan URL penuh ditolak. Sebelumnya tidak ada jalur uji sama sekali: `run_shell`/`run_code` berjalan di bubblewrap dengan `--unshare-net` sehingga loopback sandbox bukan loopback host, dan `fetch_url` menolak alamat privat lewat penjaga SSRF. Penjaga SSRF dan isolasi jaringan sandbox tidak diubah. Alur uji server kursi: `run_server` mulai → `http_test` → `run_server stop`.
