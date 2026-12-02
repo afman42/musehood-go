@@ -322,6 +322,27 @@ HTTPServer(("127.0.0.1", int(os.environ["PORT"])), H).serve_forever()
 	}
 }
 
+// TestHTTPTestRefusesAppPort: port aplikasi sendiri tidak bisa
+// didaftarkan run_server maupun diuji http_test, agar kursi tidak
+// mengarahkan uji ke API Musehood Go lewat port rekayasa perintah.
+func TestHTTPTestRefusesAppPort(t *testing.T) {
+	app := codeApp(t)
+	app.port = 4155
+	runProjectTool(t, app, "create_project", "portguard\npython")
+	out := runProjectTool(t, app, "run_server", "project:portguard\npython3 -m http.server 4155")
+	if !strings.Contains(out, "dipakai Musehood Go sendiri") {
+		t.Fatalf("run_server port aplikasi harus ditolak: %q", out)
+	}
+	// Server palsu terdaftar pada port aplikasi: http_test menolak.
+	app.servers = map[string]*projectServer{
+		"portguard": {port: 4155, startedAt: time.Now(), log: &ringLog{}, done: make(chan struct{})},
+	}
+	out = runProjectTool(t, app, "http_test", "project:portguard\nGET /")
+	if !strings.Contains(out, "dipakai Musehood Go sendiri") {
+		t.Fatalf("http_test port aplikasi harus ditolak: %q", out)
+	}
+}
+
 func TestProjectGit(t *testing.T) {
 	app := codeApp(t)
 	runProjectTool(t, app, "create_project", "gitdemo\npython")

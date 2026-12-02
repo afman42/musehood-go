@@ -39,6 +39,9 @@ type Options struct {
 	MuseWait     time.Duration
 	// Version adalah versi aplikasi (dari ldflags) untuk cek update.
 	Version string
+	// Port adalah port dengar aplikasi; dipakai http_test/run_server
+	// untuk menolak port aplikasi sendiri. 0 = tidak diketahui.
+	Port int
 }
 
 // App adalah instance Musehood Go yang berjalan: state, mesin
@@ -139,6 +142,8 @@ type App struct {
 	store dataStore
 	// version adalah versi aplikasi untuk cek update (fitur 45).
 	version string
+	// port adalah port dengar aplikasi (0 bila tidak diketahui).
+	port int
 	// serverMu/servers adalah dev server proyek yang berjalan
 	// (tool run_server), hanya di memori.
 	serverMu sync.Mutex
@@ -204,7 +209,7 @@ func New(opts Options) (*App, error) {
 		}
 		d.WorkerToken = hex.EncodeToString(raw)
 	}
-	a := &App{dir: opts.DataDir, frontend: opts.Frontend, data: d, store: store, version: opts.Version, running: make(map[*job]context.CancelFunc), museWait: opts.MuseWait,
+	a := &App{dir: opts.DataDir, frontend: opts.Frontend, data: d, store: store, version: opts.Version, port: opts.Port, running: make(map[*job]context.CancelFunc), museWait: opts.MuseWait,
 		cache: make(map[string]cacheEntry), health: make(map[string]providerHealth), budgetNoted: map[string]bool{}, compactFailures: map[string]int{}, breakers: map[string]*circuitBreaker{}, loginFails: map[string]*loginAttempt{}, ftDirty: true,
 		hosts: map[string]bool{"127.0.0.1": true, "localhost": true, "::1": true},
 		// Transport klon bawaan (proxy dari env tetap berlaku) dengan

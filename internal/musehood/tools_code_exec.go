@@ -2,6 +2,7 @@ package musehood
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"io"
 	"net"
@@ -665,6 +666,9 @@ func (a *App) toolRunServer(ctx context.Context, s seat, arg string) string {
 			return "Error: tidak ada port bebas di rentang 4100-4199."
 		}
 	}
+	if a.port > 0 && port == a.port {
+		return fmt.Sprintf("Error: port %d dipakai Musehood Go sendiri; pakai port lain untuk server proyek.", port)
+	}
 	log := &ringLog{}
 	var cmd *exec.Cmd
 	if !a.sandboxAvailable() {
@@ -772,6 +776,9 @@ func (a *App) toolHTTPTest(ctx context.Context, arg string) string {
 	if srv == nil || !srv.running() {
 		return fmt.Sprintf("Error: tidak ada server berjalan untuk proyek %q. Jalankan dulu dengan run_server.", project)
 	}
+	if a.port > 0 && srv.port == a.port {
+		return fmt.Sprintf("Error: port %d dipakai Musehood Go sendiri; http_test hanya untuk server proyek.", srv.port)
+	}
 	target := fmt.Sprintf("http://127.0.0.1:%d%s", srv.port, path)
 	var lastErr error
 	// Server yang baru dimulai bisa butuh sesaat sebelum menerima
@@ -789,7 +796,11 @@ func (a *App) toolHTTPTest(ctx context.Context, arg string) string {
 		resp, err := localTestClient.Do(req)
 		if err != nil {
 			lastErr = err
-			if attempt < 9 {
+			// Hanya kegagalan dial yang dicoba ulang: permintaan
+			// yang sudah terkirim (mis. POST yang timeout) tidak
+			// boleh dikirim dua kali.
+			var opErr *net.OpError
+			if attempt < 9 && errors.As(err, &opErr) && opErr.Op == "dial" {
 				select {
 				case <-ctx.Done():
 					return "Error: uji dibatalkan."

@@ -96,7 +96,7 @@ func run() error {
 	defer listener.Close()
 
 	app, err := musehood.New(musehood.Options{
-		DataDir: cfg.dataDir, Frontend: frontend, TrustedHosts: cfg.trustedHosts, Version: version,
+		DataDir: cfg.dataDir, Frontend: frontend, TrustedHosts: cfg.trustedHosts, Version: version, Port: cfg.port,
 	})
 	if err != nil {
 		return fmt.Errorf("periksa data.json, aset frontend, dan izin penyimpanan lokal: %w", err)
