@@ -282,6 +282,7 @@ func (a *App) login(w http.ResponseWriter, r *http.Request) (int, json.RawMessag
 	a.mu.Lock()
 	pinHash := a.data.Settings.PINHash
 	totpSecret := a.data.Settings.TOTPSecret
+	totpLast := a.data.Settings.TOTPLastCounter
 	a.mu.Unlock()
 	if pinHash == "" {
 		return 0, nil, problem(400, "PIN tidak aktif.")
@@ -303,20 +304,28 @@ func (a *App) login(w http.ResponseWriter, r *http.Request) (int, json.RawMessag
 	// Faktor kedua: bila TOTP aktif, PIN benar saja tidak cukup.
 	// Kode kosong bukan tebakan salah (tidak dihitung kegagalan);
 	// kode salah dihitung seperti PIN salah.
+	totpCounter := uint64(0)
 	if totpSecret != "" {
 		if strings.TrimSpace(body.TOTP) == "" {
 			return 0, nil, problem(401, "Kode TOTP diperlukan.")
 		}
-		if !verifyTOTP(totpSecret, strings.TrimSpace(body.TOTP), time.Now()) {
+		counter, ok := totpMatchCounter(totpSecret, strings.TrimSpace(body.TOTP), time.Now())
+		// Penjaga replay: kode yang counter-nya sudah pernah diterima
+		// (atau lebih lama) ditolak seperti kode salah.
+		if !ok || counter <= totpLast {
 			a.recordLoginFailure(ip)
 			a.mu.Lock()
 			a.appendLoginLogLocked(ip, false)
 			a.mu.Unlock()
 			return 0, nil, problem(401, "Kode TOTP salah.")
 		}
+		totpCounter = counter
 	}
 	a.recordLoginSuccess(ip)
 	a.mu.Lock()
+	if totpCounter > 0 {
+		a.data.Settings.TOTPLastCounter = totpCounter
+	}
 	a.appendLoginLogLocked(ip, true)
 	a.mu.Unlock()
 	expiry := time.Now().Add(sessionLifetime)

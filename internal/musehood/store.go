@@ -156,10 +156,10 @@ type settings struct {
 	// PINHash adalah hash PIN aplikasi dalam format "salt:hash" (hex).
 	// Kosong = PIN tidak aktif. Nilai ini tidak pernah dikirim ke klien.
 	PINHash string `json:"pinHash,omitempty"`
-	// TOTPSecret adalah secret TOTP (base32) faktor kedua login.
-	// Kosong = TOTP tidak aktif. Tidak pernah keluar lewat
-	// state/cadangan.
+	// TOTPSecret adalah secret TOTP (base32) faktor kedua login; kosong = tidak aktif, tidak pernah keluar lewat state/cadangan.
 	TOTPSecret string `json:"totpSecret,omitempty"`
+	// TOTPLastCounter adalah counter TOTP terakhir yang diterima login (penjaga replay).
+	TOTPLastCounter uint64 `json:"totpLastCounter,omitempty"`
 	// ResponseCacheEnabled mengizinkan cache respons gateway untuk
 	// permintaan identik. Nil berarti MATI (kebalikan saklar lain).
 	ResponseCacheEnabled *bool `json:"responseCacheEnabled,omitempty"`

@@ -544,6 +544,7 @@ func (a *App) backupJSONLocked() ([]byte, error) {
 	d.Settings.APIKey = ""
 	d.Settings.PINHash = ""
 	d.Settings.TOTPSecret = ""
+	d.Settings.TOTPLastCounter = 0
 	d.Settings.APIToken = ""
 	d.Settings.TelegramBotToken = ""
 	d.Settings.GitHubToken = ""

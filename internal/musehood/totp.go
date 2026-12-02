@@ -65,23 +65,32 @@ func totpCodeAt(secret string, t time.Time) (string, error) {
 	return hotpCode(key, uint64(t.Unix())/uint64(totpStep/time.Second)), nil
 }
 
-// verifyTOTP memeriksa kode terhadap langkah waktu sekarang +-1 langkah
-// (toleransi selisih jam kecil), dengan perbandingan konstan-waktu.
-func verifyTOTP(secret, code string, t time.Time) bool {
+// totpMatchCounter memeriksa kode terhadap langkah waktu sekarang
+// +-1 langkah (toleransi selisih jam kecil) dengan perbandingan
+// konstan-waktu, dan mengembalikan counter yang cocok. Login memakai
+// counter ini sebagai penjaga replay: kode dengan counter yang sama
+// atau lebih lama dari yang terakhir diterima ditolak.
+func totpMatchCounter(secret, code string, t time.Time) (uint64, bool) {
 	if len(code) != totpDigits {
-		return false
+		return 0, false
 	}
 	key, err := decodeTOTPSecret(secret)
 	if err != nil {
-		return false
+		return 0, false
 	}
 	counter := uint64(t.Unix()) / uint64(totpStep/time.Second)
 	for _, c := range []uint64{counter - 1, counter, counter + 1} {
 		if subtle.ConstantTimeCompare([]byte(hotpCode(key, c)), []byte(code)) == 1 {
-			return true
+			return c, true
 		}
 	}
-	return false
+	return 0, false
+}
+
+// verifyTOTP melaporkan apakah kode cocok pada jendela waktu t.
+func verifyTOTP(secret, code string, t time.Time) bool {
+	_, ok := totpMatchCounter(secret, code, t)
+	return ok
 }
 
 // totpOtpauthURL membangun URL otpauth:// untuk aplikasi authenticator.
@@ -131,6 +140,7 @@ func (a *App) totpEndpoint(w http.ResponseWriter, r *http.Request) (int, json.Ra
 			}
 			next := a.data
 			next.Settings.TOTPSecret = strings.ToUpper(strings.ReplaceAll(strings.TrimSpace(body.Secret), " ", ""))
+			next.Settings.TOTPLastCounter = 0
 			if err := a.persistLocked(next); err != nil {
 				return nil, err
 			}
@@ -153,6 +163,7 @@ func (a *App) totpEndpoint(w http.ResponseWriter, r *http.Request) (int, json.Ra
 			}
 			next := a.data
 			next.Settings.TOTPSecret = ""
+			next.Settings.TOTPLastCounter = 0
 			if err := a.persistLocked(next); err != nil {
 				return nil, err
 			}

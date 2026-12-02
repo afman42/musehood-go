@@ -151,3 +151,52 @@ func TestTOTPLoginFlow(t *testing.T) {
 		t.Fatalf("login sesudah TOTP mati = %d %s", status, raw)
 	}
 }
+
+// TestTOTPReplayRejected: kode TOTP yang sudah dipakai login tidak
+// bisa dipakai lagi (penjaga replay); kode langkah berikutnya tetap
+// diterima.
+func TestTOTPReplayRejected(t *testing.T) {
+	f := setup(t, nil)
+	base := f.server.URL
+
+	status, pinHeader, raw := doRaw(t, "POST", base+"/api/pin", object{"pin": "1234"}, nil)
+	if status != 200 {
+		t.Fatalf("set PIN = %d %s", status, raw)
+	}
+	auth := sessionHeaders(t, pinHeader, raw)
+
+	status, _, raw = doRaw(t, "POST", base+"/api/totp/setup", object{}, auth)
+	if status != 200 {
+		t.Fatalf("totp setup = %d %s", status, raw)
+	}
+	var setupOut struct {
+		Secret string `json:"secret"`
+	}
+	if err := json.Unmarshal(raw, &setupOut); err != nil || setupOut.Secret == "" {
+		t.Fatalf("respons setup tidak berisi secret: %s", raw)
+	}
+	code, err := totpCodeAt(setupOut.Secret, time.Now())
+	if err != nil {
+		t.Fatal(err)
+	}
+	if status, _, raw := doRaw(t, "POST", base+"/api/totp/enable", object{"secret": setupOut.Secret, "code": code}, auth); status != 200 {
+		t.Fatalf("enable = %d %s", status, raw)
+	}
+
+	// Login pertama dengan kode langkah ini: masuk.
+	if status, _, raw := doRaw(t, "POST", base+"/api/login", object{"pin": "1234", "totp": code}, nil); status != 200 {
+		t.Fatalf("login pertama = %d %s", status, raw)
+	}
+	// Login kedua dengan kode yang sama: replay, ditolak.
+	if status, _, _ := doRaw(t, "POST", base+"/api/login", object{"pin": "1234", "totp": code}, nil); status != 401 {
+		t.Fatalf("login replay harus 401, dapat %d", status)
+	}
+	// Kode langkah berikutnya (masih dalam jendela): masuk.
+	next, err := totpCodeAt(setupOut.Secret, time.Now().Add(30*time.Second))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if status, _, raw := doRaw(t, "POST", base+"/api/login", object{"pin": "1234", "totp": next}, nil); status != 200 {
+		t.Fatalf("login kode berikutnya = %d %s", status, raw)
+	}
+}
