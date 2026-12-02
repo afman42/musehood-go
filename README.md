@@ -2,7 +2,7 @@
 
 Grup chat lokal berbahasa Indonesia untuk pemilik dan tujuh kursi AI — satu binary Go dengan frontend SvelteKit tertanam di dalamnya.
 
-![Rilis v1.12.14](https://img.shields.io/badge/rilis-v1.12.14-blue)
+![Rilis v1.12.15](https://img.shields.io/badge/rilis-v1.12.15-blue)
 ![Lisensi MIT](https://img.shields.io/badge/lisensi-MIT-green)
 ![Go 1.27](https://img.shields.io/badge/Go-1.27-00ADD8?logo=go&logoColor=white)
 
@@ -24,12 +24,13 @@ Backend ditulis dengan Go (standard library + satu dependensi: driver SQLite pur
 - **Banyak provider gateway** sekaligus (OpenAI, OpenAI Responses, Anthropic, Gemini, Ollama) dengan streaming, tool-calling native (termasuk saat streaming) + fallback protokol teks, fallback berantai, dan routing `alias/model`
 - **Multi-ruang, pencarian lintas ruang, ekspor, cadangan/pulihkan**, ringkasan otomatis, dan template diskusi
 - **Keamanan**: PIN login, persetujuan pemilik untuk aksi berisiko, sandbox bubblewrap untuk eksekusi kode (dengan mode cadangan otomatis bila user namespace tidak tersedia, mis. di VPS/container), penjaga SSRF
+- **Jembatan Telegram bawaan binary** — bot Telegram berjalan di dalam binary yang sama (bukan program terpisah): notifikasi kursi selesai/error/persetujuan, menu tombol inline (pilih kursi, ruang, status, riwayat, hentikan pekerjaan, setujui/tolak, lampiran foto/file, mode senyap, biaya, jadwal, skill, git baca-saja), dan pesan masuk diteruskan ke kursi terpilih
 - **PWA** yang dapat di-install, tema terang/gelap/otomatis, antarmuka Indonesia/English
 - **Satu binary** untuk 40 kombinasi OS/arsitektur — tanpa dependensi runtime
 
 ## Mulai cepat
 
-Rilis terakhir: **v1.12.14** (1 Des 2026) di [GitHub Releases](https://github.com/afman42/musehood-go/releases/tag/v1.12.14). Repo bersifat privat — unduhan rilis butuh autentikasi GitHub.
+Rilis terakhir: **v1.12.15** (2 Des 2026) di [GitHub Releases](https://github.com/afman42/musehood-go/releases/tag/v1.12.15). Repo bersifat privat — unduhan rilis butuh autentikasi GitHub.
 
 ### Unduh rilis (disarankan)
 
@@ -45,7 +46,7 @@ Buka **http://127.0.0.1:3001**. Windows: `Expand-Archive musehood-go-windows-amd
 ### Docker
 
 ```sh
-VERSION=v1.12.14 docker compose up -d --build
+VERSION=v1.12.15 docker compose up -d --build
 ```
 
 Buka **http://127.0.0.1:3001**. Data persisten di volume `musehood-data`.
