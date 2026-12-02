@@ -19,7 +19,7 @@
   import { isNearBottom, highlightMessage, waitForPaint } from '../../lib/scroll';
   import { loadDraft, saveDraft } from '../../lib/draft';
   import { messageAuthorName } from '../../lib/format';
-  import { DialogLoading, prefetchDialogs } from '../../lib/dialogs.svelte';
+  import { DialogLoading, openLazyDialog, prefetchDialogs } from '../../lib/dialogs.svelte';
   import { startViewportSync } from '../../lib/viewport';
   import ApprovalBanner from '../../lib/ApprovalBanner.svelte';
   import QuestionBanner from '../../lib/QuestionBanner.svelte';
@@ -67,68 +67,55 @@
   // Indikator muatan dialog malas (spinner bila muatan >150 ms).
   const dialogLoading = new DialogLoading();
 
+  // Urutan buka (muat chunk → tick → open, spinner selama muatan) ada
+  // di openLazyDialog; di sini hanya pemegang komponen dan argumen open.
+  // Settings di-await seperti sebelumnya; Schedule tidak.
   async function openSettings() {
-    await dialogLoading.run('Pengaturan', async () => {
-      Settings ??= (await import('../../lib/Settings.svelte')).default;
-      await tick();
-      await settingsPanel?.open();
-    });
+    await openLazyDialog(dialogLoading, 'Pengaturan',
+      async () => { Settings ??= (await import('../../lib/Settings.svelte')).default; },
+      async () => { await settingsPanel?.open(); });
   }
 
   async function openMention() {
-    await dialogLoading.run('Mention', async () => {
-      MentionDialog ??= (await import('../../lib/MentionDialog.svelte')).default;
-      await tick();
-      mentionDialog?.open();
-    });
+    await openLazyDialog(dialogLoading, 'Mention',
+      async () => { MentionDialog ??= (await import('../../lib/MentionDialog.svelte')).default; },
+      () => { mentionDialog?.open(); });
   }
 
   async function openSeatInfo(seat: Seat) {
-    await dialogLoading.run('Info kursi', async () => {
-      SeatInfoDialog ??= (await import('../../lib/SeatInfoDialog.svelte')).default;
-      await tick();
-      seatInfoDialog?.open(seat);
-    });
+    await openLazyDialog(dialogLoading, 'Info kursi',
+      async () => { SeatInfoDialog ??= (await import('../../lib/SeatInfoDialog.svelte')).default; },
+      () => { seatInfoDialog?.open(seat); });
   }
 
   async function openSchedule() {
-    await dialogLoading.run('Jadwal', async () => {
-      ScheduleDialog ??= (await import('../../lib/ScheduleDialog.svelte')).default;
-      await tick();
-      scheduleDialog?.open(text);
-    });
+    await openLazyDialog(dialogLoading, 'Jadwal',
+      async () => { ScheduleDialog ??= (await import('../../lib/ScheduleDialog.svelte')).default; },
+      () => { scheduleDialog?.open(text); });
   }
 
   async function openDebate() {
-    await dialogLoading.run('Debat', async () => {
-      DebateDialog ??= (await import('../../lib/DebateDialog.svelte')).default;
-      await tick();
-      debateDialog?.open();
-    });
+    await openLazyDialog(dialogLoading, 'Debat',
+      async () => { DebateDialog ??= (await import('../../lib/DebateDialog.svelte')).default; },
+      () => { debateDialog?.open(); });
   }
 
   async function openABTest() {
-    await dialogLoading.run('Uji A/B', async () => {
-      ABTestDialog ??= (await import('../../lib/ABTestDialog.svelte')).default;
-      await tick();
-      abDialog?.open();
-    });
+    await openLazyDialog(dialogLoading, 'Uji A/B',
+      async () => { ABTestDialog ??= (await import('../../lib/ABTestDialog.svelte')).default; },
+      () => { abDialog?.open(); });
   }
 
   async function openShortcutHelp() {
-    await dialogLoading.run('Bantuan shortcut', async () => {
-      ShortcutHelpDialog ??= (await import('../../lib/ShortcutHelpDialog.svelte')).default;
-      await tick();
-      shortcutHelp?.open();
-    });
+    await openLazyDialog(dialogLoading, 'Bantuan shortcut',
+      async () => { ShortcutHelpDialog ??= (await import('../../lib/ShortcutHelpDialog.svelte')).default; },
+      () => { shortcutHelp?.open(); });
   }
 
   async function openRoomDialog() {
-    await dialogLoading.run('Ruang', async () => {
-      RoomDialog ??= (await import('../../lib/RoomDialog.svelte')).default;
-      await tick();
-      roomDialog?.open();
-    });
+    await openLazyDialog(dialogLoading, 'Ruang',
+      async () => { RoomDialog ??= (await import('../../lib/RoomDialog.svelte')).default; },
+      () => { roomDialog?.open(); });
   }
   let imageInput: HTMLInputElement;
   let fileInput: HTMLInputElement;
