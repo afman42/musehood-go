@@ -39,7 +39,7 @@ API: `GET/POST /api/providers`, `POST/DELETE /api/providers/{id}`, `POST /api/pr
 
 ## Keamanan login (PIN + TOTP)
 
-PIN aplikasi (`/api/pin`) mengunci semua endpoint `/api/*`. Di atasnya, **TOTP** (RFC 6238, kode 6 digit dari aplikasi authenticator) bisa diaktifkan sebagai faktor kedua: Pengaturan → Keamanan → "Buat secret TOTP" menampilkan secret sekali untuk entri manual (tanpa QR), lalu verifikasi dengan kode dari authenticator untuk mengaktifkan. Login berikutnya butuh PIN + kode; layar login menampilkan kolom kode sesudah PIN terbukti benar. Menonaktifkan butuh PIN. API: `POST /api/totp/setup`, `POST /api/totp/enable` (`{secret, code}`), `POST /api/totp/disable` (`{pin}`), login `POST /api/login` menerima `{pin, totp}`. Secret tidak pernah keluar lewat state (`hasTotp` saja) maupun cadangan.
+PIN aplikasi (`/api/pin`) mengunci semua endpoint `/api/*`. Di atasnya, **TOTP** (RFC 6238, kode 6 digit dari aplikasi authenticator) bisa diaktifkan sebagai faktor kedua: Pengaturan → Keamanan → "Buat secret TOTP" menampilkan secret sekali untuk entri manual (tanpa QR), lalu verifikasi dengan kode dari authenticator untuk mengaktifkan. Login berikutnya butuh PIN + kode; layar login menampilkan kolom kode sesudah PIN terbukti benar. Kode yang sudah diterima tidak bisa dipakai ulang — counter langkah waktu terakhir yang diterima disimpan, dan kode dengan counter sama atau lebih lama ditolak. Menonaktifkan butuh PIN. API: `POST /api/totp/setup`, `POST /api/totp/enable` (`{secret, code}`), `POST /api/totp/disable` (`{pin}`), login `POST /api/login` menerima `{pin, totp}`. Secret tidak pernah keluar lewat state (`hasTotp` saja) maupun cadangan.
 
 ## Monitoring dan backup otomatis
 
