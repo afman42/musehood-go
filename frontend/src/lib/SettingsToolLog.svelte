@@ -62,18 +62,18 @@
   </div>
   {#if entries.length}
     <div class="table-scroll">
-      <table class="stats-table">
+      <table class="stats-table tool-log-table">
         <thead><tr><th>Waktu</th><th>Kursi</th><th>Ruang</th><th>Tool</th><th>Argumen</th><th>Status</th><th>Durasi</th></tr></thead>
         <tbody>
           {#each entries as entry (entry.time + '|' + entry.seatCode + '|' + entry.tool + '|' + entry.durationMs + '|' + (entry.arg ?? ''))}
             <tr>
-              <td>{timeText(entry.time)}</td>
-              <td>{entry.seatName} ({entry.seatCode})</td>
-              <td>{entry.room ?? ''}</td>
-              <td><code>{entry.tool}</code></td>
-              <td class="tool-log-arg">{entry.arg ?? ''}</td>
-              <td>{entry.ok ? 'OK' : 'Gagal'}</td>
-              <td>{entry.durationMs} mdtk</td>
+              <td data-label="Waktu">{timeText(entry.time)}</td>
+              <td data-label="Kursi">{entry.seatName} ({entry.seatCode})</td>
+              <td data-label="Ruang">{entry.room ?? ''}</td>
+              <td data-label="Tool"><code>{entry.tool}</code></td>
+              <td class="tool-log-arg" data-label="Argumen">{entry.arg ?? ''}</td>
+              <td data-label="Status">{entry.ok ? 'OK' : 'Gagal'}</td>
+              <td data-label="Durasi">{entry.durationMs} mdtk</td>
             </tr>
           {/each}
         </tbody>

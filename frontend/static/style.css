@@ -374,6 +374,32 @@ html.dark .login-card{background:#1a222d;color:#e8edf3}
 html.dark .login-card input{background:#121922;border-color:#334155;color:#e8edf3}
 .tool-log-arg{max-width:220px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 
+/* Tabel asli (Log Audit Tool, latency provider, pesan terjadwal):
+   .table-scroll menahan geser horizontal di dalam kotaknya agar dialog
+   tidak meluber; sel diberi padding + garis seperti .stats-row. */
+.table-scroll{overflow-x:auto;max-width:100%}
+table.stats-table{width:100%;border-collapse:separate;border-spacing:0}
+table.stats-table th,table.stats-table td{padding:8px 11px;text-align:left;vertical-align:top;border-bottom:1px solid #eef1ea}
+table.stats-table thead th{background:#f2f5ed;font-weight:750;color:#5b6b5c;white-space:nowrap}
+table.stats-table tbody tr:last-child td{border-bottom:0}
+html.dark table.stats-table th,html.dark table.stats-table td{border-color:#2e3d34}
+html.dark table.stats-table thead th{background:#26332b;color:#a9bfa9}
+
+/* Mobile: baris Log Audit Tool menjadi kartu bertumpuk agar semua kolom
+   terbaca tanpa geser horizontal; argumen panjang membungkus (keluhan
+   Arman 2 Des 2026: kolom meluber, teks terpotong, baris tak sejajar). */
+@media(max-width:699px){
+.tool-log-table thead{display:none}
+.tool-log-table,.tool-log-table tbody,.tool-log-table tr{display:block}
+.tool-log-table tr{padding:6px 0;border-bottom:1px solid #eef1ea}
+.tool-log-table tbody tr:last-child{border-bottom:0}
+.tool-log-table td{display:flex;gap:8px;padding:3px 11px;border-bottom:0;min-width:0}
+.tool-log-table td::before{content:attr(data-label);flex:0 0 64px;font-weight:750;color:#5b6b5c}
+.tool-log-table .tool-log-arg{max-width:none;white-space:normal;overflow-wrap:anywhere}
+html.dark .tool-log-table tr{border-color:#2e3d34}
+html.dark .tool-log-table td::before{color:#a9bfa9}
+}
+
 /* Mode kompak (fitur 36) */
 html.density-compact .messages{padding-top:10px;padding-bottom:14px}
 html.density-compact .message{margin-bottom:8px}
