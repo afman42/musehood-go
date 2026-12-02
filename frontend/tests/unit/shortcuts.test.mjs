@@ -1,7 +1,7 @@
 // Unit tests untuk pemetaan shortcut keyboard (fitur 33).
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { shortcutAction } from '../../src/lib/shortcuts.ts';
+import { shortcutAction, roomForShortcut } from '../../src/lib/shortcuts.ts';
 
 test('shortcutAction: kombinasi Ctrl/Cmd', () => {
   assert.equal(shortcutAction({ key: 'k', ctrlKey: true }, false), 'search');
@@ -50,4 +50,25 @@ test('shortcutAction: semua binding lengkap + modifier campuran', () => {
   // Huruf polos dan kombinasi tak dikenal tidak beraksi.
   assert.equal(shortcutAction({ key: 's', ctrlKey: true }, false), null);
   assert.equal(shortcutAction({ key: 'Tab' }, false), null);
+});
+
+test('roomForShortcut: ruang terpin didahulukan, terarsip dilewati', () => {
+  const rooms = [
+    { id: 'a', pinned: false },
+    { id: 'b', pinned: true },
+    { id: 'c', archived: true, pinned: true },
+    { id: 'd' },
+  ];
+  assert.equal(roomForShortcut(rooms, 'room1').id, 'b');
+  assert.equal(roomForShortcut(rooms, 'room2').id, 'a');
+  assert.equal(roomForShortcut(rooms, 'room3').id, 'd');
+  assert.equal(roomForShortcut(rooms, 'room4'), undefined);
+});
+
+test('roomForShortcut: urutan asli tidak diubah; aksi bukan ruang → undefined', () => {
+  const rooms = [{ id: 'x' }, { id: 'y', pinned: true }];
+  roomForShortcut(rooms, 'room1');
+  assert.deepEqual(rooms.map((r) => r.id), ['x', 'y']);
+  assert.equal(roomForShortcut(rooms, 'search'), undefined);
+  assert.equal(roomForShortcut([], 'room1'), undefined);
 });

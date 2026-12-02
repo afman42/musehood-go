@@ -23,3 +23,16 @@ export function shortcutAction(event: ShortcutEvent, inInput: boolean): Shortcut
   if (event.key === '?' && !inInput && !mod && !event.altKey) return 'help';
   return null;
 }
+
+// roomForShortcut memilih ruang untuk aksi Alt+1..9: ruang terarsip
+// dilewati, ruang terpin didahulukan. Urutan daftar asli tidak diubah.
+export function roomForShortcut<T extends { archived?: boolean; pinned?: boolean }>(
+  rooms: T[],
+  action: ShortcutAction,
+): T | undefined {
+  if (!action.startsWith('room')) return undefined;
+  const visible = rooms
+    .filter((room) => !room.archived)
+    .sort((a, b) => Number(b.pinned ?? false) - Number(a.pinned ?? false));
+  return visible[Number(action.slice(4)) - 1];
+}

@@ -12,7 +12,7 @@
   import PinnedBar from '../../lib/PinnedBar.svelte';
   import MessageList from '../../lib/MessageList.svelte';
   import Composer from '../../lib/Composer.svelte';
-  import { shortcutAction } from '../../lib/shortcuts';
+  import { shortcutAction, roomForShortcut } from '../../lib/shortcuts';
   import { SLASH_HELP_TEXT } from '../../lib/slash';
   import { planSend } from '../../lib/send';
   import { nextRating } from '../../lib/rating';
@@ -248,8 +248,7 @@
       event.preventDefault();
       void openShortcutHelp();
     } else if (action.startsWith('room')) {
-      const rooms = (current?.rooms ?? []).filter((room) => !room.archived).sort((a, b) => Number(b.pinned ?? false) - Number(a.pinned ?? false));
-      const room = rooms[Number(action.slice(4)) - 1];
+      const room = roomForShortcut(current?.rooms ?? [], action);
       if (room) {
         event.preventDefault();
         switchRoom(room.id);
