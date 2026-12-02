@@ -10,10 +10,9 @@
   import SearchBar from '../../lib/SearchBar.svelte';
   import SeatStrip from '../../lib/SeatStrip.svelte';
   import PinnedBar from '../../lib/PinnedBar.svelte';
-  import MessageBubble from '../../lib/MessageBubble.svelte';
+  import MessageList from '../../lib/MessageList.svelte';
   import Composer from '../../lib/Composer.svelte';
   import { shortcutAction } from '../../lib/shortcuts';
-  import { keepMessageFocus } from '../../lib/focus';
   import { parseSlashCommand, slashMessageText, SLASH_HELP_TEXT } from '../../lib/slash';
   import { nextRating } from '../../lib/rating';
   import { isNearBottom, highlightMessage, waitForPaint } from '../../lib/scroll';
@@ -189,9 +188,6 @@
   let author = $state('');
   // Pesan lokal (hasil /bantu) yang tidak dikirim ke server (fitur 34).
   let localMessages = $state<Array<{ id: string; text: string }>>([]);
-
-  const day = new Intl.DateTimeFormat('id-ID');
-  const fullDay = new Intl.DateTimeFormat('id-ID', { day: 'numeric', month: 'long', year: 'numeric' });
 
   const matches = $derived(
     query.trim()
@@ -639,85 +635,27 @@
       <BranchBar branches={activeRoom.branches} activeBranch={activeRoom.activeBranch ?? 'main'} onSwitch={(branchId) => chat.switchBranch(activeRoom.id, branchId).catch((e) => chat.notify(errorText(e), true))} />
     {/if}
   {/if}
-  <section bind:this={messages} id="messages" class="messages" aria-label="Percakapan grup" aria-live="polite" aria-relevant="additions text" onpointerdown={keepMessageFocus}>
-    {#if !current}
-      <div class="loading-state">Memuat percakapan…</div>
-    {:else if !current.messages.length}
-      <div class="empty-state">
-        <img src={current.group.avatar} alt="Ikon grup"><p class="eyebrow">SELAMAT DATANG DI GRUP</p>
-        <h2>Satu ruang.<br>Tujuh sudut pandang.</h2>
-        <p>{current.owner.name} bersama tujuh kursi AI. Bagikan ide, selesaikan tugas, dan temukan jawaban dari beragam peran.</p>
-        <div class="suggestions">
-          <button type="button" onclick={() => composer?.setText('Tugas: ')}>Mulai sebuah tugas</button>
-          <button type="button" onclick={() => composer?.setText('Gambar: ')}>Buat sebuah gambar</button>
-          <button type="button" onclick={() => composer?.setText(`@${current?.seats[0].name ?? 'Muse'} `)}>Sapa {current.seats[0].name}</button>
-        </div>
-        <p class="empty-note">Muse terhubung melalui antrean pekerja lokal.</p>
-      </div>
-    {:else}
-      {#snippet bubble(message: Message)}
-        {@const own = message.authorType === 'owner'}
-        {@const seat = current.seats.find(s => s.code === message.seat)}
-        {@const authorIdentity = own ? current.owner : seat}
-        {@const quoted = message.replyTo ? current.messages.find(m => m.id === message.replyTo) : undefined}
-        <MessageBubble
-          {message} {seat} seats={chat.roomSeats} {own}
-          name={own ? (message.author || authorIdentity?.name || '') : (authorIdentity?.name ?? message.seat ?? '')}
-          avatar={authorIdentity?.avatar ?? '/avatars/group.svg'}
-          {quoted}
-          quotedAuthorName={quoted ? authorName(quoted) : ''}
-          editing={editingId === message.id}
-          bind:editText
-          reactOpen={reactFor === message.id}
-          {emojis}
-          {query}
-          onReply={() => startReply(message)}
-          onToggleReactPicker={() => reactFor = reactFor === message.id ? '' : message.id}
-          onReact={(emoji) => toggleReact(message, emoji)}
-          onPin={() => togglePin(message)}
-          onEditStart={() => startEdit(message)}
-          onEditSave={saveEdit}
-          onEditCancel={() => { editingId = ''; editText = ''; }}
-          onDelete={() => removeMessage(message)}
-          onJumpQuote={jumpToQuote}
-          onImageLoad={scrollForImage}
-          onMentionClick={(mentioned) => void openSeatInfo(mentioned)}
-          onRegenerate={() => regenerateMessage(message)}
-          onRerun={() => rerunMessage(message)}
-          onFork={() => forkMessage(message)}
-          onBranch={() => branchMessage(message)}
-          onTags={(tags) => setTags(message, tags)}
-          onExport={() => exportDiscussion(message)}
-          onRate={(clicked) => rateMessage(message, clicked)}
-          onPickAB={() => pickAB(message)}
-        />
-      {/snippet}
-      {#each current.messages as message, index (message.id)}
-        {@const date = new Date(message.createdAt)}
-        {@const prev = current.messages[index - 1]}
-        {@const next = current.messages[index + 1]}
-        {#if index === 0 || day.format(date) !== day.format(new Date(current.messages[index - 1].createdAt))}
-          <div class="date-divider"><span>{day.format(date) === day.format(new Date()) ? 'Hari ini' : fullDay.format(date)}</span></div>
-        {/if}
-        {#if message.abLabel === 'B' && prev?.abGroup && prev.abGroup === message.abGroup}
-          <!-- sudah dirender berdampingan dengan model A -->
-        {:else if message.abLabel === 'A' && next?.abGroup === message.abGroup && next.abLabel === 'B'}
-          <div class="ab-pair">{@render bubble(message)}{@render bubble(next)}</div>
-        {:else}
-          {@render bubble(message)}
-        {/if}
-      {/each}
-      {#each localMessages as local (local.id)}
-        <article class="message local-message" data-message-id={local.id}>
-          <img class="message-avatar" src={current.group.avatar} alt="Musehood">
-          <div class="bubble">
-            <div class="message-meta"><span class="author-name">Musehood</span><span class="author-role">Bantuan lokal</span></div>
-            <div class="message-text local-text">{local.text}</div>
-          </div>
-        </article>
-      {/each}
-    {/if}
-  </section>
+  <MessageList bind:container={messages} {current} roomSeats={chat.roomSeats} {editingId} bind:editText {reactFor} {emojis} {query} {localMessages}
+    onSuggest={(t) => composer?.setText(t)}
+    onReply={startReply}
+    onToggleReactPicker={(m) => reactFor = reactFor === m.id ? '' : m.id}
+    onReact={toggleReact}
+    onPin={togglePin}
+    onEditStart={startEdit}
+    onEditSave={saveEdit}
+    onEditCancel={() => { editingId = ''; editText = ''; }}
+    onDelete={removeMessage}
+    onJumpQuote={jumpToQuote}
+    onImageLoad={scrollForImage}
+    onMentionClick={(mentioned) => void openSeatInfo(mentioned)}
+    onRegenerate={regenerateMessage}
+    onRerun={rerunMessage}
+    onFork={forkMessage}
+    onBranch={branchMessage}
+    onTags={setTags}
+    onExport={exportDiscussion}
+    onRate={rateMessage}
+    onPickAB={pickAB} />
   {#if current?.pendingApprovals?.length}
     <ApprovalBanner approvals={current.pendingApprovals} onDecide={(id, approved) => chat.decideApproval(id, approved).catch(e => chat.notify(errorText(e), true))} />
   {/if}
