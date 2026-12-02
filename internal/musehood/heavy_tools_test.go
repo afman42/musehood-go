@@ -171,6 +171,7 @@ func TestHeavyAllBuiltinTools(t *testing.T) {
 		{"run_lint", "project:uji-proyek", "", "project:tidak-ada", "Error"},
 		{"format_code", "project:uji-proyek", "", "project:tidak-ada", "Error"},
 		{"run_server", "project:uji-proyek\nstatus", "", "project:tidak-ada\nstatus", "Tidak ada server"},
+		{"http_test", "project:uji-proyek\nGET /", "tidak ada server berjalan", "project:uji-proyek\nGET http://127.0.0.1:3001/", "Error"},
 		{"allowlist_shell", "project:uji-proyek\npwd", "", "project:uji-proyek\nrm -rf /", "Error"},
 		{"git_commit", "project:uji-proyek\npesan commit", "TIDAK", "project:tidak-ada\nx", "Tidak ada perubahan"},
 		{"git_branch", "project:uji-proyek\nlist", "", "project:tidak-ada\nlist", "Belum ada branch"},

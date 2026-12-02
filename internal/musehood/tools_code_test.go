@@ -254,6 +254,74 @@ func TestProjectRunServer(t *testing.T) {
 	}
 }
 
+func TestProjectHTTPTest(t *testing.T) {
+	app := codeApp(t)
+	// Tanpa server berjalan: error yang mengarahkan ke run_server.
+	out := runProjectTool(t, app, "http_test", "project:apitest\nGET /")
+	if !strings.Contains(out, "tidak ada server berjalan") {
+		t.Fatalf("http_test tanpa server = %q", out)
+	}
+	runProjectTool(t, app, "create_project", "apitest\npython")
+	serverPy := `import os
+from http.server import BaseHTTPRequestHandler, HTTPServer
+class H(BaseHTTPRequestHandler):
+    def do_GET(self):
+        self.send_response(200)
+        self.send_header("Content-Type", "text/plain")
+        self.end_headers()
+        self.wfile.write(b"halo dari server")
+    def do_POST(self):
+        n = int(self.headers.get("Content-Length", 0))
+        data = self.rfile.read(n)
+        self.send_response(201)
+        self.send_header("Content-Type", "text/plain")
+        self.end_headers()
+        self.wfile.write(b"echo:" + data)
+    def log_message(self, *a):
+        pass
+HTTPServer(("127.0.0.1", int(os.environ["PORT"])), H).serve_forever()
+`
+	if err := os.WriteFile(filepath.Join(app.projectDir("apitest"), "server.py"), []byte(serverPy), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	out = runProjectTool(t, app, "run_server", "project:apitest\npython3 server.py")
+	if !strings.Contains(out, "berjalan") {
+		t.Fatalf("run_server start = %q", out)
+	}
+	defer runProjectTool(t, app, "run_server", "project:apitest\nstop")
+	// GET lewat bentuk posisional.
+	out = runProjectTool(t, app, "http_test", "project:apitest\nGET /")
+	if !strings.Contains(out, "HTTP 200") || !strings.Contains(out, "halo dari server") {
+		t.Fatalf("http_test GET = %q", out)
+	}
+	// POST dengan body.
+	out = runProjectTool(t, app, "http_test", "project:apitest\nPOST /echo\nisi-pesan")
+	if !strings.Contains(out, "HTTP 201") || !strings.Contains(out, "echo:isi-pesan") {
+		t.Fatalf("http_test POST = %q", out)
+	}
+	// Bentuk JSON.
+	out = runProjectTool(t, app, "http_test", `{"project":"apitest","method":"GET","path":"/"}`)
+	if !strings.Contains(out, "HTTP 200") || !strings.Contains(out, "halo dari server") {
+		t.Fatalf("http_test JSON = %q", out)
+	}
+	// URL penuh/host asing ditolak: http_test hanya ke port terdaftar.
+	out = runProjectTool(t, app, "http_test", "project:apitest\nGET http://127.0.0.1:3001/")
+	if !strings.Contains(out, "tidak boleh berisi host") {
+		t.Fatalf("http_test URL penuh harus ditolak: %q", out)
+	}
+	// Format baris pertama yang salah.
+	out = runProjectTool(t, app, "http_test", "project:apitest\nbukan-path")
+	if !strings.Contains(out, "format http_test") {
+		t.Fatalf("http_test format salah = %q", out)
+	}
+	// Sesudah stop: kembali error tidak ada server.
+	runProjectTool(t, app, "run_server", "project:apitest\nstop")
+	out = runProjectTool(t, app, "http_test", "project:apitest\nGET /")
+	if !strings.Contains(out, "tidak ada server berjalan") {
+		t.Fatalf("http_test sesudah stop = %q", out)
+	}
+}
+
 func TestProjectGit(t *testing.T) {
 	app := codeApp(t)
 	runProjectTool(t, app, "create_project", "gitdemo\npython")
