@@ -376,7 +376,7 @@ Rilis v1.12.8 merangkum pekerjaan sesudah v1.12.7: tindak lanjut review 1 Des 20
 - **Perbaikan lampiran PIN**: unggahan file/gambar lewat XHR kini memasang header `X-Page-Session`; sebelumnya lampiran ditolak 401 "PIN diperlukan" walau chat biasa jalan.
 - **Launch-checks 1 Des 2026** (lihat `docs/launch-checks.md`): batas belanja harian per provider, TOTP faktor kedua di atas PIN, endpoint publik `GET /healthz`, backup otomatis harian ke `backups/`, heading Markdown semantik `<h1>`–`<h6>`.
 
-### Belum dirilis (sesudah v1.12.18)
+### v1.12.19 (2 Des 2026)
 
 **Log proses**: semua proses aplikasi kini dicatat sebagai file JSONL harian di folder `logs/` dalam direktori data (`-data-dir`): pemakaian tool, kursi mulai/selesai, panggilan provider dan reconnect-nya, pesan diterima, jadwal terkirim/gagal, notifikasi dan balasan menu Telegram, git stage/commit dari panel, keputusan persetujuan, backup otomatis, dan server mulai/berhenti. Satu file per hari (`events-YYYY-MM-DD.jsonl`); sesudah 10 MB tulisan lanjut ke bagian berikutnya (`.1`, `.2`, …) dan file lebih tua dari 14 hari dihapus. Tiap entri memuat waktu, jenis, kursi, ruang, ringkasan, status, durasi, dan detail — disensor dari pola rahasia dan dipotong, sama seperti log audit tool. File bisa dibaca langsung dari disk (`grep`/`jq`) dan lewat panel **Log Proses** di Pengaturan (filter jenis/kursi, saklar `eventLogEnabled`, bawaan aktif) atau endpoint `GET /api/event-log`. Log audit tool di `data.json` tetap ada untuk 5.000 pemakaian tool terakhir; log proses adalah catatan file jangka lebih panjang untuk semua jenis proses.
 
