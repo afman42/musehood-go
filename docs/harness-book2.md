@@ -10,7 +10,9 @@ Musehood Go lahir di jalan pertama: loop teks + native dengan
 pemulihan di dalam loop (Book 1). Dokumen ini menilai gagasan jalan
 kedua satu per satu: mana yang sudah ada, mana yang ditambah dari
 Book 2, mana yang tidak cocok untuk harness kursi chat. Status per
-30 Nov 2026.
+30 Nov 2026. Catatan 2 Des 2026: tool ke-119 `http_test`
+ditambahkan (v1.12.16) dan review 2 Des menutup 11 temuan
+(v1.12.17); pemetaan di bawah tidak berubah.
 
 ## 1. Control plane: rakitan dinamis vs fragmen terstruktur (bab 2)
 

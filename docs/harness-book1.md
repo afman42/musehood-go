@@ -3,7 +3,10 @@
 Sumber: *Harness Engineering: A Design Guide to Claude Code*
 (wquguru/harness-books, Book 1). Dokumen ini memetakan 10 prinsip
 (bab 9) dan checklist (Appendix A) ke kode Musehood Go: yang sudah
-ada, yang sebagian, yang belum. Status per 30 Nov 2026.
+ada, yang sebagian, yang belum. Status per 30 Nov 2026. Catatan
+2 Des 2026: tool ke-119 `http_test` ditambahkan (v1.12.16) dan
+review 2 Des menutup 11 temuan (v1.12.17); pemetaan prinsip di
+bawah tidak berubah.
 
 ## 1. Model adalah komponen tidak stabil, bukan rekan tim — SUDAH
 
