@@ -1,6 +1,6 @@
 # Panduan Penggunaan Musehood Go
 
-Panduan praktis memakai Musehood Go: grup chat lokal untuk Arman dan tujuh kursi AI (Muse, Opus, Plamo, GLM, Argon, Deepseek, Fable). Rilis terakhir: **v1.12.8** (1 Des 2026) — [GitHub Releases](https://github.com/afman42/musehood-go/releases/tag/v1.12.8). Lihat juga [README.md](README.md) untuk ringkasan dan mulai cepat, [docs/configuration.md](docs/configuration.md) untuk kursi + provider gateway, [docs/api.md](docs/api.md) untuk API lengkap, dan [TESTS.md](TESTS.md) untuk cakupan pengujian.
+Panduan praktis memakai Musehood Go: grup chat lokal untuk Arman dan tujuh kursi AI (Muse, Opus, Plamo, GLM, Argon, Deepseek, Fable). Rilis terakhir: **v1.12.17** (2 Des 2026) — [GitHub Releases](https://github.com/afman42/musehood-go/releases/tag/v1.12.17). Lihat juga [README.md](README.md) untuk ringkasan dan mulai cepat, [docs/configuration.md](docs/configuration.md) untuk kursi + provider gateway, [docs/api.md](docs/api.md) untuk API lengkap, dan [TESTS.md](TESTS.md) untuk cakupan pengujian.
 
 ## 1. Cara dasar
 
@@ -53,7 +53,7 @@ Semua ada di **Pengaturan grup** (ikon gir). Panel Pengaturan dimuat saat pertam
 | **Provider gateway + model kursi** | Pengaturan → Provider Gateway | Tambah provider (Base URL + API key + protokol), klik **Fetch Models** dan **Tes Model**, lalu isi model tiap kursi. Model boleh ditulis `alias/model` untuk mengarahkan kursi ke provider beralias itu. Kursi dapat punya rantai fallback (1 utama + maks 5 cadangan). |
 | **Token GitHub** | Pengaturan → panel Tool & memori (`settings.githubToken`) | Dibutuhkan agar tool `github_push` bisa push dan tool baca GitHub tidak kena rate limit publik. Tanpa token, tool GitHub hanya membaca data publik. Token dikosongkan di file backup dan tidak pernah ditampilkan kembali. |
 | **Server LSP per bahasa** | Pengaturan → panel Tool & memori (`settings.lspServers`) | Go sudah siap dengan `gopls` (bawaan). Bahasa lain: isi perintah language server-nya, mis. `python` → `pylsp`, `typescript` → `typescript-language-server`, `rust` → `rust-analyzer`. Tanpa server terpasang, tool LSP memberi pesan instalasi yang jelas. |
-| **Server MCP** | Pengaturan → Server MCP | Maks **5 server** (nama, perintah, argumen satu per baris, env `KUNCI=nilai` per baris). Tool-nya muncul sebagai `mcp_<server>_<tool>` (maks 50 per server) dan **setiap panggilan butuh persetujuanmu**. Nilai env tidak pernah ditampilkan kembali dan dikosongkan di backup. Daftar tool di-cache 60 detik, jadi server baru bisa butuh ±60 detik untuk muncul. Hanya transport stdio; server berjalan sebagai user aplikasi (tanpa sandbox) — hanya pasang server yang kamu percaya. |
+| **Server MCP** | Pengaturan → Server MCP | Maks **5 server** (nama, perintah, argumen satu per baris, env `KUNCI=nilai` per baris). Tool-nya muncul sebagai `mcp_<server>_<tool>` (maks 50 per server) dan **setiap panggilan butuh persetujuanmu**. Nilai env tidak pernah ditampilkan kembali dan dikosongkan di backup. Daftar tool di-cache 60 detik, jadi server baru bisa butuh ±60 detik untuk muncul. Dua transport: lokal stdio dan remote streamable HTTP (`url` + `headers`); server lokal berjalan sebagai user aplikasi (tanpa sandbox) — hanya pasang server yang kamu percaya. |
 | **Kebijakan per tool** | Pengaturan → panel Tool & memori (`settings.toolPolicies`) | Tiap tool dapat diset `allow` (langsung jalan), `prompt` (minta persetujuanmu, kind `tool`), atau `deny` (ditolak dengan pesan jelas). Ditegakkan di dispatch, jadi berlaku juga untuk panggilan dari Code Mode `execute`. Selain itu tiap kursi dan tiap ruang dapat menonaktifkan tool tertentu (allowlist). |
 | **Aturan awalan shell** | Pengaturan → panel Tool & memori (`settings.shellRules`) | Satu baris per aturan: `awalan=allow\|prompt\|deny` (mis. `git status=allow`, `rm=deny`). Deny menang; awalan terpanjang menang. Allow hanya melewati persetujuan untuk perintah sederhana non-berbahaya; tanpa aturan cocok, shell selalu minta persetujuan. |
 | **Verifikasi lintas-kursi** | Pengaturan → panel Tool & memori (`settings.crossVerifyEnabled`, `settings.verifierSeat`) | Bawaan aktif: tugas kode diverifikasi kursi pemeriksa terpisah (putusan OK/GAGAL dicatat di rollout + catatan balasan). Pilih kursi pemeriksa, atau kosongkan untuk otomatis (kursi peninjau/integrator). Tanpa pemeriksa yang bisa dipakai, verifikasi kursi penulis berlaku dengan catatan jujur. |
@@ -319,7 +319,7 @@ Panggil `POST /api/autoresearch` dengan `{"project":"latihan","script":"bench.sh
 | POST | `/api/approvals/{id}` | `{"approved":true}` | Setujui/tolak aksi berisiko yang menunggu |
 | POST | `/api/questions/{id}` | `{"answer":"…"}` | Jawab pertanyaan kursi (`ask_question`) |
 | GET/POST | `/api/mcp-servers` (+ `/{name}/delete`) | `{name, command, args, env}` | Kelola server MCP (maks 5) |
-| GET | `/api/tools` | — | `{tools, builtin, mcp}` — semua tool yang tersedia |
+| GET | `/api/tools` | — | `{tools, builtin, mcp, sandbox}` — semua tool yang tersedia + status sandbox eksekusi kode |
 | GET | `/api/events` | — | SSE sinkronisasi state: event `{"type":"state","roomId":...}` tiap state berubah + heartbeat 20 dtk; frontend memakainya untuk refetch, polling tetap jadi fallback |
 | POST | `/api/message` | `{"text":"@Plamo …"}` | Kirim pesan (202); jalan yang sama dengan composer |
 
@@ -329,7 +329,7 @@ Panggil `POST /api/autoresearch` dengan `{"project":"latihan","script":"bench.sh
 - **LSP/debug**: nyata untuk Go (`gopls`/`dlv`). Bahasa lain butuh language server/debug adapter terpasang + diatur di `settings.lspServers` — tanpa itu tool memberi pesan instalasi, tidak mengarang hasil. Debug: satu sesi per ruang.
 - **Vibe mode**: flag + instruksi direktur untuk kursi integrator, bukan runtime pekerja persisten baru.
 - **Autoresearch**: mencatat metrik per iterasi; tidak mengubah kode otomatis dan tanpa reset destruktif.
-- **MCP**: hanya transport stdio (bukan HTTP/SSE), tanpa sampling/roots, dan server **tidak ter-sandbox** — berjalan sebagai user aplikasi. Daftar tool di-cache 60 detik.
+- **MCP**: dua transport (lokal stdio dan remote streamable HTTP), tanpa sampling/roots/OAuth, dan server lokal **tidak ter-sandbox** — berjalan sebagai user aplikasi. Daftar tool di-cache 60 detik.
 - **Eval**: state per (ruang+kursi+bahasa); mati bila service restart (sesi baru otomatis dibuat).
 - **Binary eksternal tidak ikut rilis**: `ast-grep`, `gopls`, `dlv`, `govulncheck`, `tesseract`, `espeak-ng`, `pdftotext`, dan Chromium tidak termasuk dalam binary rilis — pasang di mesin yang menjalankan aplikasi (mis. `apt install tesseract-ocr espeak-ng poppler-utils`). Tanpa binary itu, tool terkait memberi pesan instalasi bahasa Indonesia. Di VM pengembangan, binary-binary itu terpasang di `/home` dan **hilang bila VM diganti** — degradasi anggun dengan pesan instalasi yang jelas.
 - **GitHub tanpa token**: hanya baca publik (kena rate limit); `github_push` butuh token di Pengaturan.
@@ -337,10 +337,10 @@ Panggil `POST /api/autoresearch` dengan `{"project":"latihan","script":"bench.sh
 
 ## 9. Tautan
 
-- Rilis terakhir: **v1.12.8** — https://github.com/afman42/musehood-go/releases/tag/v1.12.8
+- Rilis terakhir: **v1.12.17** — https://github.com/afman42/musehood-go/releases/tag/v1.12.17
 - [README.md](README.md) — ringkasan, fitur utama, mulai cepat
 - [docs/deployment.md](docs/deployment.md) — instalasi, build, flag CLI, akses domain/IP + port, penyimpanan, Docker
 - [docs/configuration.md](docs/configuration.md) — kursi AI, konfigurasi gateway, statistik pemakaian
 - [docs/features.md](docs/features.md) — fitur percakapan/ruang, referensi lengkap 119 tool
 - [docs/api.md](docs/api.md) — protokol pekerja Muse dan referensi endpoint HTTP
-- [TESTS.md](TESTS.md) — cakupan pengujian (534 fungsi tes Go `internal/musehood` + 5 `main`, termasuk 8 skenario agen gabungan)
+- [TESTS.md](TESTS.md) — cakupan pengujian (636 fungsi tes Go `internal/musehood` + 5 `main`, termasuk 8 skenario agen gabungan)
