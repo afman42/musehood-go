@@ -376,6 +376,10 @@ Rilis v1.12.8 merangkum pekerjaan sesudah v1.12.7: tindak lanjut review 1 Des 20
 - **Perbaikan lampiran PIN**: unggahan file/gambar lewat XHR kini memasang header `X-Page-Session`; sebelumnya lampiran ditolak 401 "PIN diperlukan" walau chat biasa jalan.
 - **Launch-checks 1 Des 2026** (lihat `docs/launch-checks.md`): batas belanja harian per provider, TOTP faktor kedua di atas PIN, endpoint publik `GET /healthz`, backup otomatis harian ke `backups/`, heading Markdown semantik `<h1>`–`<h6>`.
 
+### v1.12.16 (2 Des 2026)
+
+Kursi kini bisa menguji HTTP server yang ia jalankan sendiri. Tool baru `http_test` (total **119 tool bawaan**) mengirim permintaan HTTP langsung dari proses aplikasi ke `127.0.0.1` — hanya pada port yang terdaftar `run_server` untuk proyek itu; host lain, port lain, dan URL penuh ditolak. Sebelumnya tidak ada jalur uji sama sekali: `run_shell`/`run_code` berjalan di bubblewrap dengan `--unshare-net` sehingga loopback sandbox bukan loopback host, dan `fetch_url` menolak alamat privat lewat penjaga SSRF. Penjaga SSRF dan isolasi jaringan sandbox tidak diubah. Alur uji server kursi: `run_server` mulai → `http_test` → `run_server stop`.
+
 ### v1.12.15 (2 Des 2026)
 
 Rilis dokumentasi dan operasi; tidak ada perubahan kode dari v1.12.14. Dokumentasi kini menyatakan dengan jelas bahwa bot Telegram tergabung dalam binary Musehood Go yang sama — bukan program terpisah — sehingga bot hidup dan mati bersama service `musehood-go`. Panduan deployment menambah bagian watchdog autostart: `restore-units.sh` memulihkan unit systemd sesudah mesin diganti, dan pemeriksaan berkala tiap 5 menit memverifikasi `GET /healthz` serta `getMe` bot Telegram.
