@@ -63,8 +63,8 @@ try {
   report.check(`buka Pengaturan pertama kali (lazy chunk) terukur: ${firstOpenMs} ms`, firstOpenMs < 8000);
 
   const policySelects = page.locator('select[aria-label^="Kebijakan tool"]');
-  await eventually(async () => (await policySelects.count()) === 118, 15000);
-  report.check('SettingsOmp memuat 118 pemilih kebijakan', true);
+  await eventually(async () => (await policySelects.count()) === 119, 15000);
+  report.check('SettingsOmp memuat 119 pemilih kebijakan', true);
 
   const toolsToChange = ['write_file', 'run_shell', 'eval', 'github_push', 'browser_click', 'memory_retain', 'todo_add', 'checkpoint', 'ast_edit', 'lsp_rename'];
   for (const tool of toolsToChange) {
