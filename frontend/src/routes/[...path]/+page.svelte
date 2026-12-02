@@ -18,6 +18,7 @@
   import { nextRating } from '../../lib/rating';
   import { isNearBottom, highlightMessage, waitForPaint } from '../../lib/scroll';
   import { createDraftSync } from '../../lib/draft.svelte';
+  import { Uploads } from '../../lib/uploads.svelte';
   import { messageAuthorName } from '../../lib/format';
   import { DialogLoading, openLazyDialog, prefetchDialogs } from '../../lib/dialogs.svelte';
   import { startViewportSync } from '../../lib/viewport';
@@ -25,7 +26,7 @@
   import QuestionBanner from '../../lib/QuestionBanner.svelte';
   import { createChat } from '../../lib/chat.svelte';
   import { errorText } from '../../lib/api';
-  import { emptySearchFilters, type Attachment, type Message, type SearchFilters, type SearchResult, type Seat } from '../../lib/types';
+  import { emptySearchFilters, type Message, type SearchFilters, type SearchResult, type Seat } from '../../lib/types';
   // Komponen berat (panel Pengaturan + dialog) dimuat malas lewat dynamic
   // import agar tidak masuk muatan awal (code splitting). Impor tipe saja
   // di sini — tidak menghasilkan kode runtime.
@@ -144,6 +145,10 @@
   // teks berubah) — lihat lib/draft.svelte.
   const draft = createDraftSync(() => current?.activeRoomId ?? '');
 
+  // Unggahan gambar/file komposer (state tertunda, sibuk, progres).
+  const uploads = new Uploads();
+  const uploadHooks = { notify: chat.notify, onDone: () => composer?.focus() };
+
   // State UI lokal.
   const emojis = ['👍', '❤️', '😂', '😮', '😢', '🙏', '🔥', '👏'];
   let submitting = $state(false);
@@ -153,11 +158,6 @@
   let editingId = $state('');
   let editText = $state('');
   let reactFor = $state('');
-  let pendingImage = $state('');
-  let uploadingImage = $state(false);
-  let pendingFile = $state<Attachment | null>(null);
-  let uploadingFile = $state(false);
-  let uploadProgress = $state<number | null>(null);
   let searchOpen = $state(false);
   let searchFilters = $state<SearchFilters>(emptySearchFilters());
   let selectedTemplate = $state('');
@@ -242,8 +242,8 @@
     const plan = planSend({
       text: draft.text,
       submitting,
-      pendingImage,
-      pendingFile,
+      pendingImage: uploads.pendingImage,
+      pendingFile: uploads.pendingFile,
       replyToId: replyTo?.id,
       selectedTemplate,
       author,
@@ -269,8 +269,8 @@
       await chat.sendMessage(plan.payload);
       await composer?.setText('');
       replyTo = undefined;
-      pendingImage = '';
-      pendingFile = null;
+      uploads.pendingImage = '';
+      uploads.pendingFile = null;
     } catch (error) { chat.notify(errorText(error), true); }
     finally { submitting = false; composer?.focus(); }
   }
@@ -420,41 +420,12 @@
     await run(() => chat.togglePin(message));
   }
 
-  // Unggahan gambar/file: pola yang sama, beda batas ukuran, fungsi
-  // unggah, dan state tujuan.
-  async function chooseUpload<T>(
-    input: HTMLInputElement,
-    maxBytes: number,
-    tooBig: string,
-    upload: (file: File, onProgress: (pct: number) => void) => Promise<T>,
-    apply: (result: T) => void,
-    setBusy: (busy: boolean) => void,
-  ) {
-    const file = input.files?.[0];
-    input.value = '';
-    if (!file) return;
-    if (file.size > maxBytes) { chat.notify(tooBig, true); return; }
-    setBusy(true);
-    uploadProgress = 0;
-    try {
-      apply(await upload(file, pct => { uploadProgress = pct; }));
-      composer?.focus();
-    } catch (error) { chat.notify(errorText(error), true); }
-    finally { setBusy(false); uploadProgress = null; }
-  }
-
   async function chooseImage() {
-    await chooseUpload(imageInput, 2 * 1024 * 1024, 'Ukuran gambar maksimal 2 MB.',
-      (file, onProgress) => chat.uploadImage(file, onProgress),
-      (url) => { pendingImage = url; },
-      (busy) => { uploadingImage = busy; });
+    await uploads.chooseImage(imageInput, (file, onProgress) => chat.uploadImage(file, onProgress), uploadHooks);
   }
 
   async function chooseFile() {
-    await chooseUpload(fileInput, 10 * 1024 * 1024, 'Ukuran file maksimal 10 MB.',
-      (file, onProgress) => chat.uploadFile(file, onProgress),
-      (att) => { pendingFile = att; },
-      (busy) => { uploadingFile = busy; });
+    await uploads.chooseFile(fileInput, (file, onProgress) => chat.uploadFile(file, onProgress), uploadHooks);
   }
 
   async function toggleSearch() {
@@ -575,8 +546,8 @@
   {#if current?.pendingQuestions?.length}
     <QuestionBanner questions={current.pendingQuestions} onAnswer={(id, answer) => chat.answerQuestion(id, answer).catch(e => chat.notify(errorText(e), true))} />
   {/if}
-  <Composer bind:this={composer} bind:text={draft.text} {submitting} {asking} {voting} {uploadingImage} {uploadingFile} {uploadProgress}
-    {replyTo} replyAuthorName={replyTo ? authorName(replyTo) : ''} {pendingImage} {pendingFile}
+  <Composer bind:this={composer} bind:text={draft.text} {submitting} {asking} {voting} uploadingImage={uploads.uploadingImage} uploadingFile={uploads.uploadingFile} uploadProgress={uploads.progress}
+    {replyTo} replyAuthorName={replyTo ? authorName(replyTo) : ''} pendingImage={uploads.pendingImage} pendingFile={uploads.pendingFile}
     templates={current?.templates ?? []} bind:selectedTemplate
     participants={current?.rooms.find((room) => room.id === current.activeRoomId)?.participants ?? []}
     ownerName={current?.owner.name ?? ''} bind:author
@@ -584,7 +555,7 @@
     onOpenMention={() => { if (current) void openMention(); }}
     onImagePrompt={() => composer?.setText(/^Gambar\s*:/i.test(draft.text) ? draft.text : `Gambar: ${draft.text}`)}
     onUploadImage={() => imageInput.click()} onUploadFile={() => fileInput.click()}
-    onCancelReply={() => replyTo = undefined} onCancelImage={() => pendingImage = ''} onCancelFile={() => pendingFile = null}
+    onCancelReply={() => replyTo = undefined} onCancelImage={() => uploads.pendingImage = ''} onCancelFile={() => uploads.pendingFile = null}
     onSchedule={() => void openSchedule()}
     onDebate={() => void openDebate()}
     onABTest={() => void openABTest()} />
