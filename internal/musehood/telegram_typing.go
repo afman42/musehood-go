@@ -3,6 +3,7 @@ package musehood
 import (
 	"context"
 	"log"
+	"sync/atomic"
 	"time"
 
 	tgbot "github.com/go-telegram/bot"
@@ -15,7 +16,17 @@ import (
 // di chat web. Indikator Telegram kedaluwarsa ±5 detik, jadi kiriman
 // diulang tiap telegramTypingInterval selama pekerjaan belum selesai.
 
-var telegramTypingInterval = 4 * time.Second
+// telegramTypingInterval adalah atomic (nanodetik) karena tes
+// memperkecilnya sementara goroutine typing masih membacanya.
+var telegramTypingInterval atomic.Int64
+
+func init() {
+	telegramTypingInterval.Store(int64(4 * time.Second))
+}
+
+func typingInterval() time.Duration {
+	return time.Duration(telegramTypingInterval.Load())
+}
 
 // telegramSendTyping mengirim satu sendChatAction typing lewat library.
 // Kegagalan hanya dicatat ke log (tanpa token) dan tidak menghentikan
@@ -62,7 +73,7 @@ func (a *App) startTelegramTyping(jobID string) {
 			select {
 			case <-a.ctx.Done():
 				return
-			case <-time.After(telegramTypingInterval):
+			case <-time.After(typingInterval()):
 			}
 		}
 	})

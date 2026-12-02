@@ -87,9 +87,9 @@ func featFixture(t *testing.T) (fixture, *featMock) {
 	mock := &featMock{}
 	server := httptest.NewServer(http.HandlerFunc(mock.handler))
 	t.Cleanup(server.Close)
-	previousBase := telegramBaseURL
-	telegramBaseURL = server.URL
-	t.Cleanup(func() { telegramBaseURL = previousBase })
+	previousBase := telegramBase()
+	telegramBaseURL.Store(server.URL)
+	t.Cleanup(func() { telegramBaseURL.Store(previousBase) })
 	f := setup(t, nil)
 	f.api("POST", "/api/settings", object{"settings": object{
 		"telegramBotToken": "tok-uji", "telegramChatId": "424242", "telegramEnabled": true,

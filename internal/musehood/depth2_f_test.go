@@ -120,9 +120,10 @@ func TestTelegramBridge(t *testing.T) {
 		w.WriteHeader(404)
 	}))
 	defer server.Close()
-	origBase, origTimeout := telegramBaseURL, telegramPollTimeout
-	telegramBaseURL, telegramPollTimeout = server.URL, 1
-	t.Cleanup(func() { telegramBaseURL, telegramPollTimeout = origBase, origTimeout })
+	origBase, origTimeout := telegramBase(), telegramPollTimeout.Load()
+	telegramBaseURL.Store(server.URL)
+	telegramPollTimeout.Store(1)
+	t.Cleanup(func() { telegramBaseURL.Store(origBase); telegramPollTimeout.Store(origTimeout) })
 
 	f := setup(t, nil)
 	f.api("POST", "/api/settings", object{"settings": object{"telegramBotToken": "tok-uji", "telegramChatId": "12345", "telegramEnabled": true}}, 200)

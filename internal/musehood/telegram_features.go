@@ -529,7 +529,7 @@ func (a *App) telegramRunAttachment(plan *telegramAttachmentPlan) {
 		fail("Lampiran gagal diunduh dari Telegram.")
 		return
 	}
-	url := telegramBaseURL + "/file/bot" + plan.token + "/" + file.FilePath
+	url := telegramBase() + "/file/bot" + plan.token + "/" + file.FilePath
 	req, err := http.NewRequestWithContext(ctx, http.MethodGet, url, nil)
 	if err != nil {
 		fail("Lampiran gagal diunduh.")

@@ -75,9 +75,10 @@ func TestTelegramTypingLoop(t *testing.T) {
 	mock := &typingMock{}
 	server := httptest.NewServer(http.HandlerFunc(mock.handler))
 	defer server.Close()
-	previousBase, previousInterval := telegramBaseURL, telegramTypingInterval
-	telegramBaseURL, telegramTypingInterval = server.URL, 20*time.Millisecond
-	defer func() { telegramBaseURL, telegramTypingInterval = previousBase, previousInterval }()
+	previousBase, previousInterval := telegramBase(), telegramTypingInterval.Load()
+	telegramBaseURL.Store(server.URL)
+	telegramTypingInterval.Store(int64(20 * time.Millisecond))
+	defer func() { telegramBaseURL.Store(previousBase); telegramTypingInterval.Store(previousInterval) }()
 
 	f := setup(t, nil)
 	f.api("POST", "/api/settings", object{"settings": object{
@@ -120,9 +121,10 @@ func TestTelegramTypingStops(t *testing.T) {
 	mock := &typingMock{}
 	server := httptest.NewServer(http.HandlerFunc(mock.handler))
 	defer server.Close()
-	previousBase, previousInterval := telegramBaseURL, telegramTypingInterval
-	telegramBaseURL, telegramTypingInterval = server.URL, 20*time.Millisecond
-	defer func() { telegramBaseURL, telegramTypingInterval = previousBase, previousInterval }()
+	previousBase, previousInterval := telegramBase(), telegramTypingInterval.Load()
+	telegramBaseURL.Store(server.URL)
+	telegramTypingInterval.Store(int64(20 * time.Millisecond))
+	defer func() { telegramBaseURL.Store(previousBase); telegramTypingInterval.Store(previousInterval) }()
 
 	f := setup(t, nil)
 	f.api("POST", "/api/settings", object{"settings": object{
@@ -160,9 +162,10 @@ func TestTelegramTypingOnIncomingMessage(t *testing.T) {
 	mock := &typingMock{}
 	server := httptest.NewServer(http.HandlerFunc(mock.handler))
 	defer server.Close()
-	previousBase, previousInterval := telegramBaseURL, telegramTypingInterval
-	telegramBaseURL, telegramTypingInterval = server.URL, 20*time.Millisecond
-	defer func() { telegramBaseURL, telegramTypingInterval = previousBase, previousInterval }()
+	previousBase, previousInterval := telegramBase(), telegramTypingInterval.Load()
+	telegramBaseURL.Store(server.URL)
+	telegramTypingInterval.Store(int64(20 * time.Millisecond))
+	defer func() { telegramBaseURL.Store(previousBase); telegramTypingInterval.Store(previousInterval) }()
 
 	// Gateway menahan balasan sampai dilepas, agar pekerjaan tetap
 	// berjalan saat typing diamati.

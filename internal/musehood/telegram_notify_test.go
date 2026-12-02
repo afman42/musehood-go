@@ -128,9 +128,9 @@ func TestTelegramNotifyEvents(t *testing.T) {
 	mock := &telegramMock{}
 	server := httptest.NewServer(http.HandlerFunc(mock.handler))
 	defer server.Close()
-	previous := telegramBaseURL
-	telegramBaseURL = server.URL
-	defer func() { telegramBaseURL = previous }()
+	previous := telegramBase()
+	telegramBaseURL.Store(server.URL)
+	defer func() { telegramBaseURL.Store(previous) }()
 
 	f := setup(t, nil)
 	const token = "123456789:AAEabcdefghijklmnopqrstuvwxyz123"
@@ -197,9 +197,9 @@ func TestTelegramNotifyDisabled(t *testing.T) {
 	mock := &telegramMock{}
 	server := httptest.NewServer(http.HandlerFunc(mock.handler))
 	defer server.Close()
-	previous := telegramBaseURL
-	telegramBaseURL = server.URL
-	defer func() { telegramBaseURL = previous }()
+	previous := telegramBase()
+	telegramBaseURL.Store(server.URL)
+	defer func() { telegramBaseURL.Store(previous) }()
 
 	f := setup(t, nil)
 	f.api("POST", "/api/settings", object{"settings": object{
@@ -241,9 +241,9 @@ func TestTelegramSendFormattedFallback(t *testing.T) {
 		io.WriteString(w, `{"ok":true,"result":{"message_id":2,"date":1700000000,"chat":{"id":424242,"type":"private"}}}`)
 	}))
 	defer server.Close()
-	previous := telegramBaseURL
-	telegramBaseURL = server.URL
-	defer func() { telegramBaseURL = previous }()
+	previous := telegramBase()
+	telegramBaseURL.Store(server.URL)
+	defer func() { telegramBaseURL.Store(previous) }()
 
 	f := setup(t, nil)
 	f.app.telegramSendFormatted("123456789:AAEabcdefghijklmnopqrstuvwxyz123", "424242", `*Judul* isi\.`)

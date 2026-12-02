@@ -21,6 +21,7 @@ import (
 	"path/filepath"
 	"runtime"
 	"strings"
+	"sync/atomic"
 	"time"
 
 	tgbot "github.com/go-telegram/bot"
@@ -133,18 +134,36 @@ func (a *App) externalMessage(w http.ResponseWriter, r *http.Request) (int, json
 // data.json sebagai penjaga dedup karena pengiriman library bersifat
 // at-least-once.
 
+// telegramBaseURL dan telegramPollTimeout adalah atomics karena tes
+// mengarahkannya ke server lokal sementara goroutine jembatan masih
+// membacanya; var biasa menimbulkan data race pada -race.
 var (
-	telegramBaseURL     = "https://api.telegram.org"
-	telegramPollTimeout = 30 // detik
+	telegramBaseURL     atomic.Value // string
+	telegramPollTimeout atomic.Int64 // detik
 )
+
+func init() {
+	telegramBaseURL.Store("https://api.telegram.org")
+	telegramPollTimeout.Store(30)
+}
+
+// telegramBase mengembalikan base URL Bot API yang berlaku.
+func telegramBase() string {
+	if v := telegramBaseURL.Load(); v != nil {
+		if s, ok := v.(string); ok && s != "" {
+			return s
+		}
+	}
+	return "https://api.telegram.org"
+}
 
 // telegramBot membuat klien library dengan server URL + HTTP client
 // App (transport proxy yang sama) dan handler update jembatan.
 func (a *App) telegramBot(token string) (*tgbot.Bot, error) {
 	return tgbot.New(token,
-		tgbot.WithServerURL(telegramBaseURL),
+		tgbot.WithServerURL(telegramBase()),
 		tgbot.WithSkipGetMe(),
-		tgbot.WithHTTPClient(time.Duration(telegramPollTimeout)*time.Second, a.client),
+		tgbot.WithHTTPClient(time.Duration(telegramPollTimeout.Load())*time.Second, a.client),
 		tgbot.WithErrorsHandler(func(err error) {
 			log.Printf("telegram: %s", telegramErrText(err))
 		}),
