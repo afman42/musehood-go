@@ -13,7 +13,8 @@
   import MessageList from '../../lib/MessageList.svelte';
   import Composer from '../../lib/Composer.svelte';
   import { shortcutAction } from '../../lib/shortcuts';
-  import { parseSlashCommand, slashMessageText, SLASH_HELP_TEXT } from '../../lib/slash';
+  import { SLASH_HELP_TEXT } from '../../lib/slash';
+  import { planSend } from '../../lib/send';
   import { nextRating } from '../../lib/rating';
   import { isNearBottom, highlightMessage, waitForPaint } from '../../lib/scroll';
   import { loadDraft, saveDraft } from '../../lib/draft';
@@ -262,41 +263,36 @@
 
   async function send(event: SubmitEvent) {
     event.preventDefault();
-    if ((!text.trim() && !pendingImage && !pendingFile) || submitting) return;
-    // Perintah /slash (fitur 34): ubah menjadi pesan pemilik biasa.
-    let outgoing = text.trim();
-    if (!pendingImage && !pendingFile) {
-      const parsed = parseSlashCommand(outgoing);
-      if (parsed) {
-        if (parsed.command === 'bantu') {
-          localMessages = [...localMessages, { id: `local-${Date.now()}`, text: SLASH_HELP_TEXT }];
-          await composer?.setText('');
-          await tick();
-          messages?.scrollTo({ top: messages.scrollHeight, behavior: 'smooth' });
-          composer?.focus();
-          return;
-        }
-        const integrator = current?.seats.find((s) => s.code === (current.settings.integratorSeat || 'MUSE')) ?? current?.seats[0];
-        const coder = current?.seats.find((s) => s.rolePreset === 'coder') ?? integrator;
-        const transformed = slashMessageText(parsed, integrator?.name ?? 'Muse', coder?.name ?? integrator?.name ?? 'Muse');
-        if (transformed === null) {
-          chat.notify(`Perintah /${parsed.command} butuh teks sesudahnya. Ketik /bantu untuk daftar perintah.`, true);
-          return;
-        }
-        outgoing = transformed;
-      }
+    // Keputusan kirim (penjaga, /slash, payload) ada di lib/send;
+    // halaman hanya menjalankan efek DOM-nya.
+    const plan = planSend({
+      text,
+      submitting,
+      pendingImage,
+      pendingFile,
+      replyToId: replyTo?.id,
+      selectedTemplate,
+      author,
+      seats: current?.seats ?? [],
+      integratorSeatCode: current?.settings.integratorSeat,
+    });
+    if (plan.kind === 'ignore') return;
+    if (plan.kind === 'localHelp') {
+      localMessages = [...localMessages, { id: `local-${Date.now()}`, text: SLASH_HELP_TEXT }];
+      await composer?.setText('');
+      await tick();
+      messages?.scrollTo({ top: messages.scrollHeight, behavior: 'smooth' });
+      composer?.focus();
+      return;
+    }
+    if (plan.kind === 'needsArg') {
+      chat.notify(`Perintah /${plan.command} butuh teks sesudahnya. Ketik /bantu untuk daftar perintah.`, true);
+      return;
     }
     submitting = true;
     try {
       forceScroll = true;
-      await chat.sendMessage({
-        text: outgoing,
-        ...(replyTo ? { replyTo: replyTo.id } : {}),
-        ...(pendingImage ? { imageUrl: pendingImage } : {}),
-        ...(pendingFile ? { attachment: pendingFile } : {}),
-        ...(selectedTemplate ? { templateId: selectedTemplate } : {}),
-        ...(author ? { author } : {}),
-      });
+      await chat.sendMessage(plan.payload);
       await composer?.setText('');
       replyTo = undefined;
       pendingImage = '';
