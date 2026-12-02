@@ -123,7 +123,7 @@ Kursi gateway dapat bertindak memakai tool saat menjawab. Batas putaran tool per
 
 ### Tool coding proyek
 
-Tool coding bekerja pada **proyek bernama** di folder `projects/<nama>/` di direktori data. Awali argumen dengan baris `project:<nama>` untuk memilih proyek (tanpa itu dipakai proyek `default`); path selalu relatif terhadap folder proyek dan tidak boleh keluar dari folder itu. Semua tool tunduk pada saklar tool utama serta allowlist per kursi dan per ruang; tool eksekusi (`run_build`, `run_tests`, `run_lint`, `format_code`, `run_server`, `allowlist_shell`) juga tunduk pada toggle tool coding.
+Tool coding bekerja pada **proyek bernama** di folder `projects/<nama>/` di direktori data. Awali argumen dengan baris `project:<nama>` untuk memilih proyek (tanpa itu dipakai proyek `default`); path selalu relatif terhadap folder proyek dan tidak boleh keluar dari folder itu. Semua tool tunduk pada saklar tool utama serta allowlist per kursi dan per ruang; tool eksekusi (`run_build`, `run_tests`, `run_lint`, `format_code`, `run_server`, `http_test`, `allowlist_shell`) juga tunduk pada toggle tool coding.
 
 | Tool | Fungsi |
 | --- | --- |
@@ -141,6 +141,7 @@ Tool coding bekerja pada **proyek bernama** di folder `projects/<nama>/` di dire
 | `run_lint` | Lint proyek (go vet + gofmt -l; py_compile + ruff bila ada; eslint hanya bila terpasang di proyek) |
 | `format_code` | Format kode proyek (gofmt; black/prettier bila tersedia) |
 | `run_server` | Dev server proyek sebagai proses latar di 127.0.0.1 (port 4100–4199, satu per proyek; `status`/`stop`) |
+| `http_test` | Uji HTTP ke server proyek yang berjalan dari `run_server`: proses aplikasi mengirim permintaan langsung ke 127.0.0.1 pada port terdaftar proyek itu (metode + path + body opsional, status dan body dikembalikan). Satu-satunya jalur kursi menguji server lokalnya — sandbox `run_shell`/`run_code` tidak punya jaringan ke loopback host dan `fetch_url` menolak alamat privat |
 | `allowlist_shell` | Perintah aman tanpa persetujuan (ls/cat/grep/find tanpa -exec, versi tool, git baca-saja); metakarakter shell ditolak |
 | `git_commit` | `git add -A` + commit di folder proyek — **persetujuan pemilik** (kind `git`) |
 | Panel Git (UI) | Dari **Kerja ruang → Buka panel Git**: pilih proyek, lihat file berubah + diff per file, stage terpilih, commit dengan pesan (tetap menunggu persetujuan pemilik, kebijakan `git_commit` deny menolak), dan log commit. Endpoint: `/api/git/projects`, `/api/git/status`, `/api/git/diff`, `/api/git/log`, `/api/git/stage`, `/api/git/commit` |

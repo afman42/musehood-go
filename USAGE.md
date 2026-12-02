@@ -58,7 +58,7 @@ Semua ada di **Pengaturan grup** (ikon gir). Panel Pengaturan dimuat saat pertam
 | **Aturan awalan shell** | Pengaturan → panel Tool & memori (`settings.shellRules`) | Satu baris per aturan: `awalan=allow\|prompt\|deny` (mis. `git status=allow`, `rm=deny`). Deny menang; awalan terpanjang menang. Allow hanya melewati persetujuan untuk perintah sederhana non-berbahaya; tanpa aturan cocok, shell selalu minta persetujuan. |
 | **Verifikasi lintas-kursi** | Pengaturan → panel Tool & memori (`settings.crossVerifyEnabled`, `settings.verifierSeat`) | Bawaan aktif: tugas kode diverifikasi kursi pemeriksa terpisah (putusan OK/GAGAL dicatat di rollout + catatan balasan). Pilih kursi pemeriksa, atau kosongkan untuk otomatis (kursi peninjau/integrator). Tanpa pemeriksa yang bisa dipakai, verifikasi kursi penulis berlaku dengan catatan jujur. |
 | **Rollout balasan** | Kartu pesan (ringkasan rollout) + `GET /api/rollout?messageId=` / `GET /api/rollouts` | Catatan persisten per balasan: putaran tool, file diubah, pemulihan, verifikasi, alasan berhenti, dan teks replay urutan kejadian. |
-| **Katalog on-demand** | Pengaturan → panel Tool & memori (`settings.onDemandTools`) | Bila aktif, system prompt kursi hanya memuat deskripsi penuh tool inti + daftar nama tool lain; kursi memakai tool `tool_info` untuk membaca deskripsi tool yang dibutuhkan. Hemat token untuk katalog 118 tool. |
+| **Katalog on-demand** | Pengaturan → panel Tool & memori (`settings.onDemandTools`) | Bila aktif, system prompt kursi hanya memuat deskripsi penuh tool inti + daftar nama tool lain; kursi memakai tool `tool_info` untuk membaca deskripsi tool yang dibutuhkan. Hemat token untuk katalog 119 tool. |
 | **Memori durable** | Pengaturan → panel Tool & memori (`settings.memoryEnabled`) | Toggle memori bersama antar-kursi (`memory_recall`/`memory_retain`/`memory_reflect`/`memory_edit`, maks 500 entri). Daftar memori dapat dilihat dan dihapus dari panel yang sama. |
 | **Tool untuk kursi gateway** | Pengaturan (saklar utama) | Mengendalikan semua tool kursi (bawaan aktif). Toggle terpisah **Tool coding (run_code & run_shell)** mengendalikan eksekusi kode/shell di sandbox. |
 | **Skill per kursi** | Pengaturan → Skill aktif | Pilih skill (`SKILL.md`) dari folder lokal, `~/.agents/skills/` (skills.sh), atau `~/.claude/skills/`; badan skill disisipkan ke system prompt kursi. Saklar utama **Skill kursi** mengaktifkan/menonaktifkan semuanya. |
@@ -98,7 +98,7 @@ Sandbox kode: `run_code`, `run_shell`, `eval`, dan `execute` berjalan di bubblew
 
 **Mode cadangan (tanpa bubblewrap):** bila server tidak bisa membuat user namespace (mis. sebagian VPS/container), Musehood Go mendeteksinya otomatis dan menjalankan kode langsung tanpa isolasi bubblewrap — batas waktu/direktori/env tetap sama, tetapi `run_code`/`eval`/`execute`/`run_server` **selalu meminta persetujuanmu** dan hasil tool diberi catatan bahwa sandbox tidak tersedia. Statusnya terlihat di `GET /api/tools` (field `sandbox`). Cara mengaktifkan sandbox penuh di VPS: lihat [docs/deployment.md](docs/deployment.md#sandbox-kode-bubblewrap--mode-cadangan).
 
-## 5. Katalog tool (118 tool bawaan)
+## 5. Katalog tool (119 tool bawaan)
 
 Semua tool tunduk pada saklar tool utama, allowlist per kursi dan per ruang, serta kebijakan per tool. Tool proyek bekerja pada proyek bernama di `projects/<nama>/` — awali argumen dengan baris `project:<nama>` (tanpa itu dipakai proyek `default`); path selalu relatif dan tidak boleh keluar dari folder proyek.
 
@@ -120,6 +120,7 @@ Semua tool tunduk pada saklar tool utama, allowlist per kursi dan per ruang, ser
 | `run_lint` | Lint proyek (go vet + gofmt -l; py_compile + ruff bila ada; eslint bila terpasang) | `project:latihan` |
 | `format_code` | Format kode proyek (gofmt; black/prettier bila tersedia) | `project:latihan` |
 | `run_server` | Dev server proyek sebagai proses latar di 127.0.0.1 (port 4100–4199, satu per proyek) | `start` / `status` / `stop` |
+| `http_test` | Uji HTTP ke server proyek yang berjalan dari `run_server` (hanya port terdaftar proyek itu; curl sandbox dan `fetch_url` tidak bisa menjangkau 127.0.0.1) | `GET /`, `POST /api/echo` + body |
 | `allowlist_shell` | Perintah aman tanpa persetujuan (ls/cat/grep/find tanpa -exec, versi tool, git baca-saja); metakarakter shell ditolak | `ls -la` |
 | `outline` | Daftar fungsi/kelas per file (Go/Python/JS/TS) dengan nomor baris | `project:latihan` |
 | `find_references` | Semua pemakaian simbol (word-boundary) lintas proyek (maks 100) | `Tambah` |
@@ -340,6 +341,6 @@ Panggil `POST /api/autoresearch` dengan `{"project":"latihan","script":"bench.sh
 - [README.md](README.md) — ringkasan, fitur utama, mulai cepat
 - [docs/deployment.md](docs/deployment.md) — instalasi, build, flag CLI, akses domain/IP + port, penyimpanan, Docker
 - [docs/configuration.md](docs/configuration.md) — kursi AI, konfigurasi gateway, statistik pemakaian
-- [docs/features.md](docs/features.md) — fitur percakapan/ruang, referensi lengkap 118 tool
+- [docs/features.md](docs/features.md) — fitur percakapan/ruang, referensi lengkap 119 tool
 - [docs/api.md](docs/api.md) — protokol pekerja Muse dan referensi endpoint HTTP
 - [TESTS.md](TESTS.md) — cakupan pengujian (534 fungsi tes Go `internal/musehood` + 5 `main`, termasuk 8 skenario agen gabungan)
