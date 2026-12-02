@@ -81,7 +81,8 @@
     <button class="secondary-button" type="button" onclick={load}>Segarkan</button>
   </div>
   {#if entries.length}
-    <div class="table-scroll">
+    <!-- svelte-ignore a11y_no_noninteractive_tabindex -- area gulir wajib bisa difokus keyboard (axe scrollable-region-focusable) -->
+    <div class="table-scroll" tabindex="0">
       <table class="stats-table tool-log-table">
         <thead><tr><th>Waktu</th><th>Jenis</th><th>Kursi</th><th>Ruang</th><th>Ringkasan</th><th>Status</th><th>Durasi</th></tr></thead>
         <tbody>
