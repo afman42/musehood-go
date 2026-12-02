@@ -23,7 +23,6 @@ import (
 	"strconv"
 	"strings"
 	"sync"
-	"sync/atomic"
 	"time"
 
 	"github.com/andybalholm/brotli"
@@ -112,17 +111,7 @@ type App struct {
 	// (fitur 7), hanya di memori.
 	breakerMu sync.Mutex
 	breakers  map[string]*circuitBreaker
-	// eventMu dan kawan-kawan adalah penulis log proses (eventlog.go):
-	// file JSONL harian di folder logs/ direktori data. eventLogEnabled
-	// adalah saklarnya (pengaturan eventLogEnabled, nil = aktif),
-	// dibaca atomik agar logEvent aman dari konteks mana pun.
-	eventMu         sync.Mutex
-	eventFile       *os.File
-	eventDay        string
-	eventPart       int
-	eventSize       int64
-	eventSweptDay   string
-	eventLogEnabled atomic.Bool
+	events    eventLogState // penulis log proses JSONL (eventlog.go)
 	// sseMu/sseSubs adalah pelanggan SSE /api/events (sinkronisasi
 	// state realtime); sseLast/ssePending* membatasi laju siaran.
 	sseMu          sync.Mutex
@@ -238,11 +227,7 @@ func New(opts Options) (*App, error) {
 			return nil
 		}},
 	}
-	// Log proses (eventlog.go): saklar dari pengaturan, sapu file lama,
-	// catat peristiwa mulai.
-	a.eventLogEnabled.Store(d.Settings.eventLogOn())
-	sweepEventLogs(a.eventLogDir(), time.Now())
-	a.logEvent(eventLogEntry{Kind: "system", Summary: "server mulai (versi " + opts.Version + ")"})
+	a.initEventLog(opts.Version)
 	for _, host := range strings.Split(opts.TrustedHosts, ",") {
 		host = strings.TrimSpace(host)
 		switch {
@@ -351,8 +336,7 @@ func (a *App) Close() {
 	a.stopAllProjectServers()
 	a.wg.Wait()
 	a.client.CloseIdleConnections()
-	a.logEvent(eventLogEntry{Kind: "system", Summary: "server berhenti"})
-	a.closeEventLog()
+	a.shutdownEventLog()
 }
 
 // gatewayTransport mengklon transport bawaan (proxy dari env, timeout

@@ -9,6 +9,8 @@ import (
 	"sort"
 	"strconv"
 	"strings"
+	"sync"
+	"sync/atomic"
 	"time"
 )
 
@@ -60,6 +62,64 @@ type eventLogEntry struct {
 
 func boolPtr(v bool) *bool { return &v }
 
+// eventLogState adalah keadaan penulis log proses (satu-satunya field
+// log proses di App, agar file inti tidak membesar).
+type eventLogState struct {
+	mu       sync.Mutex
+	file     *os.File
+	day      string
+	part     int
+	size     int64
+	sweptDay string
+	enabled  atomic.Bool
+}
+
+// initEventLog menyalakan saklar dari pengaturan, menyapu file lama,
+// dan mencatat peristiwa mulai server.
+func (a *App) initEventLog(version string) {
+	a.events.enabled.Store(a.data.Settings.eventLogOn())
+	sweepEventLogs(a.eventLogDir(), time.Now())
+	a.logEvent(eventLogEntry{Kind: "system", Summary: "server mulai (versi " + version + ")"})
+}
+
+// shutdownEventLog mencatat peristiwa berhenti lalu menutup file log.
+func (a *App) shutdownEventLog() {
+	a.logEvent(eventLogEntry{Kind: "system", Summary: "server berhenti"})
+	a.closeEventLog()
+}
+
+// logToolEvent mencatat satu pemakaian tool ke log proses.
+func (a *App) logToolEvent(s seat, room, name, arg, result string, duration time.Duration) {
+	a.logEvent(eventLogEntry{
+		Kind: "tool", SeatCode: s.Code, SeatName: s.Name, Room: room,
+		Summary: "tool " + name + ": " + truncateRunes(redactToolArg(name, arg), 200),
+		OK:      boolPtr(toolResultOK(result)), DurationMs: duration.Milliseconds(),
+		Detail: map[string]any{"tool": name},
+	})
+}
+
+// logApprovalEvent mencatat satu keputusan persetujuan ke log proses.
+func (a *App) logApprovalEvent(req *approval, approved bool) {
+	verdict := "ditolak"
+	if approved {
+		verdict = "disetujui"
+	}
+	a.logEvent(eventLogEntry{
+		Kind: "approval", SeatCode: req.SeatCode, SeatName: req.SeatName, OK: boolPtr(approved),
+		Summary: "persetujuan " + req.Kind + " untuk " + req.SeatName + ": " + verdict,
+		Detail:  map[string]any{"approvalKind": req.Kind, "detail": truncateRunes(req.Detail, 300)},
+	})
+}
+
+// applyEventLogEnabled menerapkan patch saklar log proses ke data
+// berikutnya (dipanggil updateSettingsLocked).
+func applyEventLogEnabled(next *data, patch *bool) {
+	if patch != nil {
+		enabled := *patch
+		next.Settings.EventLogEnabled = &enabled
+	}
+}
+
 // eventLogOn melaporkan apakah log proses boleh ditulis menurut
 // pengaturan (nil = aktif).
 func (s settings) eventLogOn() bool {
@@ -75,7 +135,7 @@ func (a *App) eventLogDir() string {
 // memegang a.mu (mutex sendiri) dan dari goroutine mana pun. Entri
 // disensor dan dipotong sebelum ditulis; error tulis ditelan.
 func (a *App) logEvent(entry eventLogEntry) {
-	if !a.eventLogEnabled.Load() {
+	if !a.events.enabled.Load() {
 		return
 	}
 	nowTime := time.Now()
@@ -94,28 +154,28 @@ func (a *App) logEvent(entry eventLogEntry) {
 	}
 	raw = append(raw, '\n')
 
-	a.eventMu.Lock()
-	defer a.eventMu.Unlock()
+	a.events.mu.Lock()
+	defer a.events.mu.Unlock()
 	day := nowTime.Format("2006-01-02")
-	if a.eventFile == nil || a.eventDay != day || a.eventSize >= eventLogMaxBytes {
+	if a.events.file == nil || a.events.day != day || a.events.size >= eventLogMaxBytes {
 		if err := a.openEventFileLocked(day); err != nil {
 			return
 		}
 	}
-	n, err := a.eventFile.Write(raw)
+	n, err := a.events.file.Write(raw)
 	if err != nil {
 		return
 	}
-	a.eventSize += int64(n)
+	a.events.size += int64(n)
 }
 
 // openEventFileLocked membuka file log untuk hari itu pada bagian yang
 // tepat: lanjutkan bagian terakhir bila masih di bawah batas ukuran,
 // mulai bagian baru bila sudah penuh. Pemanggil memegang eventMu.
 func (a *App) openEventFileLocked(day string) error {
-	if a.eventFile != nil {
-		_ = a.eventFile.Close()
-		a.eventFile = nil
+	if a.events.file != nil {
+		_ = a.events.file.Close()
+		a.events.file = nil
 	}
 	dir := a.eventLogDir()
 	if err := os.MkdirAll(dir, 0o700); err != nil {
@@ -130,16 +190,16 @@ func (a *App) openEventFileLocked(day string) error {
 			if err != nil {
 				return err
 			}
-			a.eventFile = f
-			a.eventDay = day
-			a.eventPart = part
+			a.events.file = f
+			a.events.day = day
+			a.events.part = part
 			if err == nil && info != nil {
-				a.eventSize = info.Size()
+				a.events.size = info.Size()
 			} else {
-				a.eventSize = 0
+				a.events.size = 0
 			}
-			if a.eventSweptDay != day {
-				a.eventSweptDay = day
+			if a.events.sweptDay != day {
+				a.events.sweptDay = day
 				sweepEventLogs(dir, time.Now())
 			}
 			return nil
@@ -181,11 +241,11 @@ func sweepEventLogs(dir string, nowTime time.Time) {
 
 // closeEventLog menutup file log yang terbuka (dipanggil saat Close).
 func (a *App) closeEventLog() {
-	a.eventMu.Lock()
-	defer a.eventMu.Unlock()
-	if a.eventFile != nil {
-		_ = a.eventFile.Close()
-		a.eventFile = nil
+	a.events.mu.Lock()
+	defer a.events.mu.Unlock()
+	if a.events.file != nil {
+		_ = a.events.file.Close()
+		a.events.file = nil
 	}
 }
 

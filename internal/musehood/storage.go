@@ -57,8 +57,15 @@ func (a *App) persistLocked(d data) error {
 	// fungsi ini, jadi hook di sini mencakup pesan, job, settings,
 	// dan tool sekaligus.
 	a.broadcastEvent("state", d.ActiveRoomID)
+	var err error
 	if a.store != nil {
-		return a.store.save(d)
+		err = a.store.save(d)
+	} else {
+		err = writeJSONFile(filepath.Join(a.dir, "data.json"), d)
 	}
-	return writeJSONFile(filepath.Join(a.dir, "data.json"), d)
+	if err == nil {
+		// Saklar log proses mengikuti pengaturan yang baru tersimpan.
+		a.events.enabled.Store(d.Settings.eventLogOn())
+	}
+	return err
 }
