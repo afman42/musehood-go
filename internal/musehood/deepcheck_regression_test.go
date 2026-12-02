@@ -112,6 +112,8 @@ func TestLocalForwardProxyConnect(t *testing.T) {
 }
 
 func TestTestModelsMenampilkanErrorGatewayAsli(t *testing.T) {
+	// Gateway 503: percepat backoff reconnect agar tes tidak menunggu 52 dtk.
+	fastRetry(t)
 	f := setup(t, func(w http.ResponseWriter, r *http.Request) {
 		if r.URL.Path == "/v1/models" {
 			_, _ = io.WriteString(w, `{"data":[{"id":"meledak"}]}`)

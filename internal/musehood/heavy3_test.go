@@ -177,6 +177,9 @@ func TestHeavy3CombinedDepthScenario(t *testing.T) {
 // gagal (HTTP 500) -> delegasi berstatus failed dengan pesan jelas,
 // tidak menggantung.
 func TestHeavy3HubDelegateGatewayDown(t *testing.T) {
+	// Gateway selalu 500: tanpa fastRetry, backoff reconnect
+	// (2+5+15+30 dtk) melewati batas tunggu tes ini.
+	fastRetry(t)
 	f := setup(t, func(w http.ResponseWriter, r *http.Request) {
 		if r.Method+" "+r.URL.Path == "POST /v1/chat/completions" {
 			w.WriteHeader(500)

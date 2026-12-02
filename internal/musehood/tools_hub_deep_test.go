@@ -115,6 +115,9 @@ func TestHubDelegationCompletes(t *testing.T) {
 }
 
 func TestHubDelegationFailureReported(t *testing.T) {
+	// Gateway selalu 500: tanpa fastRetry, backoff reconnect
+	// (2+5+15+30 dtk) melewati batas tunggu tes ini.
+	fastRetry(t)
 	f := setup(t, func(w http.ResponseWriter, r *http.Request) {
 		if r.Method+" "+r.URL.Path == "POST /v1/chat/completions" {
 			http.Error(w, "gateway meledak", 500)

@@ -220,6 +220,8 @@ func TestContractSkillInstallShape(t *testing.T) {
 }
 
 func TestContractHealthAndLatencyShape(t *testing.T) {
+	// Model "gagal" selalu 500: percepat backoff reconnect.
+	fastRetry(t)
 	delays := map[string]time.Duration{"lambat": 90 * time.Millisecond, "cepat": 5 * time.Millisecond}
 	extra := func(w http.ResponseWriter, r *http.Request) {
 		switch r.Method + " " + r.URL.Path {
