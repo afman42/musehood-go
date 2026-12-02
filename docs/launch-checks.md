@@ -17,8 +17,14 @@ Pemeriksaan 30 Nov 2026 (skill launch-tips: 25 item di balik halaman, disesuaika
 
 - **Batas belanja provider**: kini di aplikasi — tiap provider terdaftar punya `dailyLimitUsd` (form provider di Pengaturan); biaya hari ini dihitung dari token tercatat × harga token provider dan panggilan model baru ditolak bila batas tercapai (`spendlimit.go`). Jujur: panggilan streaming tidak mencatat token, jadi biayanya tidak ikut terhitung; alert di dashboard provider tetap pilihan Arman.
 - **2FA aplikasi**: TOTP RFC 6238 sebagai faktor kedua di atas PIN (Pengaturan → Keamanan; secret ditampilkan sekali untuk entri manual, tanpa QR). 2FA akun GitHub/hosting tetap di dashboard masing-masing.
-- **Monitoring eksternal**: endpoint publik `GET /healthz` (hanya `{status, version}`, tanpa PIN) siap di-ping layanan uptime mana pun; pilihan layanannya tetap di Arman. Watchdog lokal (heartbeat restore-units) tetap berjalan.
+- **Monitoring eksternal**: endpoint publik `GET /healthz` (hanya `{status, version}`, tanpa PIN) siap di-ping layanan uptime mana pun; pilihan layanannya tetap di Arman. Watchdog lokal tetap berjalan (kini pemeriksaan tiap 5 menit — lihat catatan 2 Des di bawah).
 - **Backup terjadwal**: otomatis harian ke folder `backups/` di samping data (isi sama dengan `GET /api/backup`, rahasia dikosongkan), 7 berkas terakhir dipertahankan; saklar di Pengaturan → Cadangan (`autoBackupEnabled`, bawaan aktif). Uji restore berkala tetap manual.
+
+## Diperbarui 2 Des 2026 (review menyeluruh + rilis v1.12.16–v1.12.17)
+
+- **Watchdog autostart**: pemeriksaan tiap 5 menit menjalankan `restore-units.sh` lalu memverifikasi `GET /healthz` dan `getMe` bot Telegram; diam bila sehat, melapor hanya bila memulihkan sesuatu atau gagal (detail di `docs/deployment.md`). Teruji memulihkan service sesudah VM berganti.
+- **Review menyeluruh 2 Des 2026** (`docs/review-2026-12-02.md`): 11 temuan diperbaiki + tes regresi dan dirilis di v1.12.17 — data race var Telegram, arsip skill tanpa batas total dekompresi (zip bomb), clone repo skill tanpa penjaga SSRF, `http_test`/`run_server` yang bisa diarahkan ke port aplikasi sendiri, pemakaian ulang kode TOTP, backup otomatis tidak atomik, diff panel Git merusak UTF-8, indeks langkah Telegram, daftar notifikasi frontend tanpa batas, dan 2 perbaikan tes. Suite penuh hijau sesudahnya (636 + 5 tes Go, coverage 82,5%, govulncheck 0, unit 108, component 52, E2E semua PASS).
+- **Tool `http_test`** (v1.12.16): kursi menguji server proyeknya sendiri hanya pada port terdaftar `run_server`; penjaga SSRF dan isolasi sandbox tidak berubah.
 
 ## Menunggu Arman (tidak bisa dari kode)
 
