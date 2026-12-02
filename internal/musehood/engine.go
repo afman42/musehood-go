@@ -155,6 +155,11 @@ func (a *App) submitLocked(text, replyTo, imageURL string, att *attachment, room
 		"room": r.Name,
 		"text": truncateRunes(text, 1000),
 	})
+	a.logEvent(eventLogEntry{
+		Kind: "message", Room: r.Name,
+		Summary: "pesan diterima: " + truncateRunes(text, 200),
+		Detail:  map[string]any{"author": authorName, "jobKind": kind, "steps": len(steps)},
+	})
 	a.advanceLocked(j)
 	return j, nil
 }
@@ -797,8 +802,18 @@ func (a *App) runLocked(j *job, s *step, member seat, m *message, worker bool, r
 	// tool yang butuh konteks ruang (spawn_subagent).
 	ctx = context.WithValue(ctx, toolRunInfoKey{}, toolRunInfo{JobID: j.ID, RoomID: j.RoomID})
 	a.running[j] = cancel
+	roomName := ""
+	if r := a.data.findRoom(j.RoomID); r != nil {
+		roomName = r.Name
+	}
 	a.wg.Go(func() {
 		defer cancel()
+		started := time.Now()
+		a.logEvent(eventLogEntry{
+			Kind: "seat", SeatCode: member.Code, SeatName: member.Name, Room: roomName,
+			Summary: "kursi " + member.Name + " mulai (" + s.Kind + ")",
+			Detail:  map[string]any{"jobId": j.ID, "stepKind": s.Kind},
+		})
 		reply, err := run(ctx)
 		// Koreksi otomatis (fitur 25): kursi peninjau memeriksa balasan
 		// gateway sebelum disimpan final. Dilakukan di luar mutex
@@ -880,6 +895,16 @@ func (a *App) runLocked(j *job, s *step, member seat, m *message, worker bool, r
 			}
 		}
 		a.finishStepLocked(j, s, m)
+		ok := m.Error == ""
+		summary := "kursi " + member.Name + " selesai"
+		if !ok {
+			summary = "kursi " + member.Name + " gagal: " + truncateRunes(m.Error, 200)
+		}
+		a.logEvent(eventLogEntry{
+			Kind: "seat", SeatCode: member.Code, SeatName: member.Name, Room: roomName,
+			Summary: summary, OK: boolPtr(ok), DurationMs: time.Since(started).Milliseconds(),
+			Detail: map[string]any{"jobId": j.ID, "stepKind": s.Kind, "tools": len(m.ToolsUsed)},
+		})
 		a.advanceLocked(j)
 	})
 }

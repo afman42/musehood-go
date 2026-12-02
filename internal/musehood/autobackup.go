@@ -106,7 +106,14 @@ func (a *App) writeAutoBackup() error {
 		_ = os.Remove(tmp)
 		return err
 	}
-	return rotateBackups(dir, autoBackupKeep)
+	if err := rotateBackups(dir, autoBackupKeep); err != nil {
+		return err
+	}
+	a.logEvent(eventLogEntry{
+		Kind: "backup", OK: boolPtr(true),
+		Summary: "backup otomatis ditulis: " + name,
+	})
+	return nil
 }
 
 // autoBackupLoop memeriksa tiap jam apakah cadangan otomatis jatuh
@@ -123,6 +130,10 @@ func (a *App) autoBackupLoop() {
 		if autoBackupDue(filepath.Join(a.dir, "backups"), time.Now()) {
 			if err := a.writeAutoBackup(); err != nil {
 				log.Print("Backup otomatis gagal. Periksa penyimpanan lokal.")
+				a.logEvent(eventLogEntry{
+					Kind: "backup", OK: boolPtr(false),
+					Summary: "backup otomatis gagal: " + err.Error(),
+				})
 			}
 		}
 	}

@@ -215,11 +215,21 @@ func (a *App) runGatewayAttempts(ctx context.Context, target string, attempt fun
 			a.breakerRecord(key, err)
 		}
 	}
+	started := time.Now()
+	attempts := 0
 	var last gatewayAttempt
 	for try := 0; try <= len(retryDelays); try++ {
 		if try > 0 {
 			delay := retryDelay(try, last.retryAfter)
 			log.Printf("gateway %s gagal sementara (%v); reconnect percobaan %d sesudah %s", target, last.err, try, delay)
+			if !bypassBreaker {
+				a.logEvent(eventLogEntry{
+					Kind:    "provider_retry",
+					Summary: fmt.Sprintf("gateway %s gagal sementara; reconnect percobaan %d sesudah %s", key, try, delay),
+					OK:      boolPtr(false),
+					Detail:  map[string]any{"host": key, "attempt": try, "delayMs": delay.Milliseconds(), "status": last.status, "error": fmt.Sprint(last.err)},
+				})
+			}
 			select {
 			case <-ctx.Done():
 				record(ctx.Err())
@@ -227,12 +237,25 @@ func (a *App) runGatewayAttempts(ctx context.Context, target string, attempt fun
 			case <-time.After(delay):
 			}
 		}
+		attempts++
 		last = attempt()
 		if last.err == nil || !countedGatewayFailure(last.err) {
 			break
 		}
 	}
 	record(last.err)
+	if !bypassBreaker {
+		ok := last.err == nil
+		summary := "gateway " + key + " selesai"
+		if !ok {
+			summary = "gateway " + key + " gagal: " + fmt.Sprint(last.err)
+		}
+		a.logEvent(eventLogEntry{
+			Kind: "provider", Summary: summary, OK: boolPtr(ok),
+			DurationMs: time.Since(started).Milliseconds(),
+			Detail:     map[string]any{"host": key, "attempts": attempts, "status": last.status},
+		})
+	}
 	return last.raw, last.err
 }
 

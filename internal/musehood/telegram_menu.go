@@ -268,6 +268,10 @@ func telegramHelpText() string {
 // telegramSendMenu mengirim pesan menu (MarkdownV2 + keyboard); bila
 // Telegram menolak formatnya, kirim ulang sebagai teks polos.
 func (a *App) telegramSendMenu(token, chatID, text string, markup models.ReplyMarkup) {
+	a.logEvent(eventLogEntry{
+		Kind: "telegram", OK: boolPtr(true),
+		Summary: "balasan menu Telegram: " + truncateRunes(unescapeMarkdownV2(text), 200),
+	})
 	if a.telegramPostMarkup(token, chatID, text, "MarkdownV2", markup) {
 		return
 	}

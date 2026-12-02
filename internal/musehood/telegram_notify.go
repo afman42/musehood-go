@@ -29,6 +29,10 @@ func (a *App) notifyTelegramText(cfg settings, text string) {
 	if !telegramNotifyOn(cfg) {
 		return
 	}
+	a.logEvent(eventLogEntry{
+		Kind: "telegram", OK: boolPtr(true),
+		Summary: "notifikasi Telegram: " + truncateRunes(unescapeMarkdownV2(text), 200),
+	})
 	token, chatID := cfg.TelegramBotToken, cfg.TelegramChatID
 	a.wg.Go(func() {
 		for _, chunk := range splitTelegramText(text, 4000) {

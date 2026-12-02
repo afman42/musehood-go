@@ -222,6 +222,11 @@ func (a *App) gitStage(ctx context.Context, project string, files []string) (int
 	if err != nil {
 		return 0, nil, err
 	}
+	a.logEvent(eventLogEntry{
+		Kind: "git", OK: boolPtr(true),
+		Summary: fmt.Sprintf("git stage %d berkas di proyek %s", len(files), project),
+		Detail:  map[string]any{"project": project, "files": len(files)},
+	})
 	return 200, mustJSON(map[string]any{"project": project, "branch": a.gitBranch(ctx, dir), "files": status}), nil
 }
 
@@ -255,6 +260,11 @@ func (a *App) gitCommitUI(ctx context.Context, project, message string) (int, js
 		return 0, nil, problem(500, "git commit gagal: "+strings.TrimSpace(out))
 	}
 	hash, _ := a.runProjectGit(ctx, dir, "rev-parse", "--short", "HEAD")
+	a.logEvent(eventLogEntry{
+		Kind: "git", OK: boolPtr(true),
+		Summary: "git commit di proyek " + project + ": " + truncateRunes(message, 200),
+		Detail:  map[string]any{"project": project, "hash": strings.TrimSpace(hash), "files": len(stagedFiles)},
+	})
 	return 200, mustJSON(map[string]any{"project": project, "hash": strings.TrimSpace(hash), "message": message, "files": len(stagedFiles)}), nil
 }
 

@@ -385,9 +385,19 @@ func (a *App) runSchedulesLocked() {
 		}
 		// Jatuh tempo: kirim sebagai pesan pemilik di ruangnya.
 		if _, err := a.submitLocked(s.Text, "", "", nil, s.RoomID, "", false); err != nil {
+			a.logEvent(eventLogEntry{
+				Kind: "schedule", OK: boolPtr(false),
+				Summary: "jadwal gagal terkirim: " + truncateRunes(s.Text, 200),
+				Detail:  map[string]any{"scheduleId": s.ID, "error": err.Error()},
+			})
 			kept = append(kept, s) // coba lagi pada tick berikutnya
 			continue
 		}
+		a.logEvent(eventLogEntry{
+			Kind: "schedule", OK: boolPtr(true),
+			Summary: "jadwal terkirim: " + truncateRunes(s.Text, 200),
+			Detail:  map[string]any{"scheduleId": s.ID},
+		})
 		changed = true
 		s.LastSentAt = now()
 		if s.Recur == "" && strings.TrimSpace(s.Repeat) == "" {

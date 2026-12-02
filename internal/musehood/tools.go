@@ -686,14 +686,21 @@ func (a *App) recordToolLog(ctx context.Context, s seat, name, arg, result strin
 	if r := a.data.findRoom(toolRunInfoFrom(ctx).RoomID); r != nil {
 		room = r.Name
 	}
+	ok := toolResultOK(result)
 	a.data.ToolLog = append(a.data.ToolLog, toolLogEntry{
 		Time: now(), SeatCode: s.Code, SeatName: s.Name, Room: room, Tool: name,
-		Arg: truncateRunes(redactToolArg(name, arg), 200), OK: toolResultOK(result),
+		Arg: truncateRunes(redactToolArg(name, arg), 200), OK: ok,
 		DurationMs: duration.Milliseconds(),
 	})
 	if len(a.data.ToolLog) > maxToolLogEntries {
 		a.data.ToolLog = a.data.ToolLog[len(a.data.ToolLog)-maxToolLogEntries:]
 	}
+	a.logEvent(eventLogEntry{
+		Kind: "tool", SeatCode: s.Code, SeatName: s.Name, Room: room,
+		Summary: "tool " + name + ": " + truncateRunes(redactToolArg(name, arg), 200),
+		OK:      boolPtr(ok), DurationMs: duration.Milliseconds(),
+		Detail: map[string]any{"tool": name},
+	})
 }
 
 func (a *App) runToolInner(ctx context.Context, cfg settings, s seat, name, arg string, code bool) (string, string) {
@@ -1484,6 +1491,15 @@ func (a *App) decideApproval(id string, approved bool) bool {
 	case approval.done <- approved:
 	default:
 	}
+	verdict := "ditolak"
+	if approved {
+		verdict = "disetujui"
+	}
+	a.logEvent(eventLogEntry{
+		Kind: "approval", SeatCode: approval.SeatCode, SeatName: approval.SeatName, OK: boolPtr(approved),
+		Summary: "persetujuan " + approval.Kind + " untuk " + approval.SeatName + ": " + verdict,
+		Detail:  map[string]any{"approvalKind": approval.Kind, "detail": truncateRunes(approval.Detail, 300)},
+	})
 	return true
 }
 
