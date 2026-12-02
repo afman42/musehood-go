@@ -2,6 +2,7 @@
   import { onMount, tick } from 'svelte';
   import Toast from '../../lib/Toast.svelte';
   import LoginScreen from '../../lib/LoginScreen.svelte';
+  import GroupHeader from '../../lib/GroupHeader.svelte';
   import RoomBar from '../../lib/RoomBar.svelte';
   import RoomWorkPanel from '../../lib/RoomWorkPanel.svelte';
   import SearchBar from '../../lib/SearchBar.svelte';
@@ -589,29 +590,17 @@
   <LoginScreen onLogin={(pin, totp) => chat.login(pin, totp)} notify={chat.notify} />
 {:else}
 <main class="app">
-  <header class="group-header">
-    <img id="groupAvatar" class="group-avatar" src={current?.group.avatar ?? '/avatars/group.svg'} alt={current ? `Foto grup ${current.group.name}` : 'Foto grup'} width="42" height="42">
-    <div class="group-heading">
-      <h1 id="groupName" title={current?.group.name ?? 'Musehood'}>{current?.group.name ?? 'Musehood'}</h1>
-      <p id="groupSubtitle">{current ? `Pemilik ${current.owner.name} - Admin ${current.seats[0].name} - Hadir ${current.presence.present}/${current.presence.total}` : 'Menghubungkan grup…'}</p>
-    </div>
-    <div class="header-actions">
-      <button id="searchToggle" class="icon-button" type="button" aria-label="Cari pesan" title="Cari pesan" onclick={toggleSearch}>
-        <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="10.5" cy="10.5" r="6.5"/><path d="m15.5 15.5 5 5"/></svg>
-      </button>
-      <button id="darkToggle" class="icon-button" type="button" aria-label="Mode gelap" title="Mode gelap/terang" onclick={() => chat.toggleTheme().catch(e => chat.notify(errorText(e), true))}>
-        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M20 13.5A8.5 8.5 0 0 1 10.5 4 8.5 8.5 0 1 0 20 13.5Z"/></svg>
-      </button>
-      <button id="openSettings" class="icon-button" type="button" aria-label="Pengaturan grup" title="Pengaturan grup" aria-busy={loadingDialog === 'Pengaturan'} onclick={() => void openSettings()}>
-        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="m9.7 3-.6 2.2-2 .9L5 5.5 2.8 9.3l1.6 1.6v2.2l-1.6 1.6L5 18.5l2.1-.6 2 .9.6 2.2h4.6l.6-2.2 2-.9 2.1.6 2.2-3.8-1.6-1.6v-2.2l1.6-1.6L19 5.5l-2.1.6-2-.9L14.3 3Z"/><circle cx="12" cy="12" r="3.2"/></svg>
-      </button>
-      {#if current?.settings.hasPin}
-        <button id="lockApp" class="icon-button" type="button" aria-label="Kunci aplikasi" title="Kunci aplikasi" onclick={() => chat.logout().catch(e => chat.notify(errorText(e), true))}>
-          <svg viewBox="0 0 24 24" aria-hidden="true"><rect x="5" y="11" width="14" height="9" rx="2"/><path d="M8 11V7a4 4 0 0 1 8 0v4"/><circle cx="12" cy="15.5" r="1.6"/></svg>
-        </button>
-      {/if}
-    </div>
-  </header>
+  <GroupHeader
+    avatar={current?.group.avatar ?? '/avatars/group.svg'}
+    avatarAlt={current ? `Foto grup ${current.group.name}` : 'Foto grup'}
+    name={current?.group.name ?? 'Musehood'}
+    subtitle={current ? `Pemilik ${current.owner.name} - Admin ${current.seats[0].name} - Hadir ${current.presence.present}/${current.presence.total}` : 'Menghubungkan grup…'}
+    hasPin={Boolean(current?.settings.hasPin)}
+    settingsBusy={loadingDialog === 'Pengaturan'}
+    onSearch={toggleSearch}
+    onToggleTheme={() => chat.toggleTheme().catch(e => chat.notify(errorText(e), true))}
+    onOpenSettings={() => void openSettings()}
+    onLock={() => chat.logout().catch(e => chat.notify(errorText(e), true))} />
   {#if current && current.rooms.length > 0}
     <RoomBar rooms={current.rooms} activeRoomId={current.activeRoomId} onSwitch={switchRoom} onAdd={() => void openRoomDialog()} onSummarize={() => chat.summarizeRoom().catch((e) => chat.notify(errorText(e), true))} onTogglePin={(room) => chat.toggleRoomPin(room).catch((e) => chat.notify(errorText(e), true))} />
     {@const workRoom = current.rooms.find((room) => room.id === current.activeRoomId)}
