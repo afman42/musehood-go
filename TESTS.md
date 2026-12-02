@@ -962,5 +962,11 @@ pada area gulir tabel log, diperbaiki dengan `tabindex="0"` +
 `svelte-ignore` seperti pola `.question-text`, lalu hijau).
 Bukti manual: binary uji dengan `-data-dir` sementara menulis
 `logs/events-2026-12-02.jsonl` dan endpoint mengembalikan entrinya.
-Binary produksi v1.12.18 dipulihkan persis sesudah E2E (sha256
-sama), healthz tetap v1.12.18. Belum push/rilis/deploy.
+- Validasi rilis v1.12.19: `go test ./...` hijau (650 + 5 tes),
+  coverage 82,7% (total; paket internal 82,6%), `go vet`/`gofmt`
+  bersih, ratchet lolos (≥81,8%), `govulncheck` 0; frontend
+  svelte-check 0 error, unit 108, component 52, suite E2E semua
+  PASS (live-e2e 49, inti 21, Pengaturan 20, Aksi Pesan 10,
+  Markdown 11, Depth 23, Depth Settings 10, Health 10, Mobile UI
+  26, Mobile Input 15, PIN Lock 11, Chains 10, a11y 20 + 18);
+  build multi-arch 40 arsip (84 asset rilis).
