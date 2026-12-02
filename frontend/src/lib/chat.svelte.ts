@@ -130,6 +130,13 @@ export function createChat(hooks: ChatHooks = {}) {
       notificationsPrimed = true;
       return;
     }
+    // Buang id pesan yang sudah tidak ada di state (terhapus) agar
+    // set tidak tumbuh tanpa batas selama halaman hidup. State
+    // memuat semua pesan, jadi id yang hilang tidak akan kembali.
+    if (notifiedIds.size > completed.length) {
+      const present = new Set(completed.map(m => m.id));
+      for (const id of notifiedIds) if (!present.has(id)) notifiedIds.delete(id);
+    }
     for (const m of completed) {
       if (notifiedIds.has(m.id)) continue;
       notifiedIds.add(m.id);

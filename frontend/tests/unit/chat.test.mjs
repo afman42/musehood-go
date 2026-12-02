@@ -529,6 +529,32 @@ test('maybeNotify: hanya saat tab tersembunyi + izin granted + toggle aktif', as
   }
 });
 
+test('maybeNotify: id pesan terhapus dibuang dari notifiedIds', async () => {
+  stubFetch();
+  const shown = stubNotifyEnv();
+  const seatDone = (id, text) => ({ id, authorType: 'seat', seat: 'M01', status: 'completed', text });
+  stateBody.messages = [seatDone('p1', 'lama')];
+  const chat = createChat({});
+  await chat.refresh(); // priming
+  globalThis.document.hidden = true;
+  try {
+    stateBody.messages = [seatDone('p1', 'lama'), seatDone('p2', 'baru')];
+    await chat.refresh();
+    assert.equal(shown.length, 1);
+    // p2 terhapus dari state: id-nya dibuang dari set (pruning).
+    stateBody.messages = [seatDone('p1', 'lama')];
+    await chat.refresh();
+    assert.equal(shown.length, 1);
+    // p2 muncul lagi (mis. sesudah restore): dinotifikasi ulang
+    // karena id-nya sudah tidak diingat.
+    stateBody.messages = [seatDone('p1', 'lama'), seatDone('p2', 'baru')];
+    await chat.refresh();
+    assert.equal(shown.length, 2);
+  } finally {
+    globalThis.document.hidden = false;
+  }
+});
+
 test('notificationsEnabled + seenCount/unreadCount membaca localStorage', () => {
   stubNotifyEnv();
   assert.equal(notificationsEnabled(), true);
