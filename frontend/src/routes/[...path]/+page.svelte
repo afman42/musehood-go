@@ -17,7 +17,7 @@
   import { planSend } from '../../lib/send';
   import { nextRating } from '../../lib/rating';
   import { isNearBottom, highlightMessage, waitForPaint } from '../../lib/scroll';
-  import { loadDraft, saveDraft } from '../../lib/draft';
+  import { createDraftSync } from '../../lib/draft.svelte';
   import { messageAuthorName } from '../../lib/format';
   import { DialogLoading, openLazyDialog, prefetchDialogs } from '../../lib/dialogs.svelte';
   import { startViewportSync } from '../../lib/viewport';
@@ -91,7 +91,7 @@
   async function openSchedule() {
     await openLazyDialog(dialogLoading, 'Jadwal',
       async () => { ScheduleDialog ??= (await import('../../lib/ScheduleDialog.svelte')).default; },
-      () => { scheduleDialog?.open(text); });
+      () => { scheduleDialog?.open(draft.text); });
   }
 
   async function openDebate() {
@@ -140,9 +140,12 @@
   });
   const current = $derived(chat.current);
 
+  // Draft otomatis per ruang (muat saat ruang berganti, simpan saat
+  // teks berubah) — lihat lib/draft.svelte.
+  const draft = createDraftSync(() => current?.activeRoomId ?? '');
+
   // State UI lokal.
   const emojis = ['👍', '❤️', '😂', '😮', '😢', '🙏', '🔥', '👏'];
-  let text = $state('');
   let submitting = $state(false);
   let asking = $state(false);
   let voting = $state(false);
@@ -170,21 +173,6 @@
       ? (current?.messages ?? []).filter(m => m.text.toLowerCase().includes(query.trim().toLowerCase()))
       : []
   );
-
-  // Draft otomatis per ruang.
-  let lastDraftRoom = '';
-  $effect(() => {
-    const roomId = current?.activeRoomId ?? '';
-    if (roomId && roomId !== lastDraftRoom) {
-      lastDraftRoom = roomId;
-      text = loadDraft(roomId);
-    }
-  });
-  $effect(() => {
-    const roomId = current?.activeRoomId;
-    if (!roomId) return;
-    saveDraft(roomId, text);
-  });
 
   // Pengumuman pembaca layar untuk balasan kursi terbaru.
   const liveAnnouncement = $derived.by(() => {
@@ -252,7 +240,7 @@
     // Keputusan kirim (penjaga, /slash, payload) ada di lib/send;
     // halaman hanya menjalankan efek DOM-nya.
     const plan = planSend({
-      text,
+      text: draft.text,
       submitting,
       pendingImage,
       pendingFile,
@@ -587,14 +575,14 @@
   {#if current?.pendingQuestions?.length}
     <QuestionBanner questions={current.pendingQuestions} onAnswer={(id, answer) => chat.answerQuestion(id, answer).catch(e => chat.notify(errorText(e), true))} />
   {/if}
-  <Composer bind:this={composer} bind:text {submitting} {asking} {voting} {uploadingImage} {uploadingFile} {uploadProgress}
+  <Composer bind:this={composer} bind:text={draft.text} {submitting} {asking} {voting} {uploadingImage} {uploadingFile} {uploadProgress}
     {replyTo} replyAuthorName={replyTo ? authorName(replyTo) : ''} {pendingImage} {pendingFile}
     templates={current?.templates ?? []} bind:selectedTemplate
     participants={current?.rooms.find((room) => room.id === current.activeRoomId)?.participants ?? []}
     ownerName={current?.owner.name ?? ''} bind:author
     onSend={send} onProgress={progress} onVote={startVote}
     onOpenMention={() => { if (current) void openMention(); }}
-    onImagePrompt={() => composer?.setText(/^Gambar\s*:/i.test(text) ? text : `Gambar: ${text}`)}
+    onImagePrompt={() => composer?.setText(/^Gambar\s*:/i.test(draft.text) ? draft.text : `Gambar: ${draft.text}`)}
     onUploadImage={() => imageInput.click()} onUploadFile={() => fileInput.click()}
     onCancelReply={() => replyTo = undefined} onCancelImage={() => pendingImage = ''} onCancelFile={() => pendingFile = null}
     onSchedule={() => void openSchedule()}
