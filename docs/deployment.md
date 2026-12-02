@@ -32,6 +32,12 @@ Buka **http://127.0.0.1:3001**. Data persisten di volume `musehood-data`. Tool k
 
 Contoh unit generik siap salin: [`deploy/musehood-go.service`](../deploy/musehood-go.service) — sesuaikan `User`, `WorkingDirectory`, dan `ExecStart`, lalu `systemctl enable --now musehood-go`. Unit contoh memuat `TRUSTED_HOSTS` dari file env lewat `EnvironmentFile=-/opt/musehood-go/trusted-hosts.env` (tanda `-` = tidak gagal bila file belum ada); isi file itu satu baris, mis. `TRUSTED_HOSTS=contoh.com,*.contoh.com,203.0.113.7` — lihat [Akses via domain/IP + port](#akses-via-domainip--port). Alternatif otomatis: `./install.sh --service` (lihat [Instalasi sebagai service](#instalasi-sebagai-service-opsional)).
 
+#### Autostart sesudah mesin diganti (watchdog)
+
+Unit di `/etc/systemd/system` hilang bila VM diganti, sedangkan direktori home bertahan. Skrip `restore-units.sh` di root repo memulihkan unit dari salinan di repo: skrip menyalin unit yang belum ada, menjalankan `systemctl daemon-reload`, lalu menyalakan service yang belum aktif. Skrip bersifat idempotent — aman dijalankan kapan saja; unit yang sudah ada dan aktif dibiarkan.
+
+Pola yang dipakai di instalasi pemilik: pemeriksaan berkala tiap 5 menit menjalankan `restore-units.sh`, lalu memverifikasi `GET /healthz` menjawab status ok dan bot Telegram menjawab `getMe`. Bot Telegram tergabung dalam binary yang sama, jadi memulihkan service `musehood-go` juga memulihkan bot. Pemeriksaan diam bila semua sehat; laporan hanya keluar bila ada unit yang dipulihkan atau perbaikan gagal.
+
 ## Mulai
 
 Gunakan Go **1.27.4** dan Node.js **24** untuk build pada VM ini.
