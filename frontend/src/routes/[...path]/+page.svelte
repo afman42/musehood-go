@@ -12,6 +12,9 @@
   import { keepMessageFocus } from '../../lib/focus';
   import { parseSlashCommand, slashMessageText, SLASH_HELP_TEXT } from '../../lib/slash';
   import { nextRating } from '../../lib/rating';
+  import { isNearBottom, highlightMessage, waitForPaint } from '../../lib/scroll';
+  import { loadDraft, saveDraft } from '../../lib/draft';
+  import { messageAuthorName } from '../../lib/format';
   import ApprovalBanner from '../../lib/ApprovalBanner.svelte';
   import QuestionBanner from '../../lib/QuestionBanner.svelte';
   import { createChat } from '../../lib/chat.svelte';
@@ -145,7 +148,7 @@
 
   const chat = createChat({
     beforeApply: () => {
-      shouldScroll = Boolean(messages) && (forceScroll || messages.scrollHeight - messages.scrollTop - messages.clientHeight < 120);
+      shouldScroll = Boolean(messages) && (forceScroll || isNearBottom(messages));
     },
     afterApply: async () => {
       forceScroll = false;
@@ -197,22 +200,18 @@
   );
 
   // Draft otomatis per ruang.
-  const DRAFT_KEY = 'musehood-draft-';
   let lastDraftRoom = '';
   $effect(() => {
     const roomId = current?.activeRoomId ?? '';
     if (roomId && roomId !== lastDraftRoom) {
       lastDraftRoom = roomId;
-      try { text = localStorage.getItem(DRAFT_KEY + roomId) ?? ''; } catch { text = ''; }
+      text = loadDraft(roomId);
     }
   });
   $effect(() => {
     const roomId = current?.activeRoomId;
     if (!roomId) return;
-    try {
-      if (text) localStorage.setItem(DRAFT_KEY + roomId, text);
-      else localStorage.removeItem(DRAFT_KEY + roomId);
-    } catch { /* abaikan */ }
+    saveDraft(roomId, text);
   });
 
   // Pengumuman pembaca layar untuk balasan kursi terbaru.
@@ -253,7 +252,7 @@
         // tengah ketukan (klik bisa meleset dari tombol di atas komposer).
         document.documentElement.classList.toggle('kb-open', height < maxHeight - 120);
         if (Math.abs(height - lastHeight) > 1) {
-          const wasNearBottom = Boolean(messages) && messages.scrollHeight - messages.scrollTop - messages.clientHeight < 120;
+          const wasNearBottom = Boolean(messages) && isNearBottom(messages);
           lastHeight = height;
           document.documentElement.style.setProperty('--app-height', `${height}px`);
           if (wasNearBottom) requestAnimationFrame(() => { if (messages) messages.scrollTop = messages.scrollHeight; });
@@ -347,7 +346,7 @@
   }
 
   function scrollForImage() {
-    if (messages.scrollHeight - messages.scrollTop - messages.clientHeight < 450) messages.scrollTo({ top: messages.scrollHeight, behavior: 'smooth' });
+    if (isNearBottom(messages, 450)) messages.scrollTo({ top: messages.scrollHeight, behavior: 'smooth' });
   }
 
   async function send(event: SubmitEvent) {
@@ -419,7 +418,7 @@
       // ruang baru sempat terlukis.
       await withDialogLoading('ruang', async () => {
         await chat.activateRoom(id);
-        await new Promise<void>((resolve) => requestAnimationFrame(() => requestAnimationFrame(() => resolve())));
+        await waitForPaint();
       });
       replyTo = undefined;
     } catch (error) { chat.notify(errorText(error), true); }
@@ -432,7 +431,7 @@
       forceScroll = true;
       await withDialogLoading('ruang', async () => {
         await chat.createRoom(trimmed, seatCodes);
-        await new Promise<void>((resolve) => requestAnimationFrame(() => requestAnimationFrame(() => resolve())));
+        await waitForPaint();
       });
       roomDialog?.close();
       chat.notify(`Ruang ${trimmed} dibuat.`);
@@ -485,7 +484,7 @@
     try {
       await withDialogLoading('ruang', async () => {
         await chat.forkMessage(message);
-        await new Promise<void>((resolve) => requestAnimationFrame(() => requestAnimationFrame(() => resolve())));
+        await waitForPaint();
       });
       chat.notify('Ruang fork dibuat dan dibuka.');
     }
@@ -587,19 +586,12 @@
     if (!matches.length) return;
     matchIndex = (matchIndex + direction + matches.length) % matches.length;
     await tick();
-    const target = messages.querySelector(`[data-message-id="${matches[matchIndex].id}"]`);
-    target?.scrollIntoView({ block: 'center', behavior: 'smooth' });
-    target?.classList.add('search-hit');
-    setTimeout(() => target?.classList.remove('search-hit'), 1600);
+    highlightMessage(messages, matches[matchIndex].id);
   }
 
   async function jumpToQuote(id: string) {
     await tick();
-    const target = messages.querySelector(`[data-message-id="${id}"]`);
-    if (!target) { chat.notify('Pesan yang dibalas sudah dihapus.', true); return; }
-    target.scrollIntoView({ block: 'center', behavior: 'smooth' });
-    target.classList.add('search-hit');
-    setTimeout(() => target.classList.remove('search-hit'), 1600);
+    if (!highlightMessage(messages, id)) chat.notify('Pesan yang dibalas sudah dihapus.', true);
   }
 
   async function jumpToResult(result: SearchResult) {
@@ -612,8 +604,7 @@
   }
 
   function authorName(message: Message): string {
-    if (message.authorType === 'owner') return message.author || current?.owner.name || '';
-    return current?.seats.find(s => s.code === message.seat)?.name ?? message.seat ?? '';
+    return messageAuthorName(message, current?.owner.name ?? '', current?.seats ?? []);
   }
 </script>
 
