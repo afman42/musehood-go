@@ -7,7 +7,7 @@ Skill model-tips (setup review), disesuaikan ke Musehood Go. Tidak ada perubahan
 | Kursi | Model | Kesehatan |
 |---|---|---|
 | Muse | antrean Muse | — |
-| Plamo | rs/gemini-3.8-flash | OK (±0,8 dtk) |
+| Plamo | rs/deepseek-v4.1-flash-1017 | OK (diganti 1 Des — lihat pembaruan di bawah) |
 | Deepseek | hc/DeepSeek-V4.1-Flash | OK |
 | GLM | hc/Qwen3.8-Flash-Next | OK |
 | Opus | hc/kimi-k3 | OK |
@@ -17,6 +17,12 @@ Skill model-tips (setup review), disesuaikan ke Musehood Go. Tidak ada perubahan
 - `MaxToolRounds` tidak diatur → bawaan 12 (disengaja: penjaga biaya/loop; ada putaran ringkasan akhir saat batas tercapai).
 - Provider aktif: htfxid (ht, 10/11 model lolos tes 30 Nov). Provider `as` nonaktif. Jembatan free-pi (fp/particle) tersedia.
 - Penghemat token yang sudah ada: hasil tool dibatasi 4.000 karakter, katalog skill maks 40 entri relevan, kompaksi konteks (ringkasan + 40 pesan terakhir), badan skill dimuat hanya saat diminta lewat tool `skill`.
+
+## Pembaruan 2 Des 2026
+
+- Kursi Plamo kini `rs/deepseek-v4.1-flash-1017`: model sebelumnya (`rs/gemini-3.8-flash`, lalu `rs/glm-5.3-flash`) mulai error 400 dari provider rs; model pengganti lolos tes ulang dan semua kursi gateway lolos tes live.
+- Provider **cm** (Command Code) dihapus dari aplikasi 1 Des 2026 atas perintah Arman (kredit habis); kursi-kursi yang dulu di cm sudah lama pindah ke hc seperti tabel di atas.
+- Provider aktif tetap htfxid; provider `as` (xingchiapi) tetap nonaktif. Model rs yang error saat dites dihapus dari kursi sesuai aturan Arman.
 
 ## Temuan
 
