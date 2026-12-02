@@ -6,35 +6,65 @@ import (
 	"encoding/json"
 	"errors"
 	"io"
+	"log"
 	"net/http"
 	"net/url"
 	"strconv"
 	"strings"
+	"time"
 )
 
 // gatewayStream mengirim satu request POST ke gateway dan meneruskan isi
 // respons baris demi baris ke onLine (untuk SSE/NDJSON). Error provider
 // dikembalikan apa adanya seperti gatewayDo.
 func (a *App) gatewayStream(ctx context.Context, target string, body any, headers map[string]string, onLine func(string)) error {
-	// Circuit breaker (fitur 7) juga berlaku untuk streaming; retry tidak
-	// dipakai di sini karena chatStream jatuh ke chat biasa bila gagal.
+	// Circuit breaker (fitur 7) juga berlaku untuk streaming. Retry
+	// (fitur 8) hanya jalan bila belum ada baris yang diteruskan:
+	// mengulang stream yang sudah sebagian terkirim akan menggandakan
+	// teks. Bila retry habis, chatStream tetap jatuh ke chat biasa.
 	key := breakerKeyForURL(target)
 	if err := a.breakerAllow(key); err != nil {
 		return err
 	}
-	err := a.gatewayStreamInner(ctx, target, body, headers, onLine)
-	a.breakerRecord(key, err)
-	return err
+	var lastErr error
+	var retryAfter time.Duration
+	for try := 0; try <= len(retryDelays); try++ {
+		if try > 0 {
+			delay := retryDelay(try, retryAfter)
+			log.Printf("stream gateway %s gagal sementara (%v); reconnect percobaan %d sesudah %s", target, lastErr, try, delay)
+			select {
+			case <-ctx.Done():
+				a.breakerRecord(key, ctx.Err())
+				return ctx.Err()
+			case <-time.After(delay):
+			}
+		}
+		delivered := false
+		var err error
+		retryAfter, err = a.gatewayStreamInner(ctx, target, body, headers, func(line string) {
+			delivered = true
+			onLine(line)
+		})
+		if err == nil || delivered || !countedGatewayFailure(err) {
+			lastErr = err
+			break
+		}
+		lastErr = err
+	}
+	a.breakerRecord(key, lastErr)
+	return lastErr
 }
 
-func (a *App) gatewayStreamInner(ctx context.Context, target string, body any, headers map[string]string, onLine func(string)) error {
+// gatewayStreamInner menjalankan satu percobaan stream. Mengembalikan
+// jeda Retry-After (bila provider mengirimnya) dan error.
+func (a *App) gatewayStreamInner(ctx context.Context, target string, body any, headers map[string]string, onLine func(string)) (time.Duration, error) {
 	raw, err := json.Marshal(body)
 	if err != nil {
-		return err
+		return 0, err
 	}
 	req, err := http.NewRequestWithContext(ctx, http.MethodPost, target, strings.NewReader(string(raw)))
 	if err != nil {
-		return problem(502, "Koneksi gateway gagal: "+err.Error())
+		return 0, problem(502, "Koneksi gateway gagal: "+err.Error())
 	}
 	req.Header.Set("Accept", "text/event-stream, application/json, text/plain")
 	req.Header.Set("User-Agent", "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36")
@@ -44,7 +74,7 @@ func (a *App) gatewayStreamInner(ctx context.Context, target string, body any, h
 	req.Header.Set("Content-Type", "application/json")
 	res, err := a.client.Do(req)
 	if err != nil {
-		return problem(502, "Koneksi gateway gagal: "+err.Error())
+		return 0, problem(502, "Koneksi gateway gagal: "+err.Error())
 	}
 	defer res.Body.Close()
 	if res.StatusCode < 200 || res.StatusCode >= 300 {
@@ -53,7 +83,7 @@ func (a *App) gatewayStreamInner(ctx context.Context, target string, body any, h
 		if status < 400 || status > 599 {
 			status = 502
 		}
-		return problem(status, "HTTP "+strconv.Itoa(res.StatusCode)+": "+string(bodyRaw))
+		return parseRetryAfter(res), problem(status, "HTTP "+strconv.Itoa(res.StatusCode)+": "+string(bodyRaw))
 	}
 	reader := bufio.NewReader(res.Body)
 	var total int64
@@ -61,16 +91,16 @@ func (a *App) gatewayStreamInner(ctx context.Context, target string, body any, h
 		line, err := reader.ReadString('\n')
 		total += int64(len(line))
 		if total > gatewayLimit {
-			return problem(502, "Respons gateway melebihi 20 MB.")
+			return 0, problem(502, "Respons gateway melebihi 20 MB.")
 		}
 		if trimmed := strings.TrimRight(line, "\r\n"); trimmed != "" {
 			onLine(trimmed)
 		}
 		if err != nil {
 			if errors.Is(err, io.EOF) {
-				return nil
+				return 0, nil
 			}
-			return problem(502, "Gagal membaca respons gateway: "+err.Error())
+			return 0, problem(502, "Gagal membaca respons gateway: "+err.Error())
 		}
 	}
 }

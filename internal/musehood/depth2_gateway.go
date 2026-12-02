@@ -136,11 +136,14 @@ func (a *App) breakerState(baseURL string) string {
 
 // --- Retry + backoff (fitur 8) ---
 
-// retryDelays adalah jeda sebelum percobaan ulang ke-1 dan ke-2.
-// Variabel paket agar tes bisa memperpendeknya.
-var retryDelays = []time.Duration{time.Second, 3 * time.Second}
+// retryDelays adalah jeda sebelum tiap percobaan ulang (reconnect):
+// 2, 5, 15, lalu 30 detik — total paling lama 52 detik menunggu per
+// panggilan logis, di dalam balasan yang sama. Variabel paket agar
+// tes bisa memperpendeknya.
+var retryDelays = []time.Duration{2 * time.Second, 5 * time.Second, 15 * time.Second, 30 * time.Second}
 
-const retryAfterCap = 10 * time.Second
+// retryAfterCap membatasi jeda dari header Retry-After provider.
+const retryAfterCap = 60 * time.Second
 
 // gatewayAttempt adalah hasil satu percobaan HTTP gateway: raw body,
 // status HTTP (0 bila error transport), jeda Retry-After dari header,
@@ -152,7 +155,9 @@ type gatewayAttempt struct {
 	err        error
 }
 
-// parseRetryAfter membaca header Retry-After (detik) dengan batas atas.
+// parseRetryAfter membaca header Retry-After dengan batas atas.
+// Dua bentuk diterima: jumlah detik ("30") dan tanggal HTTP
+// ("Wed, 02 Dec 2026 05:37:00 GMT").
 func parseRetryAfter(res *http.Response) time.Duration {
 	if res == nil {
 		return 0
@@ -161,21 +166,41 @@ func parseRetryAfter(res *http.Response) time.Duration {
 	if value == "" {
 		return 0
 	}
-	seconds, err := strconv.Atoi(value)
-	if err != nil || seconds <= 0 {
+	var delay time.Duration
+	if seconds, err := strconv.Atoi(value); err == nil {
+		if seconds <= 0 {
+			return 0
+		}
+		delay = time.Duration(seconds) * time.Second
+	} else if at, err := http.ParseTime(value); err == nil {
+		delay = time.Until(at)
+		if delay <= 0 {
+			return 0
+		}
+	} else {
 		return 0
 	}
-	delay := time.Duration(seconds) * time.Second
 	if delay > retryAfterCap {
 		delay = retryAfterCap
 	}
 	return delay
 }
 
+// retryDelay memilih jeda sebelum percobaan ulang berikutnya: backoff
+// bawaan, tetapi tidak pernah lebih pendek dari Retry-After provider.
+func retryDelay(attempt int, retryAfter time.Duration) time.Duration {
+	delay := retryDelays[attempt-1]
+	if retryAfter > delay {
+		delay = retryAfter
+	}
+	return delay
+}
+
 // runGatewayAttempts menjalankan percobaan gateway dengan circuit breaker
-// dan retry: kegagalan terhitung (transport/429/5xx) diulang maks 2x
-// dengan jeda 1 dtk lalu 3 dtk (atau Retry-After bila ada). Breaker hanya
-// mencatat hasil akhir.
+// dan retry: kegagalan terhitung (transport/429/5xx) diulang sampai 4x
+// dengan jeda naik 2, 5, 15, 30 detik (atau Retry-After provider bila
+// lebih panjang). Error permanen (4xx selain 429) tidak diulang.
+// Breaker hanya mencatat hasil akhir.
 func (a *App) runGatewayAttempts(ctx context.Context, target string, attempt func() gatewayAttempt) ([]byte, error) {
 	key := breakerKeyForURL(target)
 	// Cek kesehatan melewati breaker: ping /models bukan sinyal chat.
@@ -193,10 +218,8 @@ func (a *App) runGatewayAttempts(ctx context.Context, target string, attempt fun
 	var last gatewayAttempt
 	for try := 0; try <= len(retryDelays); try++ {
 		if try > 0 {
-			delay := retryDelays[try-1]
-			if last.retryAfter > 0 {
-				delay = last.retryAfter
-			}
+			delay := retryDelay(try, last.retryAfter)
+			log.Printf("gateway %s gagal sementara (%v); reconnect percobaan %d sesudah %s", target, last.err, try, delay)
 			select {
 			case <-ctx.Done():
 				record(ctx.Err())
