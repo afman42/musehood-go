@@ -3,6 +3,8 @@
   import Toast from '../../lib/Toast.svelte';
   import LoginScreen from '../../lib/LoginScreen.svelte';
   import GroupHeader from '../../lib/GroupHeader.svelte';
+  import BranchBar from '../../lib/BranchBar.svelte';
+  import LoadingOverlay from '../../lib/LoadingOverlay.svelte';
   import RoomBar from '../../lib/RoomBar.svelte';
   import RoomWorkPanel from '../../lib/RoomWorkPanel.svelte';
   import SearchBar from '../../lib/SearchBar.svelte';
@@ -634,11 +636,7 @@
   {#if current}
     {@const activeRoom = current.rooms.find((room) => room.id === current.activeRoomId)}
     {#if activeRoom?.branches && activeRoom.branches.length > 1}
-      <nav class="room-bar branch-bar" aria-label="Branch percakapan">
-        {#each activeRoom.branches as branch, index (branch.id)}
-          <button class={['room-chip', { active: (activeRoom.activeBranch ?? 'main') === branch.id }]} type="button" title={`Branch ${index + 1} (${branch.messageCount} pesan)`} onclick={() => chat.switchBranch(activeRoom.id, branch.id).catch((e) => chat.notify(errorText(e), true))}>{branch.id === 'main' ? '⎇ Utama' : `⎇ Branch ${index + 1}`}</button>
-        {/each}
-      </nav>
+      <BranchBar branches={activeRoom.branches} activeBranch={activeRoom.activeBranch ?? 'main'} onSwitch={(branchId) => chat.switchBranch(activeRoom.id, branchId).catch((e) => chat.notify(errorText(e), true))} />
     {/if}
   {/if}
   <section bind:this={messages} id="messages" class="messages" aria-label="Percakapan grup" aria-live="polite" aria-relevant="additions text" onpointerdown={keepMessageFocus}>
@@ -742,14 +740,7 @@
 </main>
 {/if}
 
-{#if loadingDialog}
-  <div class="dialog-loading" role="status" aria-live="polite">
-    <span class="dialog-loading-card">
-      <span class="spinner" aria-hidden="true"></span>
-      <span>Memuat {loadingDialog}…</span>
-    </span>
-  </div>
-{/if}
+<LoadingOverlay name={loadingDialog} />
 
 {#if Settings}
   <Settings bind:this={settingsPanel} current={chat.current} refresh={chat.refresh} mutate={chat.mutate} notify={chat.notify} notice={chat.notice} />
