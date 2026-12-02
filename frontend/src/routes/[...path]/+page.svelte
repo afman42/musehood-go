@@ -18,6 +18,8 @@
   import { isNearBottom, highlightMessage, waitForPaint } from '../../lib/scroll';
   import { loadDraft, saveDraft } from '../../lib/draft';
   import { messageAuthorName } from '../../lib/format';
+  import { DialogLoading, prefetchDialogs } from '../../lib/dialogs.svelte';
+  import { startViewportSync } from '../../lib/viewport';
   import ApprovalBanner from '../../lib/ApprovalBanner.svelte';
   import QuestionBanner from '../../lib/QuestionBanner.svelte';
   import { createChat } from '../../lib/chat.svelte';
@@ -61,25 +63,11 @@
   let ShortcutHelpDialog = $state.raw<typeof ShortcutHelpDialogType | undefined>(undefined);
   let RoomDialog = $state.raw<typeof RoomDialogType | undefined>(undefined);
 
-  // Indikator muatan dialog malas: chunk dialog (terutama Pengaturan
-  // 82 KB) diunduh saat pertama dibuka; lewat tunnel publik itu bisa
-  // >1 detik tanpa umpan balik. Spinner ditampilkan hanya bila muatan
-  // melewati 150 ms agar buka-ulang yang sudah hangat tidak berkedip.
-  let loadingDialog = $state<string | null>(null);
-  let loadingTimer: ReturnType<typeof setTimeout> | undefined;
-
-  async function withDialogLoading<T>(name: string, load: () => Promise<T>): Promise<T> {
-    loadingTimer = setTimeout(() => { loadingDialog = name; }, 150);
-    try {
-      return await load();
-    } finally {
-      clearTimeout(loadingTimer);
-      loadingDialog = null;
-    }
-  }
+  // Indikator muatan dialog malas (spinner bila muatan >150 ms).
+  const dialogLoading = new DialogLoading();
 
   async function openSettings() {
-    await withDialogLoading('Pengaturan', async () => {
+    await dialogLoading.run('Pengaturan', async () => {
       Settings ??= (await import('../../lib/Settings.svelte')).default;
       await tick();
       await settingsPanel?.open();
@@ -87,7 +75,7 @@
   }
 
   async function openMention() {
-    await withDialogLoading('Mention', async () => {
+    await dialogLoading.run('Mention', async () => {
       MentionDialog ??= (await import('../../lib/MentionDialog.svelte')).default;
       await tick();
       mentionDialog?.open();
@@ -95,7 +83,7 @@
   }
 
   async function openSeatInfo(seat: Seat) {
-    await withDialogLoading('Info kursi', async () => {
+    await dialogLoading.run('Info kursi', async () => {
       SeatInfoDialog ??= (await import('../../lib/SeatInfoDialog.svelte')).default;
       await tick();
       seatInfoDialog?.open(seat);
@@ -103,7 +91,7 @@
   }
 
   async function openSchedule() {
-    await withDialogLoading('Jadwal', async () => {
+    await dialogLoading.run('Jadwal', async () => {
       ScheduleDialog ??= (await import('../../lib/ScheduleDialog.svelte')).default;
       await tick();
       scheduleDialog?.open(text);
@@ -111,7 +99,7 @@
   }
 
   async function openDebate() {
-    await withDialogLoading('Debat', async () => {
+    await dialogLoading.run('Debat', async () => {
       DebateDialog ??= (await import('../../lib/DebateDialog.svelte')).default;
       await tick();
       debateDialog?.open();
@@ -119,7 +107,7 @@
   }
 
   async function openABTest() {
-    await withDialogLoading('Uji A/B', async () => {
+    await dialogLoading.run('Uji A/B', async () => {
       ABTestDialog ??= (await import('../../lib/ABTestDialog.svelte')).default;
       await tick();
       abDialog?.open();
@@ -127,7 +115,7 @@
   }
 
   async function openShortcutHelp() {
-    await withDialogLoading('Bantuan shortcut', async () => {
+    await dialogLoading.run('Bantuan shortcut', async () => {
       ShortcutHelpDialog ??= (await import('../../lib/ShortcutHelpDialog.svelte')).default;
       await tick();
       shortcutHelp?.open();
@@ -135,7 +123,7 @@
   }
 
   async function openRoomDialog() {
-    await withDialogLoading('Ruang', async () => {
+    await dialogLoading.run('Ruang', async () => {
       RoomDialog ??= (await import('../../lib/RoomDialog.svelte')).default;
       await tick();
       roomDialog?.open();
@@ -227,61 +215,11 @@
     // dan koneksi EventSource benar-benar dilepas bila komponen
     // dihancurkan (remount/HMR) — sebelumnya fungsi cleanup dibuang.
     const stopPolling = chat.startPolling();
-    // Keyboard virtual mobile: samakan tinggi .app dengan visualViewport
-    // (--app-height) agar komposer tetap tepat di atas keyboard tanpa
-    // halaman melompat. Browser yang mengabaikan
-    // interactive-widget=resizes-content menggeser halaman untuk
-    // menampilkan input yang fokus; scroll jendela dipaksa kembali ke 0
-    // dan daftar pesan yang sedang di bawah tetap menempel di bawah.
-    const vv = window.visualViewport;
-    let stopViewportSync: (() => void) | undefined;
-    if (vv) {
-      let lastHeight = 0;
-      let maxHeight = 0;
-      const syncViewport = () => {
-        const height = Math.round(vv.height);
-        if (height > maxHeight) maxHeight = height;
-        // Kelas kb-open: keyboard virtual terbuka (viewport visual jauh
-        // lebih pendek dari tinggi maksimum). Dipakai CSS untuk
-        // meringkas komposer; berbasis viewport — bukan fokus — agar
-        // ketukan yang mem-blur textarea tidak menggeser layout di
-        // tengah ketukan (klik bisa meleset dari tombol di atas komposer).
-        document.documentElement.classList.toggle('kb-open', height < maxHeight - 120);
-        if (Math.abs(height - lastHeight) > 1) {
-          const wasNearBottom = Boolean(messages) && isNearBottom(messages);
-          lastHeight = height;
-          document.documentElement.style.setProperty('--app-height', `${height}px`);
-          if (wasNearBottom) requestAnimationFrame(() => { if (messages) messages.scrollTop = messages.scrollHeight; });
-        }
-        if (window.scrollY !== 0) window.scrollTo(0, 0);
-      };
-      syncViewport();
-      vv.addEventListener('resize', syncViewport);
-      vv.addEventListener('scroll', syncViewport);
-      stopViewportSync = () => {
-        vv.removeEventListener('resize', syncViewport);
-        vv.removeEventListener('scroll', syncViewport);
-      };
-    }
+    const stopViewportSync = startViewportSync(() => messages);
     if ('serviceWorker' in navigator) {
       navigator.serviceWorker.register('/sw.js').catch(() => { /* PWA opsional */ });
     }
-    // Prefetch chunk dialog malas saat browser idle agar klik pertama
-    // instan, tanpa membebani muatan awal (bukan preload di index.html).
-    // Hanya modulnya yang diunduh — komponen tidak di-instantiate, jadi
-    // tidak ada fetch/API yang terpicu sebelum dialog benar-benar dibuka.
-    const prefetchDialogs = () => {
-      const conn = (navigator as { connection?: { saveData?: boolean } }).connection;
-      if (conn?.saveData) return;
-      void import('../../lib/Settings.svelte').catch(() => {});
-      void import('../../lib/MentionDialog.svelte').catch(() => {});
-      void import('../../lib/SeatInfoDialog.svelte').catch(() => {});
-      void import('../../lib/ScheduleDialog.svelte').catch(() => {});
-      void import('../../lib/DebateDialog.svelte').catch(() => {});
-      void import('../../lib/ABTestDialog.svelte').catch(() => {});
-      void import('../../lib/ShortcutHelpDialog.svelte').catch(() => {});
-      void import('../../lib/RoomDialog.svelte').catch(() => {});
-    };
+    // Prefetch chunk dialog malas saat browser idle (lihat dialogs.svelte).
     const ric = (window as { requestIdleCallback?: (cb: () => void, opts?: { timeout: number }) => void }).requestIdleCallback;
     if (ric) ric(prefetchDialogs, { timeout: 5000 });
     else setTimeout(prefetchDialogs, 2500);
@@ -389,7 +327,7 @@
       // tunnel + render ruang besar bisa terasa membeku tanpa umpan
       // balik); tunggu dua frame agar overlay tidak hilang sebelum
       // ruang baru sempat terlukis.
-      await withDialogLoading('ruang', async () => {
+      await dialogLoading.run('ruang', async () => {
         await chat.activateRoom(id);
         await waitForPaint();
       });
@@ -402,7 +340,7 @@
     if (!trimmed) { chat.notify('Nama ruang wajib diisi.', true); return; }
     try {
       forceScroll = true;
-      await withDialogLoading('ruang', async () => {
+      await dialogLoading.run('ruang', async () => {
         await chat.createRoom(trimmed, seatCodes);
         await waitForPaint();
       });
@@ -455,7 +393,7 @@
 
   async function forkMessage(message: Message) {
     try {
-      await withDialogLoading('ruang', async () => {
+      await dialogLoading.run('ruang', async () => {
         await chat.forkMessage(message);
         await waitForPaint();
       });
@@ -594,7 +532,7 @@
     name={current?.group.name ?? 'Musehood'}
     subtitle={current ? `Pemilik ${current.owner.name} - Admin ${current.seats[0].name} - Hadir ${current.presence.present}/${current.presence.total}` : 'Menghubungkan grup…'}
     hasPin={Boolean(current?.settings.hasPin)}
-    settingsBusy={loadingDialog === 'Pengaturan'}
+    settingsBusy={dialogLoading.name === 'Pengaturan'}
     onSearch={toggleSearch}
     onToggleTheme={() => chat.toggleTheme().catch(e => chat.notify(errorText(e), true))}
     onOpenSettings={() => void openSettings()}
@@ -678,7 +616,7 @@
 </main>
 {/if}
 
-<LoadingOverlay name={loadingDialog} />
+<LoadingOverlay name={dialogLoading.name} />
 
 {#if Settings}
   <Settings bind:this={settingsPanel} current={chat.current} refresh={chat.refresh} mutate={chat.mutate} notify={chat.notify} notice={chat.notice} />
