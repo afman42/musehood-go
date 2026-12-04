@@ -2,6 +2,7 @@ package musehood
 
 import (
 	"encoding/json"
+	"net/http"
 	"strings"
 	"testing"
 	"time"
@@ -198,5 +199,77 @@ func TestTOTPReplayRejected(t *testing.T) {
 	}
 	if status, _, raw := doRaw(t, "POST", base+"/api/login", object{"pin": "1234", "totp": next}, nil); status != 200 {
 		t.Fatalf("login kode berikutnya = %d %s", status, raw)
+	}
+}
+
+// TestTOTPReplayConcurrent: dua login paralel dengan kode TOTP sama
+// tidak boleh sama-sama lolos (periksa ulang di bawah kunci).
+func TestTOTPReplayConcurrent(t *testing.T) {
+	f := setup(t, nil)
+	base := f.server.URL
+	status, pinHeader, raw := doRaw(t, "POST", base+"/api/pin", object{"pin": "1234"}, nil)
+	if status != 200 {
+		t.Fatalf("set PIN = %d %s", status, raw)
+	}
+	auth := sessionHeaders(t, pinHeader, raw)
+	status, _, raw = doRaw(t, "POST", base+"/api/totp/setup", object{}, auth)
+	if status != 200 {
+		t.Fatalf("totp setup = %d %s", status, raw)
+	}
+	var setupOut struct {
+		Secret string `json:"secret"`
+	}
+	if err := json.Unmarshal(raw, &setupOut); err != nil || setupOut.Secret == "" {
+		t.Fatalf("respons setup tidak berisi secret: %s", raw)
+	}
+	code, err := totpCodeAt(setupOut.Secret, time.Now())
+	if err != nil {
+		t.Fatal(err)
+	}
+	if status, _, raw := doRaw(t, "POST", base+"/api/totp/enable", object{"secret": setupOut.Secret, "code": code}, auth); status != 200 {
+		t.Fatalf("enable = %d %s", status, raw)
+	}
+	// Kode langkah berikutnya dipakai paralel oleh 4 goroutine.
+	next, err := totpCodeAt(setupOut.Secret, time.Now().Add(30*time.Second))
+	if err != nil {
+		t.Fatal(err)
+	}
+	results := make(chan int, 4)
+	for i := 0; i < 4; i++ {
+		go func() {
+			req, _ := http.NewRequest("POST", base+"/api/login", strings.NewReader(`{"pin":"1234","totp":"`+next+`"}`))
+			req.Header.Set("Content-Type", "application/json")
+			resp, err := http.DefaultClient.Do(req)
+			if err != nil {
+				results <- 0
+				return
+			}
+			resp.Body.Close()
+			results <- resp.StatusCode
+		}()
+	}
+	ok := 0
+	for i := 0; i < 4; i++ {
+		if <-results == 200 {
+			ok++
+		}
+	}
+	if ok != 1 {
+		t.Fatalf("login paralel kode sama: %d sukses, mau tepat 1", ok)
+	}
+}
+
+// TestLoginFailsPruned: entri IP kedaluwarsa dibuang saat kegagalan
+// baru dicatat, agar peta loginFails tidak tumbuh tanpa batas.
+func TestLoginFailsPruned(t *testing.T) {
+	a := &App{loginFails: map[string]*loginAttempt{
+		"203.0.113.1": {failures: []time.Time{time.Now().Add(-10 * time.Minute)}},
+	}}
+	a.recordLoginFailure("198.51.100.9")
+	if _, exists := a.loginFails["203.0.113.1"]; exists {
+		t.Fatal("entri kedaluwarsa tidak dibuang")
+	}
+	if _, exists := a.loginFails["198.51.100.9"]; !exists {
+		t.Fatal("entri baru hilang")
 	}
 }

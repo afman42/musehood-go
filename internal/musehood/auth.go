@@ -237,6 +237,23 @@ func (a *App) recordLoginFailure(ip string) {
 		a.loginFails[ip] = attempt
 	}
 	now := time.Now()
+	// Buang entri IP lain yang sudah kedaluwarsa agar peta tidak
+	// tumbuh tanpa batas (mis. dari IP palsu berulang).
+	for other, entry := range a.loginFails {
+		if other == ip {
+			continue
+		}
+		fresh := false
+		for _, at := range entry.failures {
+			if now.Sub(at) < loginWindow {
+				fresh = true
+				break
+			}
+		}
+		if !fresh && now.After(entry.blockedUntil) {
+			delete(a.loginFails, other)
+		}
+	}
 	kept := attempt.failures[:0]
 	for _, at := range attempt.failures {
 		if now.Sub(at) < loginWindow {
@@ -307,6 +324,9 @@ func (a *App) login(w http.ResponseWriter, r *http.Request) (int, json.RawMessag
 	totpCounter := uint64(0)
 	if totpSecret != "" {
 		if strings.TrimSpace(body.TOTP) == "" {
+			a.mu.Lock()
+			a.appendLoginLogLocked(ip, false)
+			a.mu.Unlock()
 			return 0, nil, problem(401, "Kode TOTP diperlukan.")
 		}
 		counter, ok := totpMatchCounter(totpSecret, strings.TrimSpace(body.TOTP), time.Now())
@@ -324,6 +344,14 @@ func (a *App) login(w http.ResponseWriter, r *http.Request) (int, json.RawMessag
 	a.recordLoginSuccess(ip)
 	a.mu.Lock()
 	if totpCounter > 0 {
+		// Periksa ulang di bawah kunci: login paralel dengan kode
+		// sama tidak boleh sama-sama lolos.
+		if totpCounter <= a.data.Settings.TOTPLastCounter {
+			a.appendLoginLogLocked(ip, false)
+			a.mu.Unlock()
+			a.recordLoginFailure(ip)
+			return 0, nil, problem(401, "Kode TOTP salah.")
+		}
 		a.data.Settings.TOTPLastCounter = totpCounter
 	}
 	a.appendLoginLogLocked(ip, true)
