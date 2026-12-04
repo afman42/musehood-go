@@ -2,7 +2,7 @@ package musehood
 
 import (
 	"context"
-	"log"
+	"log/slog"
 	"sync/atomic"
 	"time"
 
@@ -34,7 +34,7 @@ func typingInterval() time.Duration {
 func (a *App) telegramSendTyping(token, chatID string) {
 	b, err := a.telegramBot(token)
 	if err != nil {
-		log.Printf("telegram typing: bot gagal dibuat: %s", telegramErrText(err))
+		slog.Error("telegram typing: bot gagal dibuat", "error", telegramErrText(err))
 		return
 	}
 	ctx, cancel := context.WithTimeout(a.ctx, 10*time.Second)
@@ -43,7 +43,7 @@ func (a *App) telegramSendTyping(token, chatID string) {
 		ChatID: chatID,
 		Action: models.ChatActionTyping,
 	}); err != nil {
-		log.Printf("telegram typing ditolak: %s", telegramErrText(err))
+		slog.Error("telegram typing ditolak", "error", telegramErrText(err))
 	}
 }
 

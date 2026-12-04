@@ -14,7 +14,7 @@ import (
 	"errors"
 	"fmt"
 	"io"
-	"log"
+	"log/slog"
 	"net/http"
 	"net/url"
 	"os"
@@ -66,19 +66,19 @@ func (a *App) fireWebhook(url string, payload map[string]any) {
 	defer cancel()
 	req, err := http.NewRequestWithContext(ctx, http.MethodPost, url, bytes.NewReader(raw))
 	if err != nil {
-		log.Printf("webhook: %v", err)
+		slog.Error("webhook gagal dibuat", "error", err)
 		return
 	}
 	req.Header.Set("Content-Type", "application/json")
 	resp, err := a.client.Do(req)
 	if err != nil {
-		log.Printf("webhook ke %s gagal: %v", url, err)
+		slog.Error("webhook gagal", "url", url, "error", err)
 		return
 	}
 	defer resp.Body.Close()
 	_, _ = io.Copy(io.Discard, io.LimitReader(resp.Body, 1<<20))
 	if resp.StatusCode < 200 || resp.StatusCode >= 300 {
-		log.Printf("webhook ke %s: status %d", url, resp.StatusCode)
+		slog.Warn("webhook dijawab status non-2xx", "url", url, "status", resp.StatusCode)
 	}
 }
 
@@ -165,7 +165,7 @@ func (a *App) telegramBot(token string) (*tgbot.Bot, error) {
 		tgbot.WithSkipGetMe(),
 		tgbot.WithHTTPClient(time.Duration(telegramPollTimeout.Load())*time.Second, a.client),
 		tgbot.WithErrorsHandler(func(err error) {
-			log.Printf("telegram: %s", telegramErrText(err))
+			slog.Error("telegram gagal", "error", telegramErrText(err))
 		}),
 		tgbot.WithDefaultHandler(a.telegramUpdateHandler),
 		// Handler sinkron agar update diproses berurutan: penjaga dedup
@@ -221,7 +221,7 @@ func (a *App) telegramLoop() {
 					ctx, cancel = context.WithCancel(a.ctx)
 					go b.Start(ctx)
 				} else {
-					log.Printf("telegram: bot gagal dibuat: %s", telegramErrText(err))
+					slog.Error("telegram: bot gagal dibuat", "error", telegramErrText(err))
 					running = "" // coba lagi pada putaran berikut
 				}
 			}
@@ -262,7 +262,7 @@ func (a *App) telegramUpdateHandler(ctx context.Context, b *tgbot.Bot, update *m
 		send = a.telegramMessageLocked(update.Message)
 	}
 	if err := a.saveLocked(); err != nil {
-		log.Print("telegram: gagal menyimpan offset. Periksa penyimpanan lokal.")
+		slog.Error("telegram: gagal menyimpan offset; periksa penyimpanan lokal")
 	}
 	a.mu.Unlock()
 	if send != nil {
@@ -296,7 +296,7 @@ func (a *App) telegramPost(token, chatID, text, parseMode string) bool {
 func (a *App) telegramPostMarkup(token, chatID, text, parseMode string, markup models.ReplyMarkup) bool {
 	b, err := a.telegramBot(token)
 	if err != nil {
-		log.Printf("telegram: bot gagal dibuat: %s", telegramErrText(err))
+		slog.Error("telegram: bot gagal dibuat", "error", telegramErrText(err))
 		return false
 	}
 	params := &tgbot.SendMessageParams{ChatID: chatID, Text: text, ReplyMarkup: markup}
@@ -306,7 +306,7 @@ func (a *App) telegramPostMarkup(token, chatID, text, parseMode string, markup m
 	ctx, cancel := context.WithTimeout(a.ctx, 15*time.Second)
 	defer cancel()
 	if _, err := b.SendMessage(ctx, params); err != nil {
-		log.Printf("telegram sendMessage ditolak: %s", telegramErrText(err))
+		slog.Error("telegram sendMessage ditolak", "error", telegramErrText(err))
 		return false
 	}
 	return true

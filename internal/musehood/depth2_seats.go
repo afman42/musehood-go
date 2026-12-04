@@ -5,7 +5,7 @@ package musehood
 
 import (
 	"fmt"
-	"log"
+	"log/slog"
 	"slices"
 	"strings"
 	"time"
@@ -217,7 +217,7 @@ func (a *App) autoMemoryAfterSummaryLocked(roomID, summary string) {
 			}
 			text, err := a.chat(a.ctx, t.cfg, t.member, history)
 			if err != nil {
-				log.Printf("Memori otomatis kursi %s gagal: %v", t.member.Code, err)
+				slog.Error("memori otomatis kursi gagal", "seat", t.member.Code, "error", err)
 				continue
 			}
 			text = strings.TrimSpace(text)

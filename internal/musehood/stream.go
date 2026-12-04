@@ -6,7 +6,7 @@ import (
 	"encoding/json"
 	"errors"
 	"io"
-	"log"
+	"log/slog"
 	"net/http"
 	"net/url"
 	"strconv"
@@ -31,7 +31,7 @@ func (a *App) gatewayStream(ctx context.Context, target string, body any, header
 	for try := 0; try <= len(retryDelays); try++ {
 		if try > 0 {
 			delay := retryDelay(try, retryAfter)
-			log.Printf("stream gateway %s gagal sementara (%v); reconnect percobaan %d sesudah %s", target, lastErr, try, delay)
+			slog.Warn("stream gateway gagal sementara; reconnect", "target", target, "error", lastErr, "attempt", try, "delay", delay)
 			select {
 			case <-ctx.Done():
 				a.breakerRecord(key, ctx.Err())

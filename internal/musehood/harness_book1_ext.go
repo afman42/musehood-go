@@ -4,7 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
-	"log"
+	"log/slog"
 	"strings"
 )
 
@@ -180,7 +180,7 @@ func trimToTokenBudget(s string, maxTokens int, layer string) string {
 	if keep > len(runes) {
 		keep = len(runes)
 	}
-	log.Printf("lapisan konteks %q dipangkas: estimasi %d token melebihi budget %d token", layer, estimateTokens(s), maxTokens)
+	slog.Warn("lapisan konteks dipangkas", "layer", layer, "estimatedTokens", estimateTokens(s), "budgetTokens", maxTokens)
 	return string(runes[:keep]) + "\n[...lapisan " + layer + " dipangkas karena melebihi budget token...]"
 }
 
@@ -254,11 +254,11 @@ func reactiveCompactHistory(ctx context.Context, history []gatewayMessage, summa
 	summary, err := summarize(ctx, input)
 	if err != nil || strings.TrimSpace(summary) == "" {
 		if err != nil {
-			log.Printf("reactive compact gagal (%v); fallback ke pemotongan riwayat", err)
+			slog.Warn("reactive compact gagal; fallback ke pemotongan riwayat", "error", err)
 		}
 		return trimHistoryForRetry(history)
 	}
-	log.Printf("reactive compact berhasil: %d pesan lama diringkas menjadi %d karakter", len(old), len([]rune(summary)))
+	slog.Info("reactive compact berhasil", "messages", len(old), "summaryChars", len([]rune(summary)))
 	return buildReactiveCompactHistory(history, summary)
 }
 
@@ -357,7 +357,7 @@ func (a *App) cancelSubagentsOfLocked(parentRoomID string) int {
 		cancelled++
 	}
 	if cancelled > 0 {
-		log.Printf("propagasi abort: %d pekerjaan subagent dari ruang %s dibatalkan", cancelled, parentRoomID)
+		slog.Info("propagasi abort: pekerjaan subagent dibatalkan", "cancelled", cancelled, "room", parentRoomID)
 	}
 	return cancelled
 }

@@ -3,7 +3,7 @@ package musehood
 import (
 	"context"
 	"fmt"
-	"log"
+	"log/slog"
 	"path/filepath"
 	"regexp"
 	"strings"
@@ -353,7 +353,7 @@ func (a *App) chatWithTools(ctx context.Context, cfg settings, s seat, history [
 		// Penjaga anti-loop: hanya satu percobaan pemulihan.
 		state.ContextCompactTried = true
 		state.Recoveries++
-		log.Printf("konteks terlalu panjang untuk kursi %s; reactive compact dan mencoba sekali lagi", s.Code)
+		slog.Warn("konteks terlalu panjang; reactive compact dan mencoba sekali lagi", "seat", s.Code)
 		compacted := reactiveCompactHistory(ctx, history, summarize)
 		if retry, rerr := chatFn(ctx, cfg, s, compacted); rerr == nil {
 			text, err = retry, nil
@@ -401,7 +401,7 @@ func (a *App) chatWithTools(ctx context.Context, cfg settings, s seat, history [
 				)
 				next, nerr := chatFn(ctx, cfg, s, history)
 				if nerr != nil {
-					log.Printf("dorongan kelanjutan kursi %s gagal: %v", s.Code, nerr)
+					slog.Error("dorongan kelanjutan kursi gagal", "seat", s.Code, "error", nerr)
 					exhausted = false
 					break
 				}
@@ -438,7 +438,7 @@ func (a *App) chatWithTools(ctx context.Context, cfg settings, s seat, history [
 			// sebelum menyerah ke degradasi anggun.
 			state.ContextCompactTried = true
 			state.Recoveries++
-			log.Printf("konteks terlalu panjang di putaran lanjutan kursi %s; reactive compact dan mencoba sekali lagi", s.Code)
+			slog.Warn("konteks terlalu panjang di putaran lanjutan; reactive compact dan mencoba sekali lagi", "seat", s.Code)
 			compacted := reactiveCompactHistory(ctx, history, summarize)
 			if retry, rerr := chatFn(ctx, cfg, s, compacted); rerr == nil {
 				next, err = retry, nil
@@ -448,7 +448,7 @@ func (a *App) chatWithTools(ctx context.Context, cfg settings, s seat, history [
 		if err != nil {
 			// Degradasi anggun: pakai teks terakhir yang berhasil,
 			// tapi jangan telan errornya diam-diam.
-			log.Printf("putaran lanjutan tool kursi %s gagal: %v", s.Code, err)
+			slog.Error("putaran lanjutan tool kursi gagal", "seat", s.Code, "error", err)
 			exhausted = false
 			break
 		}
@@ -482,7 +482,7 @@ func (a *App) chatWithTools(ctx context.Context, cfg settings, s seat, history [
 				)
 				vtext, verr := chatFn(ctx, cfg, s, verifyHistory)
 				if verr != nil {
-					log.Printf("fase verifikasi kursi %s gagal: %v", s.Code, verr)
+					slog.Error("fase verifikasi kursi gagal", "seat", s.Code, "error", verr)
 					break
 				}
 				vname, varg, vfound := parseToolBlock(vtext)
@@ -531,7 +531,7 @@ func (a *App) chatWithTools(ctx context.Context, cfg settings, s seat, history [
 			finalText = stripToolBlocks(summary)
 		} else {
 			if err != nil {
-				log.Printf("putaran ringkasan akhir kursi %s gagal: %v", s.Code, err)
+				slog.Error("putaran ringkasan akhir kursi gagal", "seat", s.Code, "error", err)
 			}
 			finalText = strings.TrimSpace(finalText + "\n\n" + toolLimitNote(limit))
 		}

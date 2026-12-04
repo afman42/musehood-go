@@ -4,7 +4,7 @@ import (
 	"context"
 	"fmt"
 	"io"
-	"log"
+	"log/slog"
 	"net/http"
 	"os"
 	"path/filepath"
@@ -517,7 +517,7 @@ func (a *App) telegramRunAttachment(plan *telegramAttachmentPlan) {
 	}
 	b, err := a.telegramBot(plan.token)
 	if err != nil {
-		log.Printf("telegram lampiran: bot gagal dibuat: %s", telegramErrText(err))
+		slog.Error("telegram lampiran: bot gagal dibuat", "error", telegramErrText(err))
 		fail("Lampiran gagal diproses.")
 		return
 	}
@@ -525,7 +525,7 @@ func (a *App) telegramRunAttachment(plan *telegramAttachmentPlan) {
 	defer cancel()
 	file, err := b.GetFile(ctx, &tgbot.GetFileParams{FileID: plan.fileID})
 	if err != nil || file.FilePath == "" {
-		log.Printf("telegram lampiran: getFile gagal: %v", err)
+		slog.Error("telegram lampiran: getFile gagal", "error", err)
 		fail("Lampiran gagal diunduh dari Telegram.")
 		return
 	}
@@ -537,7 +537,7 @@ func (a *App) telegramRunAttachment(plan *telegramAttachmentPlan) {
 	}
 	resp, err := a.client.Do(req)
 	if err != nil {
-		log.Printf("telegram lampiran: unduh gagal: %s", telegramErrText(err))
+		slog.Error("telegram lampiran: unduh gagal", "error", telegramErrText(err))
 		fail("Lampiran gagal diunduh.")
 		return
 	}

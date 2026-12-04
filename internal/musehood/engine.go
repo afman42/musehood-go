@@ -4,7 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
-	"log"
+	"log/slog"
 	"os"
 	"path/filepath"
 	"regexp"
@@ -194,7 +194,7 @@ func (a *App) progressLocked() (*job, error) {
 }
 func (a *App) saveJobLocked() {
 	if err := a.saveLocked(); err != nil {
-		log.Print("Gagal menyimpan pekerjaan Musehood. Periksa penyimpanan lokal.")
+		slog.Error("gagal menyimpan pekerjaan Musehood; periksa penyimpanan lokal")
 	}
 }
 
@@ -366,7 +366,7 @@ func (a *App) finishStepLocked(j *job, s *step, m *message) {
 			a.compactFailures = map[string]int{}
 		}
 		a.compactFailures[j.RoomID]++
-		log.Printf("ringkasan ruang %s gagal (ke-%d berurutan)", j.RoomID, a.compactFailures[j.RoomID])
+		slog.Warn("ringkasan ruang gagal", "room", j.RoomID, "consecutiveFailures", a.compactFailures[j.RoomID])
 	}
 	if s.Kind == "roomsum" && m.Text != "" {
 		// Ringkasan berhasil: reset circuit breaker kompaksi.

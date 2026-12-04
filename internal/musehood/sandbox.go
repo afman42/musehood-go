@@ -2,7 +2,7 @@ package musehood
 
 import (
 	"context"
-	"log"
+	"log/slog"
 	"os"
 	"os/exec"
 	"strings"
@@ -59,7 +59,7 @@ func (a *App) sandboxStatus() (bool, string) {
 	a.sandboxOnce.Do(func() {
 		a.sandboxOK, a.sandboxReason = bwrapProbeFunc()
 		if !a.sandboxOK {
-			log.Printf("sandbox bubblewrap tidak tersedia (%s); eksekusi kode memakai mode cadangan tanpa isolasi", a.sandboxReason)
+			slog.Warn("sandbox bubblewrap tidak tersedia; eksekusi kode memakai mode cadangan tanpa isolasi", "reason", a.sandboxReason)
 		}
 	})
 	return a.sandboxOK, a.sandboxReason

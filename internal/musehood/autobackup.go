@@ -1,7 +1,7 @@
 package musehood
 
 import (
-	"log"
+	"log/slog"
 	"os"
 	"path/filepath"
 	"slices"
@@ -129,7 +129,7 @@ func (a *App) autoBackupLoop() {
 		}
 		if autoBackupDue(filepath.Join(a.dir, "backups"), time.Now()) {
 			if err := a.writeAutoBackup(); err != nil {
-				log.Print("Backup otomatis gagal. Periksa penyimpanan lokal.")
+				slog.Error("backup otomatis gagal; periksa penyimpanan lokal")
 				a.logEvent(eventLogEntry{
 					Kind: "backup", OK: boolPtr(false),
 					Summary: "backup otomatis gagal: " + err.Error(),

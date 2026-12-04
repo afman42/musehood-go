@@ -10,7 +10,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
-	"log"
+	"log/slog"
 	"net/http"
 	"net/url"
 	"strconv"
@@ -221,7 +221,7 @@ func (a *App) runGatewayAttempts(ctx context.Context, target string, attempt fun
 	for try := 0; try <= len(retryDelays); try++ {
 		if try > 0 {
 			delay := retryDelay(try, last.retryAfter)
-			log.Printf("gateway %s gagal sementara (%v); reconnect percobaan %d sesudah %s", target, last.err, try, delay)
+			slog.Warn("gateway gagal sementara; reconnect", "target", target, "error", last.err, "attempt", try, "delay", delay)
 			if !bypassBreaker {
 				a.logEvent(eventLogEntry{
 					Kind:    "provider_retry",
@@ -634,7 +634,7 @@ func (a *App) chatWithNativeTools(ctx context.Context, cfg settings, s seat, his
 				// Penjaga anti-loop: satu percobaan pemulihan per balasan.
 				state.ContextCompactTried = true
 				state.Recoveries++
-				log.Printf("konteks terlalu panjang (native) untuk kursi %s; reactive compact dan mencoba sekali lagi", s.Code)
+				slog.Warn("konteks terlalu panjang (native); reactive compact dan mencoba sekali lagi", "seat", s.Code)
 				gw := make([]gatewayMessage, 0, len(messages))
 				for _, m := range messages {
 					role, _ := m["role"].(string)

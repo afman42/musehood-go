@@ -7,7 +7,7 @@ import (
 	"crypto/subtle"
 	"encoding/hex"
 	"encoding/json"
-	"log"
+	"log/slog"
 	"net"
 	"net/http"
 	"strconv"
@@ -284,7 +284,7 @@ func (a *App) appendLoginLogLocked(ip string, success bool) {
 	// Audit log bersifat best-effort: kegagalan simpan tidak boleh
 	// menggagalkan login, tapi harus terlihat di log.
 	if err := a.saveLocked(); err != nil {
-		log.Print("Gagal menyimpan log masuk. Periksa penyimpanan lokal.")
+		slog.Error("gagal menyimpan log masuk; periksa penyimpanan lokal")
 	}
 }
 

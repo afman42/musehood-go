@@ -7,7 +7,7 @@ import (
 	"flag"
 	"fmt"
 	"io/fs"
-	"log"
+	"log/slog"
 	"net"
 	"net/http"
 	"os"
@@ -117,7 +117,7 @@ func run() error {
 	server := &http.Server{Handler: app, Protocols: protocols, ReadHeaderTimeout: 5 * time.Second, ReadTimeout: 30 * time.Second, IdleTimeout: 90 * time.Second}
 	serveDone := make(chan error, 1)
 	go func() { serveDone <- server.Serve(listener) }()
-	log.Printf("Musehood Go berjalan di http://%s", listener.Addr())
+	slog.Info("Musehood Go berjalan", "url", fmt.Sprintf("http://%s", listener.Addr()))
 	select {
 	case err := <-serveDone:
 		if !errors.Is(err, http.ErrServerClosed) {
@@ -135,7 +135,7 @@ func run() error {
 
 func main() {
 	if err := run(); err != nil {
-		log.Printf("Musehood Go gagal dimulai: %s", err)
+		slog.Error("Musehood Go gagal dimulai", "error", err)
 		os.Exit(1)
 	}
 }

@@ -3,7 +3,7 @@ package musehood
 import (
 	"context"
 	"fmt"
-	"log"
+	"log/slog"
 	"slices"
 	"strings"
 )
@@ -179,7 +179,7 @@ func (a *App) runHubDelegation(id string) {
 	roomID := delegation.RoomID
 	dataCopy := a.data
 	if err := a.saveLocked(); err != nil {
-		log.Printf("delegasi hub %s: gagal menyimpan status running: %v", id, err)
+		slog.Error("delegasi hub: gagal menyimpan status running", "id", id, "error", err)
 	}
 	a.mu.Unlock()
 
@@ -218,7 +218,7 @@ func (a *App) runHubDelegation(id string) {
 			})
 		}
 		if err := a.saveLocked(); err != nil {
-			log.Printf("delegasi hub %s: gagal menyimpan hasil: %v", id, err)
+			slog.Error("delegasi hub: gagal menyimpan hasil", "id", id, "error", err)
 		}
 	}
 

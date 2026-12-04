@@ -2,7 +2,7 @@ package musehood
 
 import (
 	"context"
-	"log"
+	"log/slog"
 	"strconv"
 	"strings"
 	"time"
@@ -284,7 +284,7 @@ func (a *App) telegramSendMenu(token, chatID, text string, markup models.ReplyMa
 func (a *App) telegramEditMenu(token, chatID string, messageID int, text string, markup models.ReplyMarkup) bool {
 	b, err := a.telegramBot(token)
 	if err != nil {
-		log.Printf("telegram edit: bot gagal dibuat: %s", telegramErrText(err))
+		slog.Error("telegram edit: bot gagal dibuat", "error", telegramErrText(err))
 		return false
 	}
 	ctx, cancel := context.WithTimeout(a.ctx, 15*time.Second)
@@ -301,7 +301,7 @@ func (a *App) telegramEditMenu(token, chatID string, messageID int, text string,
 		ReplyMarkup: markup,
 	})
 	if err != nil {
-		log.Printf("telegram editMessageText ditolak: %s", telegramErrText(err))
+		slog.Error("telegram editMessageText ditolak", "error", telegramErrText(err))
 		return false
 	}
 	return true
@@ -312,7 +312,7 @@ func (a *App) telegramEditMenu(token, chatID string, messageID int, text string,
 func (a *App) telegramAnswerCallback(token, callbackID, text string) {
 	b, err := a.telegramBot(token)
 	if err != nil {
-		log.Printf("telegram answer: bot gagal dibuat: %s", telegramErrText(err))
+		slog.Error("telegram answer: bot gagal dibuat", "error", telegramErrText(err))
 		return
 	}
 	ctx, cancel := context.WithTimeout(a.ctx, 10*time.Second)
@@ -320,7 +320,7 @@ func (a *App) telegramAnswerCallback(token, callbackID, text string) {
 	if _, err := b.AnswerCallbackQuery(ctx, &tgbot.AnswerCallbackQueryParams{
 		CallbackQueryID: callbackID, Text: text,
 	}); err != nil {
-		log.Printf("telegram answerCallbackQuery ditolak: %s", telegramErrText(err))
+		slog.Error("telegram answerCallbackQuery ditolak", "error", telegramErrText(err))
 	}
 }
 
@@ -417,7 +417,7 @@ func (a *App) telegramMessageLocked(msg *models.Message) func() {
 		submitText = "@" + code + " " + submitText
 	}
 	if j, err := a.submitLocked(submitText, "", "", nil, roomID, "", false); err != nil {
-		log.Printf("telegram: pesan masuk gagal diproses: %v", err)
+		slog.Error("telegram: pesan masuk gagal diproses", "error", err)
 	} else if j != nil {
 		// Tampilkan indikator "mengetik…" selama kursi bekerja.
 		a.startTelegramTyping(j.ID)

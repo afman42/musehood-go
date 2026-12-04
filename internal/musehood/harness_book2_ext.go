@@ -19,7 +19,7 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
-	"log"
+	"log/slog"
 	"path/filepath"
 	"strings"
 	"time"
@@ -259,11 +259,11 @@ func (a *App) shellApprovalBlocked(ctx context.Context, cfg settings, s seat, co
 	decision, prefix := shellRuleDecision(cfg.ShellRules, command)
 	switch decision {
 	case "deny":
-		log.Printf("aturan awalan shell: perintah kursi %s ditolak (deny awalan %q): %s", s.Code, prefix, truncateRunes(command, 120))
+		slog.Warn("aturan awalan shell: perintah ditolak (deny)", "seat", s.Code, "prefix", prefix, "command", truncateRunes(command, 120))
 		return fmt.Sprintf("%s TIDAK dijalankan: aturan awalan shell pemilik menolak perintah dengan awalan %q (deny) di Pengaturan.", what, prefix)
 	case "allow":
 		if shellSimpleCommand(command) {
-			log.Printf("aturan awalan shell: perintah kursi %s diizinkan tanpa persetujuan (allow awalan %q): %s", s.Code, prefix, truncateRunes(command, 120))
+			slog.Info("aturan awalan shell: perintah diizinkan tanpa persetujuan (allow)", "seat", s.Code, "prefix", prefix, "command", truncateRunes(command, 120))
 			return ""
 		}
 		// Perintah kompleks/berbahaya tidak pernah melewati
@@ -497,11 +497,11 @@ func (a *App) startPendingSubagentInputLocked(roomID string) {
 	r.PendingInputs = r.PendingInputs[1:]
 	seatCode := a.subagentSeatForRoomLocked(r, "")
 	if seatCode == "" {
-		log.Printf("send_input: antrean ruang %s tidak bisa dijalankan (kursi tidak diketahui)", roomID)
+		slog.Error("send_input: antrean ruang tidak bisa dijalankan (kursi tidak diketahui)", "room", roomID)
 		return
 	}
 	if _, err := a.startSubagentFollowUpLocked(r, seatCode, input); err != nil {
-		log.Printf("send_input: gagal menjalankan masukan antrean ruang %s: %v", roomID, err)
+		slog.Error("send_input: gagal menjalankan masukan antrean ruang", "room", roomID, "error", err)
 	}
 }
 
