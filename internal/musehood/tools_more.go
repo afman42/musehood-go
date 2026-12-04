@@ -397,36 +397,8 @@ func extractCaptionTracks(page string) []struct {
 
 var timedTextPattern = regexp.MustCompile(`(?s)<text[^>]*>(.*?)</text>`)
 
-// toolYouTubeTranscript mengambil caption video YouTube tanpa kunci API.
-func (a *App) toolYouTubeTranscript(ctx context.Context, arg string) string {
-	m := youtubeIDPattern.FindStringSubmatch(strings.TrimSpace(arg))
-	if m == nil {
-		return "Error: URL atau ID video YouTube tidak dikenali."
-	}
-	videoID := m[1]
-	page, err := toolGet(ctx, youtubeBaseURL+"/watch?v="+videoID)
-	if err != nil {
-		return "Error: gagal membuka halaman video (" + err.Error() + ")."
-	}
-	tracks := extractCaptionTracks(page)
-	if len(tracks) == 0 {
-		return "Error: video ini tidak memiliki caption/transkrip."
-	}
-	track := tracks[0]
-	for _, want := range []string{"id", "en"} {
-		for _, t := range tracks {
-			if t.LanguageCode == want {
-				track = t
-			}
-		}
-		if track.LanguageCode == want {
-			break
-		}
-	}
-	captionXML, err := toolGet(ctx, track.BaseURL)
-	if err != nil {
-		return "Error: gagal mengambil transkrip (" + err.Error() + ")."
-	}
+// parseTimedText mengubah XML timedtext/srv1 menjadi teks polos.
+func parseTimedText(captionXML string) string {
 	var parts []string
 	for _, seg := range timedTextPattern.FindAllStringSubmatch(captionXML, -1) {
 		text := strings.TrimSpace(html.UnescapeString(tagPattern.ReplaceAllString(seg[1], "")))
@@ -434,10 +406,123 @@ func (a *App) toolYouTubeTranscript(ctx context.Context, arg string) string {
 			parts = append(parts, text)
 		}
 	}
-	if len(parts) == 0 {
-		return "Error: transkrip kosong."
+	return strings.Join(parts, " ")
+}
+
+// ytDlpPathOverride adalah jalur yt-dlp yang dipaksa (untuk tes).
+var ytDlpPathOverride string
+
+// findYtDlp mencari binary yt-dlp: override tes, PATH, lalu lokasi umum.
+func findYtDlp() string {
+	if ytDlpPathOverride != "" {
+		return ytDlpPathOverride
 	}
-	return truncateToolResult(strings.Join(parts, " "))
+	if path, err := exec.LookPath("yt-dlp"); err == nil {
+		return path
+	}
+	if home, err := os.UserHomeDir(); err == nil {
+		candidate := filepath.Join(home, ".local", "bin", "yt-dlp")
+		if _, err := os.Stat(candidate); err == nil {
+			return candidate
+		}
+	}
+	if _, err := os.Stat("/usr/local/bin/yt-dlp"); err == nil {
+		return "/usr/local/bin/yt-dlp"
+	}
+	return ""
+}
+
+// youtubeViaYtDlp mengambil caption lewat yt-dlp (jalur yang terbukti
+// dari IP server ini saat halaman tontonan tidak memuat captionTracks).
+// Hasil kedua membedakan sebab gagal: "none" = video tanpa caption,
+// "bot" = YouTube menolak permintaan, "error" = kegagalan lain.
+func youtubeViaYtDlp(ctx context.Context, videoID string) (string, string) {
+	bin := findYtDlp()
+	if bin == "" {
+		return "", "missing"
+	}
+	dir, err := os.MkdirTemp("", "musehood-yt-")
+	if err != nil {
+		return "", "error"
+	}
+	defer os.RemoveAll(dir)
+	cctx, cancel := context.WithTimeout(ctx, 120*time.Second)
+	defer cancel()
+	cmd := exec.CommandContext(cctx, bin,
+		"--skip-download", "--write-subs", "--write-auto-subs",
+		"--sub-langs", "id,en", "--sub-format", "srv1",
+		"--no-warnings", "-o", filepath.Join(dir, "cap.%(ext)s"),
+		"--", youtubeBaseURL+"/watch?v="+videoID)
+	out, runErr := cmd.CombinedOutput()
+	files, _ := filepath.Glob(filepath.Join(dir, "cap.*.srv1"))
+	if len(files) > 0 {
+		raw, err := os.ReadFile(files[0])
+		if err == nil {
+			if text := parseTimedText(string(raw)); text != "" {
+				return text, ""
+			}
+		}
+	}
+	output := string(out)
+	switch {
+	case strings.Contains(output, "no subtitles") || strings.Contains(output, "no automatic captions") || strings.Contains(output, "no captions"):
+		return "", "none"
+	case strings.Contains(output, "Sign in to confirm") || strings.Contains(output, "not a bot") || strings.Contains(output, "bot"):
+		return "", "bot"
+	default:
+		_ = runErr
+		return "", "error"
+	}
+}
+
+// toolYouTubeTranscript mengambil caption video YouTube tanpa kunci API:
+// halaman tontonan dulu, lalu fallback yt-dlp bila halaman tidak memuat
+// captionTracks (sering terjadi dari IP datacenter).
+func (a *App) toolYouTubeTranscript(ctx context.Context, arg string) string {
+	m := youtubeIDPattern.FindStringSubmatch(strings.TrimSpace(arg))
+	if m == nil {
+		return "Error: URL atau ID video YouTube tidak dikenali."
+	}
+	videoID := m[1]
+	page, pageErr := toolGet(ctx, youtubeBaseURL+"/watch?v="+videoID)
+	if pageErr == nil {
+		tracks := extractCaptionTracks(page)
+		if len(tracks) > 0 {
+			track := tracks[0]
+			for _, want := range []string{"id", "en"} {
+				for _, t := range tracks {
+					if t.LanguageCode == want {
+						track = t
+					}
+				}
+				if track.LanguageCode == want {
+					break
+				}
+			}
+			if captionXML, err := toolGet(ctx, track.BaseURL); err == nil {
+				if text := parseTimedText(captionXML); text != "" {
+					return truncateToolResult(text)
+				}
+			}
+		}
+	}
+	text, reason := youtubeViaYtDlp(ctx, videoID)
+	if text != "" {
+		return truncateToolResult(text)
+	}
+	switch reason {
+	case "none":
+		return "Error: video ini tidak memiliki caption/transkrip."
+	case "bot":
+		return "Error: YouTube menolak permintaan transkrip dari server ini (pemeriksaan bot). Coba lagi nanti."
+	case "missing":
+		if pageErr != nil {
+			return "Error: gagal membuka halaman video (" + pageErr.Error() + ") dan yt-dlp tidak terpasang di server."
+		}
+		return "Error: halaman video tidak memuat caption dan yt-dlp tidak terpasang di server."
+	default:
+		return "Error: gagal mengambil transkrip (halaman video tanpa caption; yt-dlp juga gagal)."
+	}
 }
 
 var currencyCodePattern = regexp.MustCompile(`^[A-Z]{3}$`)

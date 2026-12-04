@@ -248,6 +248,86 @@ func TestYouTubeTranscript(t *testing.T) {
 	}
 }
 
+// fakeYtDlp menulis skrip yt-dlp palsu; perilaku diatur FAKE_YTDLP_MODE.
+func fakeYtDlp(t *testing.T, mode string) {
+	t.Helper()
+	dir := t.TempDir()
+	script := `#!/bin/sh
+out=""
+prev=""
+for a in "$@"; do
+  if [ "$prev" = "-o" ]; then out="$a"; fi
+  prev="$a"
+done
+case "` + mode + `" in
+  ok)
+    file=$(echo "$out" | sed 's/%(ext)s/en.srv1/')
+    printf '<?xml version="1.0"?><transcript><text start="0" dur="2">Halo dari yt-dlp</text></transcript>' > "$file"
+    echo "[info] Writing video subtitles to: $file"
+    ;;
+  none)
+    echo "aqz-KE-bpKQ has no automatic captions" >&2
+    echo "aqz-KE-bpKQ has no subtitles" >&2
+    ;;
+  bot)
+    echo "ERROR: [youtube] Sign in to confirm you're not a bot" >&2
+    exit 1
+    ;;
+esac
+`
+	path := filepath.Join(dir, "yt-dlp")
+	if err := os.WriteFile(path, []byte(script), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	old := ytDlpPathOverride
+	ytDlpPathOverride = path
+	t.Cleanup(func() { ytDlpPathOverride = old })
+}
+
+func youtubeNoCaptionServer(t *testing.T) {
+	t.Helper()
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		io.WriteString(w, `<html><script>var ytInitialPlayerResponse = {"playabilityStatus":{"status":"OK"}};</script></html>`)
+	}))
+	t.Cleanup(server.Close)
+	old := youtubeBaseURL
+	youtubeBaseURL = server.URL
+	t.Cleanup(func() { youtubeBaseURL = old })
+}
+
+func TestYouTubeTranscriptYtDlpFallback(t *testing.T) {
+	youtubeNoCaptionServer(t)
+	fakeYtDlp(t, "ok")
+	app := &App{dir: t.TempDir()}
+	out := app.toolYouTubeTranscript(context.Background(), "https://www.youtube.com/watch?v=dQw4w9WgXcQ")
+	if out != "Halo dari yt-dlp" {
+		t.Fatalf("fallback yt-dlp harus mengembalikan transkrip: %q", out)
+	}
+}
+
+func TestYouTubeTranscriptNoCaptionsHonest(t *testing.T) {
+	youtubeNoCaptionServer(t)
+	fakeYtDlp(t, "none")
+	app := &App{dir: t.TempDir()}
+	out := app.toolYouTubeTranscript(context.Background(), "https://www.youtube.com/watch?v=aqz-KE-bpKQ")
+	if !strings.Contains(out, "tidak memiliki caption") {
+		t.Fatalf("video tanpa caption harus dinyatakan apa adanya: %q", out)
+	}
+}
+
+func TestYouTubeTranscriptBotRejectedHonest(t *testing.T) {
+	youtubeNoCaptionServer(t)
+	fakeYtDlp(t, "bot")
+	app := &App{dir: t.TempDir()}
+	out := app.toolYouTubeTranscript(context.Background(), "https://www.youtube.com/watch?v=dQw4w9WgXcQ")
+	if !strings.Contains(out, "menolak") {
+		t.Fatalf("penolakan bot harus dibedakan dari tanpa caption: %q", out)
+	}
+	if strings.Contains(out, "tidak memiliki caption") {
+		t.Fatalf("penolakan bot tidak boleh diklaim tanpa caption: %q", out)
+	}
+}
+
 func TestHTTPPostApproval(t *testing.T) {
 	allowPublicLookup(t)
 	var gotBody string
