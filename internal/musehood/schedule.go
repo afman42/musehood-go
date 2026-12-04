@@ -176,11 +176,26 @@ func computeNextAt(s scheduledMessage, from time.Time) (time.Time, error) {
 		if len(parts) != 2 {
 			return time.Time{}, problem(400, "Jam jadwal harus berformat HH:MM.")
 		}
-		var hour, minute int
-		if _, err := fmt.Sscanf(parts[0], "%d", &hour); err != nil || hour < 0 || hour > 23 {
+		// Parse ketat: hanya 1-2 digit. Sscanf lama menerima sisa
+		// huruf ("12:30x", "1a:2b") — dicatat review 2 Des.
+		parsePart := func(raw string, max int) (int, bool) {
+			if len(raw) == 0 || len(raw) > 2 {
+				return 0, false
+			}
+			for _, r := range raw {
+				if r < '0' || r > '9' {
+					return 0, false
+				}
+			}
+			value, err := strconv.Atoi(raw)
+			return value, err == nil && value <= max
+		}
+		hour, okHour := parsePart(parts[0], 23)
+		if !okHour {
 			return time.Time{}, problem(400, "Jam jadwal tidak valid.")
 		}
-		if _, err := fmt.Sscanf(parts[1], "%d", &minute); err != nil || minute < 0 || minute > 59 {
+		minute, okMinute := parsePart(parts[1], 59)
+		if !okMinute {
 			return time.Time{}, problem(400, "Menit jadwal tidak valid.")
 		}
 		candidate := time.Date(local.Year(), local.Month(), local.Day(), hour, minute, 0, 0, zone)
