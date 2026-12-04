@@ -768,7 +768,7 @@ func (a *App) runToolInner(ctx context.Context, cfg settings, s seat, name, arg 
 	case "pdf_from_markdown":
 		return a.toolPDFFromMarkdown(arg), ""
 	case "translate_text":
-		return a.toolTranslateText(ctx, arg), ""
+		return a.toolTranslateText(ctx, cfg, s, arg), ""
 	case "ocr_image":
 		return a.toolOCRImage(ctx, arg), ""
 	case "image_caption":

@@ -35,9 +35,51 @@ var (
 
 var langPairPattern = regexp.MustCompile(`^[a-z]{2,3}>[a-z]{2,3}$`)
 
-// toolTranslateText menerjemahkan teks via MyMemory (gratis, tanpa kunci).
+// translateViaMyMemory menerjemahkan lewat MyMemory (gratis, tanpa kunci).
+// Kuota gratis per IP bersama sering habis: MyMemory menjawab HTTP 429
+// atau HTTP 200 berisi teks peringatan "MYMEMORY WARNING" — keduanya
+// diperlakukan sebagai kegagalan agar fallback bisa jalan.
+func translateViaMyMemory(ctx context.Context, from, to, text string) (string, error) {
+	target := translateAPIURL + "?q=" + url.QueryEscape(text) + "&langpair=" + url.QueryEscape(from+"|"+to)
+	body, err := toolGet(ctx, target)
+	if err != nil {
+		return "", err
+	}
+	var obj struct {
+		ResponseData struct {
+			TranslatedText string `json:"translatedText"`
+		} `json:"responseData"`
+		ResponseStatus any `json:"responseStatus"`
+	}
+	if json.Unmarshal([]byte(body), &obj) != nil || obj.ResponseData.TranslatedText == "" {
+		return "", fmt.Errorf("respons tidak dikenal")
+	}
+	if strings.HasPrefix(strings.ToUpper(obj.ResponseData.TranslatedText), "MYMEMORY WARNING") {
+		return "", fmt.Errorf("kuota gratis MyMemory habis untuk IP ini")
+	}
+	return obj.ResponseData.TranslatedText, nil
+}
+
+var languageNames = map[string]string{
+	"id": "Bahasa Indonesia", "en": "Bahasa Inggris", "ja": "Bahasa Jepang",
+	"zh": "Bahasa Mandarin", "ar": "Bahasa Arab", "de": "Bahasa Jerman",
+	"fr": "Bahasa Prancis", "es": "Bahasa Spanyol", "nl": "Bahasa Belanda",
+	"ko": "Bahasa Korea", "ms": "Bahasa Melayu", "pt": "Bahasa Portugis",
+	"ru": "Bahasa Rusia", "hi": "Bahasa Hindi", "th": "Bahasa Thailand",
+	"vi": "Bahasa Vietnam", "it": "Bahasa Italia", "tr": "Bahasa Turki",
+}
+
+func languageName(code string) string {
+	if name, ok := languageNames[code]; ok {
+		return name
+	}
+	return "bahasa berkode " + code
+}
+
+// toolTranslateText menerjemahkan teks: MyMemory dulu, lalu fallback ke
+// model kursi aktif lewat gateway yang sama (hasilnya berpenanda).
 // Format argumen: baris pertama pasangan bahasa "id>en", sisanya teks.
-func (a *App) toolTranslateText(ctx context.Context, arg string) string {
+func (a *App) toolTranslateText(ctx context.Context, cfg settings, s seat, arg string) string {
 	pair, text, found := strings.Cut(arg, "\n")
 	pair = strings.ToLower(strings.TrimSpace(pair))
 	if !found || !langPairPattern.MatchString(pair) {
@@ -51,21 +93,23 @@ func (a *App) toolTranslateText(ctx context.Context, arg string) string {
 		return "Error: teks terlalu panjang (maks 500 karakter)."
 	}
 	from, to, _ := strings.Cut(pair, ">")
-	target := translateAPIURL + "?q=" + url.QueryEscape(text) + "&langpair=" + url.QueryEscape(from+"|"+to)
-	body, err := toolGet(ctx, target)
-	if err != nil {
-		return "Error: terjemahan gagal (" + err.Error() + ")."
+	if translated, err := translateViaMyMemory(ctx, from, to, text); err == nil {
+		return truncateToolResult(translated)
+	} else {
+		myMemoryErr := err
+		if s.Provider != "muse" && s.Model != nil && *s.Model != "" {
+			history := []gatewayMessage{
+				{"system", "Kamu penerjemah. Terjemahkan teks pengguna dari " + languageName(from) + " ke " + languageName(to) + ". Jawab hanya hasil terjemahan, tanpa penjelasan."},
+				{"user", text},
+			}
+			if reply, gerr := a.chat(ctx, cfg, s, history); gerr == nil && strings.TrimSpace(reply) != "" {
+				return truncateToolResult(strings.TrimSpace(reply) + "\n(diterjemahkan via model kursi " + *s.Model + " karena MyMemory gagal: " + myMemoryErr.Error() + ")")
+			} else if gerr != nil {
+				return "Error: terjemahan gagal. MyMemory: " + myMemoryErr.Error() + ". Fallback model kursi: " + gerr.Error() + "."
+			}
+		}
+		return "Error: terjemahan gagal. MyMemory: " + myMemoryErr.Error() + ". Fallback model kursi tidak tersedia (model kursi belum diisi)."
 	}
-	var obj struct {
-		ResponseData struct {
-			TranslatedText string `json:"translatedText"`
-		} `json:"responseData"`
-		ResponseStatus any `json:"responseStatus"`
-	}
-	if json.Unmarshal([]byte(body), &obj) != nil || obj.ResponseData.TranslatedText == "" {
-		return "Error: layanan terjemahan mengembalikan respons tidak dikenal."
-	}
-	return truncateToolResult(obj.ResponseData.TranslatedText)
 }
 
 // toolOCRImage membaca teks dari gambar sandbox dengan tesseract.

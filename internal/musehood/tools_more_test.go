@@ -76,11 +76,74 @@ func TestTranslateText(t *testing.T) {
 	defer func() { translateAPIURL = old }()
 
 	app := &App{dir: t.TempDir()}
-	if out := app.toolTranslateText(context.Background(), "id>en\nselamat pagi"); out != "good morning" {
+	if out := app.toolTranslateText(context.Background(), settings{}, seat{Code: "M01"}, "id>en\nselamat pagi"); out != "good morning" {
 		t.Fatalf("translate = %q", out)
 	}
-	if out := app.toolTranslateText(context.Background(), "selamat pagi"); !strings.Contains(out, "Error") {
+	if out := app.toolTranslateText(context.Background(), settings{}, seat{Code: "M01"}, "selamat pagi"); !strings.Contains(out, "Error") {
 		t.Fatalf("tanpa pasangan bahasa harus error: %q", out)
+	}
+}
+
+// translateGatewayMock adalah gateway palsu yang menjawab terjemahan tetap.
+func translateGatewayMock(t *testing.T, reply string) *httptest.Server {
+	t.Helper()
+	return httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		io.WriteString(w, `{"choices":[{"message":{"content":"`+reply+`"}}]}`)
+	}))
+}
+
+func TestTranslateTextFallbackGateway(t *testing.T) {
+	gateway := translateGatewayMock(t, "good morning")
+	defer gateway.Close()
+	model := "model-uji"
+	s := seat{Code: "M01", Name: "Plamo", Provider: "gateway", Model: &model}
+	cfg := settings{BaseURL: gateway.URL, APIKey: "kunci", GatewayProtocol: "openai"}
+
+	cases := map[string]http.HandlerFunc{
+		"quota habis (200 berisi peringatan)": func(w http.ResponseWriter, r *http.Request) {
+			io.WriteString(w, `{"responseData":{"translatedText":"MYMEMORY WARNING: YOU USED ALL AVAILABLE FREE TRANSLATIONS FOR TODAY."},"responseStatus":200}`)
+		},
+		"HTTP 429": func(w http.ResponseWriter, r *http.Request) {
+			w.WriteHeader(http.StatusTooManyRequests)
+			io.WriteString(w, `{"error":"rate limited"}`)
+		},
+	}
+	for name, handler := range cases {
+		t.Run(name, func(t *testing.T) {
+			server := httptest.NewServer(handler)
+			defer server.Close()
+			old := translateAPIURL
+			translateAPIURL = server.URL
+			defer func() { translateAPIURL = old }()
+
+			app := &App{dir: t.TempDir(), client: &http.Client{Timeout: 10 * time.Second}}
+			out := app.toolTranslateText(context.Background(), cfg, s, "id>en\nselamat pagi")
+			if !strings.Contains(out, "good morning") {
+				t.Fatalf("fallback gateway harus menerjemahkan: %q", out)
+			}
+			if !strings.Contains(out, "model kursi") {
+				t.Fatalf("hasil fallback harus berpenanda model kursi: %q", out)
+			}
+			if strings.Contains(out, "MYMEMORY WARNING") {
+				t.Fatalf("peringatan kuota tidak boleh lolos sebagai terjemahan: %q", out)
+			}
+		})
+	}
+}
+
+func TestTranslateTextAllFail(t *testing.T) {
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		w.WriteHeader(http.StatusTooManyRequests)
+	}))
+	defer server.Close()
+	old := translateAPIURL
+	translateAPIURL = server.URL
+	defer func() { translateAPIURL = old }()
+
+	app := &App{dir: t.TempDir()}
+	out := app.toolTranslateText(context.Background(), settings{}, seat{Code: "M01", Name: "Plamo"}, "id>en\nselamat pagi")
+	if !strings.Contains(out, "Error") || !strings.Contains(out, "MyMemory") {
+		t.Fatalf("semua jalur gagal harus error menyebut layanan: %q", out)
 	}
 }
 
