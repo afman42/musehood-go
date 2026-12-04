@@ -1938,18 +1938,39 @@ func (a *App) toolEditFile(arg string) string {
 }
 
 func (a *App) toolDeleteFile(ctx context.Context, s seat, arg string) string {
-	full, err := a.sandboxPath(arg)
+	project, isProject, rest := fileToolTarget(arg)
+	name := strings.TrimSpace(rest)
+	var full string
+	var err error
+	if isProject {
+		full, err = a.projectPath(project, name)
+	} else {
+		full, err = a.sandboxPath(name)
+	}
 	if err != nil {
 		return "Error: " + err.Error()
 	}
-	if _, err := os.Stat(full); err != nil {
+	info, err := os.Stat(full)
+	if err != nil {
 		return "Error: file tidak ditemukan."
+	}
+	if info.IsDir() {
+		entries, err := os.ReadDir(full)
+		if err != nil {
+			return "Error: gagal membaca folder."
+		}
+		if len(entries) > 0 {
+			return fmt.Sprintf("Error: folder %s tidak kosong (%d entri); hapus isinya dulu, baru foldernya.", filepath.Base(full), len(entries))
+		}
 	}
 	if !a.requestApproval(ctx, s, "delete", "", filepath.Base(full)) {
 		return fmt.Sprintf("File TIDAK dihapus: pemilik menolak atau tidak menyetujui dalam %d detik.", int(approvalTimeout.Seconds()))
 	}
 	if err := os.Remove(full); err != nil {
 		return "Error: gagal menghapus file."
+	}
+	if isProject {
+		return fmt.Sprintf("File %s terhapus dari proyek %q.", name, project)
 	}
 	return fmt.Sprintf("File %s terhapus.", filepath.Base(full))
 }

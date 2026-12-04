@@ -75,7 +75,8 @@ var codingToolSchemas = map[string]map[string]any{
 		"project":    strProp("Nama proyek (opsional)."),
 	}, "path", "oldString", "newString"),
 	"delete_file": schemaObj(map[string]any{
-		"path": strProp("Nama file di folder kerja yang dihapus (persetujuan pemilik)."),
+		"path":    strProp("Nama file di folder kerja yang dihapus (persetujuan pemilik). Folder kosong juga bisa dihapus; folder tidak kosong ditolak."),
+		"project": strProp("Nama proyek (opsional). Bila diisi, path relatif terhadap folder proyek."),
 	}, "path"),
 	"list_tree": schemaObj(map[string]any{
 		"path":    strProp("Subfolder proyek yang didaftar (opsional)."),
@@ -583,7 +584,7 @@ func convertCodingArgs(name string, obj map[string]any) (string, string) {
 		if path == "" {
 			return "", missingFieldError(name, "path")
 		}
-		return path, ""
+		return projectLine(obj) + path, ""
 	case "list_tree":
 		out := projectLine(obj)
 		if path != "" {
