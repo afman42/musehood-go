@@ -1035,7 +1035,9 @@ func (a *App) toolMemorySave(s seat, arg string) string {
 	if seat == nil {
 		return "Error: kursi tidak ditemukan."
 	}
-	entry := "- " + note
+	// Memori masuk lagi ke prompt; nilai rahasia yang dikenal aplikasi
+	// tidak boleh tersimpan mentah.
+	entry := "- " + a.redactLocked(note)
 	if seat.Memory != "" {
 		seat.Memory += "\n"
 	}

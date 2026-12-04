@@ -378,6 +378,41 @@ func TestMemorySave(t *testing.T) {
 	}
 }
 
+// TestMemorySaveRedactsSecrets memastikan teks memori dari kursi melewati
+// redaktor yang sama seperti keluaran lain: nilai kunci yang dikenal
+// aplikasi tidak boleh tersimpan mentah ke memori durable/per-kursi,
+// karena memori itu masuk lagi ke prompt kursi lain.
+func TestMemorySaveRedactsSecrets(t *testing.T) {
+	app := &App{dir: t.TempDir(), data: data{Seats: []seat{{Code: "M01", Name: "Plamo"}}}}
+	app.mu.Lock()
+	app.rememberKeyLocked("sk-rahasia-uji-1234567890")
+	app.mu.Unlock()
+	s := seat{Code: "M01", Name: "Plamo"}
+	if out := app.toolMemorySave(s, "kunci provider adalah sk-rahasia-uji-1234567890 jangan lupa"); !strings.Contains(out, "tersimpan") {
+		t.Fatalf("memory_save = %q", out)
+	}
+	if got := app.data.Seats[0].Memory; strings.Contains(got, "sk-rahasia-uji-1234567890") {
+		t.Fatalf("memori kursi memuat kunci mentah: %q", got)
+	}
+	cfg := settings{}
+	if out := app.toolMemoryRetain(cfg, s, "token cadangan sk-rahasia-uji-1234567890"); !strings.Contains(out, "tersimpan") {
+		t.Fatalf("memory_retain = %q", out)
+	}
+	for _, m := range app.data.Memories {
+		if strings.Contains(m.Text, "sk-rahasia-uji-1234567890") {
+			t.Fatalf("memori durable memuat kunci mentah: %q", m.Text)
+		}
+	}
+	if out := app.toolLearn(cfg, s, "Pelajaran kunci\njangan pakai sk-rahasia-uji-1234567890 di log"); !strings.Contains(out, "tersimpan") {
+		t.Fatalf("learn = %q", out)
+	}
+	for _, m := range app.data.Memories {
+		if strings.Contains(m.Text, "sk-rahasia-uji-1234567890") {
+			t.Fatalf("memori learn memuat kunci mentah: %q", m.Text)
+		}
+	}
+}
+
 // mockToolGateway membalas panggilan chat pertama dengan blok tool dan
 // panggilan kedua dengan teks akhir; endpoint gambar mengembalikan PNG 1x1.
 func mockToolGateway(t *testing.T, toolName, arg string) http.HandlerFunc {

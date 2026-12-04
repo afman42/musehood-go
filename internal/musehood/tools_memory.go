@@ -136,6 +136,9 @@ func (a *App) toolMemoryRetain(cfg settings, s seat, arg string) string {
 	}
 	a.mu.Lock()
 	defer a.mu.Unlock()
+	// Memori masuk lagi ke prompt; nilai rahasia yang dikenal aplikasi
+	// tidak boleh tersimpan mentah.
+	text = a.redactLocked(text)
 	mem := durableMemory{ID: uuid(), Text: text, Tags: tags, SeatCode: s.Code, CreatedAt: now(), Scope: scope}
 	a.data.Memories = append(a.data.Memories, mem)
 	a.summarizeMemoriesLocked()
@@ -206,7 +209,7 @@ func (a *App) toolMemoryEdit(cfg settings, arg string) string {
 		}
 		for i := range a.data.Memories {
 			if a.data.Memories[i].ID == id {
-				a.data.Memories[i].Text = text
+				a.data.Memories[i].Text = a.redactLocked(text)
 				if err := a.saveLocked(); err != nil {
 					return "Error: gagal menyimpan."
 				}
@@ -259,6 +262,10 @@ func (a *App) toolLearn(cfg settings, s seat, arg string) string {
 	}
 	// Simpan sebagai memori durable bertag "learned".
 	a.mu.Lock()
+	// Memori dan file skill masuk lagi ke prompt; nilai rahasia yang
+	// dikenal aplikasi tidak boleh tersimpan mentah.
+	title = a.redactLocked(title)
+	body = a.redactLocked(body)
 	mem := durableMemory{ID: uuid(), Text: title + ": " + body, Tags: []string{"learned"}, SeatCode: s.Code, CreatedAt: now()}
 	if len(mem.Text) > 2000 {
 		mem.Text = mem.Text[:2000]
