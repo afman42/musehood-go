@@ -448,16 +448,26 @@ func youtubeViaYtDlp(ctx context.Context, videoID string) (string, string) {
 	defer os.RemoveAll(dir)
 	cctx, cancel := context.WithTimeout(ctx, 120*time.Second)
 	defer cancel()
+	// Urutan en,id: trek terjemahan otomatis "id" sering kena HTTP 429
+	// dari YouTube dan menggagalkan unduhan berikutnya; en lebih stabil.
+	// Bila keduanya terunduh, file id tetap diprioritaskan di bawah.
 	cmd := exec.CommandContext(cctx, bin,
 		"--skip-download", "--write-subs", "--write-auto-subs",
-		"--sub-langs", "id,en", "--sub-format", "srv1",
+		"--sub-langs", "en,id", "--sub-format", "srv1",
 		"--no-abort-on-error",
 		"--no-warnings", "-o", filepath.Join(dir, "cap.%(ext)s"),
 		"--", youtubeBaseURL+"/watch?v="+videoID)
 	out, runErr := cmd.CombinedOutput()
 	files, _ := filepath.Glob(filepath.Join(dir, "cap.*.srv1"))
-	if len(files) > 0 {
-		raw, err := os.ReadFile(files[0])
+	// Prioritaskan trek Indonesia bila tersedia.
+	for _, f := range files {
+		if strings.HasSuffix(f, ".id.srv1") {
+			files = append([]string{f}, files...)
+			break
+		}
+	}
+	for _, f := range files {
+		raw, err := os.ReadFile(f)
 		if err == nil {
 			if text := parseTimedText(string(raw)); text != "" {
 				return text, ""
