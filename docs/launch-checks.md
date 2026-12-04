@@ -20,6 +20,10 @@ Pemeriksaan 30 Nov 2026 (skill launch-tips: 25 item di balik halaman, disesuaika
 - **Monitoring eksternal**: endpoint publik `GET /healthz` (hanya `{status, version}`, tanpa PIN) siap di-ping layanan uptime mana pun; pilihan layanannya tetap di Arman. Watchdog lokal tetap berjalan (kini pemeriksaan tiap 5 menit — lihat catatan 2 Des di bawah).
 - **Backup terjadwal**: otomatis harian ke folder `backups/` di samping data (isi sama dengan `GET /api/backup`, rahasia dikosongkan), 7 berkas terakhir dipertahankan; saklar di Pengaturan → Cadangan (`autoBackupEnabled`, bawaan aktif). Uji restore berkala tetap manual.
 
+## Diperbarui 4 Des 2026 (review + tes + semua-tool + rilis v1.12.21)
+
+- **Rilis v1.12.21** (4 Des 2026): perbaikan dari review Antigravity, ronde tes, verifikasi fitur, dan dua ronde semua-tool — replay TOTP paralel ditutup, jam jadwal berhuruf ditolak, `delete_file` sadar-proyek, parser blok tool menerima tanda kutip liar, `lsp_rename` menunggu gopls, fallback `translate_text`/`youtube_transcript`/`generate_image`, kompaksi jatuh ke kursi gateway, `git` baca-saja di sandbox, pembersihan profil CDP basi, Escape menutup pemilih emoji. Suite backend hijau (coverage 83,0%, ratchet lolos, govulncheck 0); frontend unit 157, component 66, E2E semua PASS. Pengulangan semua-tool: 117/120 tool terbukti; celah tersisa `github_push` (token GitHub belum diisi). `ocr_image`/`text_to_speech` hidup lagi sesudah tesseract + espeak-ng dipasang ulang di VM (4 Des 2026; VPS sudah punya keduanya); paket apt VM tidak persisten saat mesin berganti — `restore-services.sh` memasangnya lagi bila binary hilang.
+
 ## Diperbarui 2 Des 2026 (review menyeluruh + rilis v1.12.16–v1.12.20)
 
 - **Watchdog autostart**: pemeriksaan tiap 5 menit menjalankan `restore-units.sh` lalu memverifikasi `GET /healthz` dan `getMe` bot Telegram; diam bila sehat, melapor hanya bila memulihkan sesuatu atau gagal (detail di `docs/deployment.md`). Teruji memulihkan service sesudah VM berganti.

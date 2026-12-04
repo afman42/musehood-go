@@ -4,7 +4,7 @@ Bagian dari dokumentasi [Musehood Go](../README.md): cara memasang, menjalankan,
 
 ## Instalasi dari rilis (binary)
 
-Binary mandiri: frontend tertanam di dalamnya, konfigurasi diatur lewat UI Pengaturan (tersimpan di `data.json` pada direktori data). Tidak ada file config wajib. Unduh arsip untuk OS/arsitektur Anda dari [rilis v1.12.20](https://github.com/afman42/musehood-go/releases/tag/v1.12.20), ekstrak, lalu jalankan. Verifikasi unduhan dengan `SHA256SUMS.txt` di rilis yang sama.
+Binary mandiri: frontend tertanam di dalamnya, konfigurasi diatur lewat UI Pengaturan (tersimpan di `data.json` pada direktori data). Tidak ada file config wajib. Unduh arsip untuk OS/arsitektur Anda dari [rilis v1.12.21](https://github.com/afman42/musehood-go/releases/tag/v1.12.21), ekstrak, lalu jalankan. Verifikasi unduhan dengan `SHA256SUMS.txt` di rilis yang sama.
 
 | OS | Arsip (contoh amd64) | Ekstrak | Jalankan |
 | --- | --- | --- | --- |
@@ -23,7 +23,7 @@ Sesudah jalan, buka **http://127.0.0.1:3001**. Opsi host/port/data: lihat [Flag 
 Image dibangun lokal dari `Dockerfile` (tidak di-push ke Docker Hub):
 
 ```sh
-VERSION=v1.12.20 docker compose up -d --build
+VERSION=v1.12.21 docker compose up -d --build
 ```
 
 Buka **http://127.0.0.1:3001**. Data persisten di volume `musehood-data`. Tool kode (`run_code`/`run_shell`/`run_build`/`run_tests`/`run_server`) memakai bubblewrap di dalam container — aktifkan `privileged: true` di `docker-compose.yml` agar sandbox bekerja; tanpa itu tool kode jatuh ke **mode cadangan** (eksekusi berjalan tanpa isolasi bwrap dan selalu butuh persetujuan pemilik — lihat [Sandbox kode](#sandbox-kode-bubblewrap--mode-cadangan)), fitur chat lain tetap jalan.
@@ -38,7 +38,7 @@ Unit di `/etc/systemd/system` hilang bila VM diganti, sedangkan direktori home b
 
 Pola yang dipakai di instalasi pemilik: pemeriksaan berkala tiap 5 menit menjalankan `restore-units.sh`, lalu memverifikasi `GET /healthz` menjawab status ok dan bot Telegram menjawab `getMe`. Bot Telegram tergabung dalam binary yang sama, jadi memulihkan service `musehood-go` juga memulihkan bot. Pemeriksaan diam bila semua sehat; laporan hanya keluar bila ada unit yang dipulihkan atau perbaikan gagal.
 
-Instalasi pemilik berjalan di dua tempat dengan binary yang sama: VM pengembangan (port 3001) dan VPS yang melayani publik di **https://just-wrapper.my.id** — di VPS, nginx mendengarkan HTTPS di port internal 3001 (mode satu port, lihat bagian HTTPS di bawah) dan mem-proxy ke aplikasi di port 3002. Rilis v1.12.20 live di keduanya (2 Des 2026).
+Instalasi pemilik berjalan di dua tempat dengan binary yang sama: VM pengembangan (port 3001) dan VPS yang melayani publik di **https://just-wrapper.my.id** — di VPS, nginx mendengarkan HTTPS di port internal 3001 (mode satu port, lihat bagian HTTPS di bawah) dan mem-proxy ke aplikasi di port 3002. Rilis v1.12.21 live di keduanya (4 Des 2026).
 
 ## Mulai
 
