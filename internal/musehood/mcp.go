@@ -18,10 +18,12 @@ import (
 // tools/call → proses dimatikan) agar sederhana dan aman: tidak ada
 // proses latar yang tertinggal. Daftar tool di-cache 60 detik per
 // server agar instruksi kursi tidak men-spawn proses terus-menerus.
-// Tool MCP diekspos ke kursi sebagai mcp_<server>_<tool>; setiap
-// panggilan memerlukan persetujuan pemilik (kind "mcp") karena tool
-// eksternal dapat melakukan apa saja. Nilai env server tidak pernah
-// keluar lewat state/cadangan/API daftar (hanya nama kuncinya).
+// Tool MCP diekspos ke kursi sebagai mcp_<server>_<tool>; panggilan
+// memerlukan persetujuan pemilik (kind "mcp") karena tool eksternal
+// dapat melakukan apa saja — kecuali server menandai tool itu
+// readOnlyHint=true dan tidak destruktif lewat annotations (lihat
+// mcpToolNeedsApproval). Nilai env server tidak pernah keluar lewat
+// state/cadangan/API daftar (hanya nama kuncinya).
 
 const (
 	maxMCPServers      = 5
@@ -73,9 +75,44 @@ func (c mcpServerConfig) callTimeout() time.Duration {
 
 // mcpToolDef adalah satu tool dari tools/list server MCP.
 type mcpToolDef struct {
-	Name        string          `json:"name"`
-	Description string          `json:"description,omitempty"`
-	InputSchema json.RawMessage `json:"inputSchema,omitempty"`
+	Name        string              `json:"name"`
+	Description string              `json:"description,omitempty"`
+	InputSchema json.RawMessage     `json:"inputSchema,omitempty"`
+	Annotations *mcpToolAnnotations `json:"annotations,omitempty"`
+}
+
+// mcpToolAnnotations adalah petunjuk perilaku tool dari server MCP
+// (ToolAnnotations pada tools/list). Pointer agar "tidak diisi"
+// dibedakan dari false: hanya petunjuk yang benar-benar dikirim
+// server yang dipakai untuk keputusan persetujuan.
+type mcpToolAnnotations struct {
+	ReadOnlyHint    *bool `json:"readOnlyHint,omitempty"`
+	DestructiveHint *bool `json:"destructiveHint,omitempty"`
+	IdempotentHint  *bool `json:"idempotentHint,omitempty"`
+	OpenWorldHint   *bool `json:"openWorldHint,omitempty"`
+}
+
+// mcpAnnotationsNeedApproval memutuskan apakah tool dengan annotations
+// ini memerlukan persetujuan pemilik sebelum dijalankan. Tool tanpa
+// annotations selalu memerlukan persetujuan (perilaku lama).
+// destructiveHint=true selalu memerlukan persetujuan dan menang atas
+// readOnlyHint bila keduanya terisi. readOnlyHint=true (dan tidak
+// destruktif) berjalan tanpa persetujuan.
+func mcpAnnotationsNeedApproval(a *mcpToolAnnotations) bool {
+	if a == nil {
+		return true
+	}
+	if a.DestructiveHint != nil && *a.DestructiveHint {
+		return true
+	}
+	if a.ReadOnlyHint != nil && *a.ReadOnlyHint {
+		return false
+	}
+	return true
+}
+
+func mcpToolNeedsApproval(tool mcpToolDef) bool {
+	return mcpAnnotationsNeedApproval(tool.Annotations)
 }
 
 // mcpCaps adalah kapabilitas server dari hasil initialize.
@@ -93,12 +130,13 @@ type mcpCacheEntry struct {
 
 // mcpToolView adalah tampilan satu tool MCP untuk GET /api/tools.
 type mcpToolView struct {
-	Name        string          `json:"name"` // nama terekspos: mcp_<server>_<tool>
-	Server      string          `json:"server"`
-	Tool        string          `json:"tool"`
-	Description string          `json:"description,omitempty"`
-	Source      string          `json:"source"`
-	InputSchema json.RawMessage `json:"inputSchema,omitempty"`
+	Name        string              `json:"name"` // nama terekspos: mcp_<server>_<tool>
+	Server      string              `json:"server"`
+	Tool        string              `json:"tool"`
+	Description string              `json:"description,omitempty"`
+	Source      string              `json:"source"`
+	InputSchema json.RawMessage     `json:"inputSchema,omitempty"`
+	Annotations *mcpToolAnnotations `json:"annotations,omitempty"`
 }
 
 func validateMCPServer(cfg mcpServerConfig) error {
@@ -355,6 +393,7 @@ func (a *App) mcpToolViews(servers []mcpServerConfig) []mcpToolView {
 				Description: tool.Description,
 				Source:      "mcp",
 				InputSchema: tool.InputSchema,
+				Annotations: tool.Annotations,
 			})
 		}
 		caps := a.mcpCapsFor(cfg)
@@ -420,7 +459,11 @@ func (a *App) mcpInstructionLines(s seat, servers []mcpServerConfig) string {
 		if desc == "" {
 			desc = "Tool MCP dari server " + view.Server
 		}
-		lines = append(lines, fmt.Sprintf("- %s: %s. Argumen: JSON objek argumen tool (mis. {\"path\":\"/tmp\"}), atau kosongkan.%s Memerlukan persetujuan pemilik.", view.Name, desc, mcpSchemaProps(view.InputSchema)))
+		approvalNote := "Memerlukan persetujuan pemilik."
+		if !mcpAnnotationsNeedApproval(view.Annotations) {
+			approvalNote = "Tidak memerlukan persetujuan pemilik (read-only)."
+		}
+		lines = append(lines, fmt.Sprintf("- %s: %s. Argumen: JSON objek argumen tool (mis. {\"path\":\"/tmp\"}), atau kosongkan.%s %s", view.Name, desc, mcpSchemaProps(view.InputSchema), approvalNote))
 	}
 	if len(lines) == 0 {
 		return ""
@@ -508,7 +551,7 @@ func (a *App) runMCPTool(ctx context.Context, cfg settings, s seat, name, arg st
 		}
 		for _, tool := range a.mcpToolsForSync(ctx, server) {
 			if mcpExposedName(server.Name, tool.Name) == name {
-				view = &mcpToolView{Name: name, Server: server.Name, Tool: tool.Name, Description: tool.Description, Source: "mcp"}
+				view = &mcpToolView{Name: name, Server: server.Name, Tool: tool.Name, Description: tool.Description, Source: "mcp", Annotations: tool.Annotations}
 				serverCfg = &server
 				break
 			}
@@ -528,7 +571,10 @@ func (a *App) runMCPTool(ctx context.Context, cfg settings, s seat, name, arg st
 		}
 	}
 	detail := fmt.Sprintf("MCP %s/%s: %s", view.Server, view.Tool, truncateRunes(trimmed, 300))
-	if !a.requestApproval(ctx, s, "mcp", "", detail) {
+	// Tool read-only menurut annotations server berjalan tanpa
+	// persetujuan; tool destruktif dan tool tanpa annotations tetap
+	// wajib persetujuan pemilik (kind "mcp").
+	if mcpAnnotationsNeedApproval(view.Annotations) && !a.requestApproval(ctx, s, "mcp", "", detail) {
 		return fmt.Sprintf("Panggilan MCP TIDAK dijalankan: pemilik menolak atau tidak menyetujui dalam %d detik.", int(approvalTimeout.Seconds()))
 	}
 	result, err := mcpCallToolRaw(ctx, *serverCfg, view.Tool, arguments)

@@ -119,6 +119,17 @@ func openMCPTransport(ctx context.Context, cfg mcpServerConfig) (mcpTransport, e
 	return startMCPSession(ctx, cfg)
 }
 
+// mcpSupportedProtocolVersions adalah revisi protokol MCP yang
+// didukung klien ini. Server membalas protocolVersion yang sama
+// dengan permintaan bila didukung, atau revisi lain yang
+// didukungnya; klien berhenti bila revisi balasan tidak ada di
+// daftar ini (negosiasi versi spesifikasi MCP).
+var mcpSupportedProtocolVersions = map[string]bool{
+	"2024-11-05": true,
+	"2025-03-26": true,
+	"2025-06-18": true,
+}
+
 // mcpInitialize menjalankan handshake initialize dan mengembalikan
 // kapabilitas server (resources/prompts).
 func mcpInitialize(t mcpTransport) (mcpCaps, error) {
@@ -131,12 +142,18 @@ func mcpInitialize(t mcpTransport) (mcpCaps, error) {
 		return mcpCaps{}, err
 	}
 	var result struct {
-		Capabilities struct {
+		ProtocolVersion string `json:"protocolVersion"`
+		Capabilities    struct {
 			Resources json.RawMessage `json:"resources"`
 			Prompts   json.RawMessage `json:"prompts"`
 		} `json:"capabilities"`
 	}
-	_ = json.Unmarshal(raw, &result)
+	if err := json.Unmarshal(raw, &result); err != nil {
+		return mcpCaps{}, fmt.Errorf("respons initialize server MCP tidak valid: %v", err)
+	}
+	if !mcpSupportedProtocolVersions[result.ProtocolVersion] {
+		return mcpCaps{}, fmt.Errorf("server MCP memakai protocolVersion %q yang tidak didukung klien ini (didukung: 2024-11-05, 2025-03-26, 2025-06-18)", result.ProtocolVersion)
+	}
 	caps := mcpCaps{resources: len(result.Capabilities.Resources) > 0, prompts: len(result.Capabilities.Prompts) > 0}
 	if err := t.notify("notifications/initialized"); err != nil {
 		return caps, err
