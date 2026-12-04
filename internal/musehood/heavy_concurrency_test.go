@@ -90,7 +90,8 @@ func TestHeavyConcurrentMessages(t *testing.T) {
 			case "owner":
 				owner++
 			case "seat":
-				if m["status"] == "completed" {
+				// Pesan ringkasan kompaksi otomatis (disematkan) bukan balasan job chat.
+				if m["status"] == "completed" && m["pinned"] != true {
 					reply++
 				}
 			}
