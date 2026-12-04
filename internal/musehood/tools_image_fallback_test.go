@@ -67,6 +67,44 @@ func TestGenerateImageFallbackPollinations(t *testing.T) {
 	}
 }
 
+func TestGenerateImagePollinationsRetry(t *testing.T) {
+	gateway := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		w.WriteHeader(http.StatusNotFound)
+		io.WriteString(w, `{"error":{"code":"not_found","message":"route unknown"}}`)
+	}))
+	defer gateway.Close()
+	pngBytes := testPNGBytes(t)
+	attempts := 0
+	pollinations := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		attempts++
+		if attempts < 3 {
+			w.WriteHeader(http.StatusServiceUnavailable)
+			return
+		}
+		w.Header().Set("Content-Type", "image/png")
+		w.Write(pngBytes)
+	}))
+	defer pollinations.Close()
+	old := pollinationsImageURL
+	pollinationsImageURL = pollinations.URL + "/prompt/"
+	defer func() { pollinationsImageURL = old }()
+	oldDelay := pollinationsRetryDelay
+	pollinationsRetryDelay = time.Millisecond
+	defer func() { pollinationsRetryDelay = oldDelay }()
+
+	app := imageTestApp(t)
+	model := "model-chat"
+	s := seat{Code: "M01", Name: "Plamo", Provider: "gateway", Model: &model}
+	cfg := settings{BaseURL: gateway.URL, APIKey: "kunci", GatewayProtocol: "openai", ProviderName: "rs-uji"}
+	text, image := app.toolGenerateImage(context.Background(), cfg, s, "kucing oranye")
+	if attempts != 3 {
+		t.Fatalf("Pollinations harus dicoba 3 kali, dapat %d", attempts)
+	}
+	if !strings.HasPrefix(image, "/images/") || !strings.Contains(text, "Pollinations") {
+		t.Fatalf("percobaan ketiga harus menghasilkan gambar: text=%q image=%q", text, image)
+	}
+}
+
 func TestGenerateImageUsesImageProviderSetting(t *testing.T) {
 	pngBytes := testPNGBytes(t)
 	var gotModel string

@@ -446,6 +446,10 @@ var pollinationsImageURL = "https://image.pollinations.ai/prompt/"
 
 var pollinationsClient = &http.Client{Timeout: 90 * time.Second}
 
+// pollinationsRetryDelay adalah jeda dasar antarpercobaan Pollinations
+// (dikalikan nomor percobaan); var agar tes bisa mempercepat.
+var pollinationsRetryDelay = 5 * time.Second
+
 // generateImageWithSource membuat gambar untuk tool generate_image:
 // provider gambar terpisah dari Pengaturan (bila diisi) atau provider
 // kursi, lalu layanan gratis Pollinations. Nilai kedua menyebut sumber.
@@ -536,26 +540,42 @@ func (a *App) generateImageViaGateway(ctx context.Context, cfg settings, model, 
 }
 
 // generateImagePollinations mengambil gambar dari layanan gratis Pollinations.
+// Layanan ini sesekali menjawab 402/429/503 saat antrean penuh, jadi
+// percobaan diulang sampai 3 kali dengan jeda.
 func (a *App) generateImagePollinations(ctx context.Context, prompt string) (string, error) {
 	target := pollinationsImageURL + url.PathEscape(prompt) + "?width=1024&height=1024&nologo=true"
-	req, err := http.NewRequestWithContext(ctx, http.MethodGet, target, nil)
-	if err != nil {
-		return "", err
+	var lastErr error
+	for attempt := 0; attempt < 3; attempt++ {
+		if attempt > 0 {
+			select {
+			case <-ctx.Done():
+				return "", ctx.Err()
+			case <-time.After(time.Duration(attempt) * pollinationsRetryDelay):
+			}
+		}
+		req, err := http.NewRequestWithContext(ctx, http.MethodGet, target, nil)
+		if err != nil {
+			return "", err
+		}
+		req.Header.Set("User-Agent", browserUserAgent)
+		resp, err := pollinationsClient.Do(req)
+		if err != nil {
+			lastErr = err
+			continue
+		}
+		raw, readErr := io.ReadAll(io.LimitReader(resp.Body, imageLimit+1))
+		resp.Body.Close()
+		if resp.StatusCode < 200 || resp.StatusCode >= 300 {
+			lastErr = fmt.Errorf("HTTP %d", resp.StatusCode)
+			continue
+		}
+		if readErr != nil {
+			lastErr = readErr
+			continue
+		}
+		return a.saveImage(raw, "images")
 	}
-	req.Header.Set("User-Agent", browserUserAgent)
-	resp, err := pollinationsClient.Do(req)
-	if err != nil {
-		return "", err
-	}
-	defer resp.Body.Close()
-	if resp.StatusCode < 200 || resp.StatusCode >= 300 {
-		return "", fmt.Errorf("HTTP %d", resp.StatusCode)
-	}
-	raw, err := io.ReadAll(io.LimitReader(resp.Body, imageLimit+1))
-	if err != nil {
-		return "", err
-	}
-	return a.saveImage(raw, "images")
+	return "", lastErr
 }
 
 // payloadChunks splits a raw body into per-event payloads when the provider

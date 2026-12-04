@@ -451,6 +451,7 @@ func youtubeViaYtDlp(ctx context.Context, videoID string) (string, string) {
 	cmd := exec.CommandContext(cctx, bin,
 		"--skip-download", "--write-subs", "--write-auto-subs",
 		"--sub-langs", "id,en", "--sub-format", "srv1",
+		"--no-abort-on-error",
 		"--no-warnings", "-o", filepath.Join(dir, "cap.%(ext)s"),
 		"--", youtubeBaseURL+"/watch?v="+videoID)
 	out, runErr := cmd.CombinedOutput()
@@ -467,7 +468,8 @@ func youtubeViaYtDlp(ctx context.Context, videoID string) (string, string) {
 	switch {
 	case strings.Contains(output, "no subtitles") || strings.Contains(output, "no automatic captions") || strings.Contains(output, "no captions"):
 		return "", "none"
-	case strings.Contains(output, "Sign in to confirm") || strings.Contains(output, "not a bot") || strings.Contains(output, "bot"):
+	case strings.Contains(output, "Sign in to confirm") || strings.Contains(output, "not a bot") || strings.Contains(output, "bot") ||
+		strings.Contains(output, "429") || strings.Contains(output, "Too Many Requests"):
 		return "", "bot"
 	default:
 		_ = runErr

@@ -273,6 +273,10 @@ case "` + mode + `" in
     echo "ERROR: [youtube] Sign in to confirm you're not a bot" >&2
     exit 1
     ;;
+  ratelimit)
+    echo "ERROR: Unable to download video subtitles for 'id': HTTP Error 429: Too Many Requests" >&2
+    exit 1
+    ;;
 esac
 `
 	path := filepath.Join(dir, "yt-dlp")
@@ -325,6 +329,19 @@ func TestYouTubeTranscriptBotRejectedHonest(t *testing.T) {
 	}
 	if strings.Contains(out, "tidak memiliki caption") {
 		t.Fatalf("penolakan bot tidak boleh diklaim tanpa caption: %q", out)
+	}
+}
+
+func TestYouTubeTranscriptRateLimitHonest(t *testing.T) {
+	youtubeNoCaptionServer(t)
+	fakeYtDlp(t, "ratelimit")
+	app := &App{dir: t.TempDir()}
+	out := app.toolYouTubeTranscript(context.Background(), "https://www.youtube.com/watch?v=dQw4w9WgXcQ")
+	if !strings.Contains(out, "menolak") {
+		t.Fatalf("HTTP 429 dari YouTube harus dilaporkan sebagai penolakan, bukan kegagalan umum: %q", out)
+	}
+	if strings.Contains(out, "tidak memiliki caption") {
+		t.Fatalf("HTTP 429 tidak boleh diklaim tanpa caption: %q", out)
 	}
 }
 
