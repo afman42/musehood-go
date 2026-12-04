@@ -15,5 +15,5 @@ Skill review-tips (code review prompt). Sasaran: ruang chat multi-kursi AI yang 
 
 ## Usulan (menunggu pilihan Arman)
 
-1. **Pecah file besar**: store.go (2.267 baris), tools.go (2.024), http.go (1.924). Pemecahan per domain mengurangi risiko konflik edit, tapi perubahan besar — satu commit terpisah per file dengan suite penuh.
+1. **Pecah file besar**: store.go (2.267 baris), tools.go (2.024), http.go (1.924). Pemecahan per domain mengurangi risiko konflik edit, tapi perubahan besar — satu commit terpisah per file dengan suite penuh. **Selesai 4 Des 2026** atas perintah Arman (store 2.316→330, tools 2.096→1.056, http 1.989→519, plus features/gateway/mcp/messages); laporan `docs/refactor-2026-12-04.md`.
 2. **Asumsi belum teruji**: jalur PATH fallback sandbox tidak memuat `/usr/local/bin` (temuan upgrade Node VPS 30 Nov — diatasi symlink di VPS). Perbaikan permanen di kode: tambah `/usr/local/bin` ke PATH mode fallback. Belum dilakukan.

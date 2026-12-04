@@ -39,7 +39,7 @@ hanya hidup di prompt; runtime yang menegakkan (prinsip 4, 6, 9).
 
 - Loop teks: `tools.go: chatWithTools`. Loop native:
   `depth2_gateway.go: chatWithNativeTools` (termasuk streaming).
-- Batas putaran: `Settings.MaxToolRounds` (`store.go`, bawaan 12,
+- Batas putaran: `Settings.MaxToolRounds` (`store_types.go`, bawaan 12,
   rentang 1–25).
 - Semantik berhenti berbeda: selesai wajar; batas tercapai → satu
   putaran ringkasan akhir tanpa tool; gagal → catatan jujur, bukan
