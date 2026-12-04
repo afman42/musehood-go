@@ -67,6 +67,21 @@ func TestParseToolBlock(t *testing.T) {
 	if _, _, found := parseToolBlock("Cek dulu <<TOOL:list_tree>> ya"); found {
 		t.Fatal("tag di tengah baris tidak boleh terdeteksi sebagai blok tool")
 	}
+	// Regresi ronde semua-tool 4 Des 2026: sebagian model menulis tanda
+	// kutip liar sesudah nama tool pada pembuka blok. Blok seperti itu
+	// harus tetap terparse agar tool benar-benar dijalankan.
+	name, arg, found = parseToolBlock("Baik.\n<<TOOL:web_search\">>\nharga emas hari ini\n<</TOOL>>")
+	if !found || name != "web_search" || arg != "harga emas hari ini" {
+		t.Fatalf("parse kutip liar = %q %q %v", name, arg, found)
+	}
+	if got := stripToolBlocks("halo <<TOOL:current_time\">><</TOOL>> dunia"); got != "halo  dunia" {
+		t.Fatalf("strip kutip liar = %q", got)
+	}
+	// Varian kutip liar tanpa penutup di akhir teks.
+	name, arg, found = parseToolBlock("Saya cari dulu.\n<<TOOL:web_search\">>\nharga emas hari ini")
+	if !found || name != "web_search" || arg != "harga emas hari ini" {
+		t.Fatalf("parse trailing kutip liar = %q %q %v", name, arg, found)
+	}
 }
 
 func TestSandboxTools(t *testing.T) {

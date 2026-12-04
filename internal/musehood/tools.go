@@ -34,17 +34,17 @@ const maxToolRoundsLimit = 25
 const maxToolResultChars = 4000
 const maxSandboxFileBytes = 100 * 1024
 
-var toolBlockPattern = regexp.MustCompile(`(?s)<<TOOL:([a-z_]+)>>\s*(.*?)\s*<</TOOL>>`)
+var toolBlockPattern = regexp.MustCompile(`(?s)<<TOOL:([a-z_]+)"?>>\s*(.*?)\s*<</TOOL>>`)
 
 // Varian longgar: sebagian model (mis. GLM via jembatan CLI) keliru
 // menulis pembuka bergaya penutup "<</TOOL:nama>>arg<</TOOL>>".
-var toolBlockPatternLoose = regexp.MustCompile(`(?s)<</TOOL:([a-z_]+)>>\s*(.*?)\s*<</TOOL>>`)
+var toolBlockPatternLoose = regexp.MustCompile(`(?s)<</TOOL:([a-z_]+)"?>>\s*(.*?)\s*<</TOOL>>`)
 
 // Varian tanpa penutup: model kadang hanya menulis pembuka + argumen
 // tanpa "<</TOOL>>" (teramati pada Deepseek via cmc, heavy test 4).
 // Hanya diterima bila seluruh teks adalah blok itu sendiri (sesudah
 // trim), agar prosa yang menyebut sintaks blok tidak ikut terparse.
-var toolBlockPatternUnclosed = regexp.MustCompile(`(?s)^<<TOOL:([a-z_]+)>>\s*(.*?)\s*$`)
+var toolBlockPatternUnclosed = regexp.MustCompile(`(?s)^<<TOOL:([a-z_]+)"?>>\s*(.*?)\s*$`)
 
 // Varian tanpa penutup di akhir teks: model menulis prosa lalu blok
 // pembuka di awal baris sebagai elemen terakhir balasan, tanpa argumen
@@ -53,8 +53,8 @@ var toolBlockPatternUnclosed = regexp.MustCompile(`(?s)^<<TOOL:([a-z_]+)>>\s*(.*
 // pengguna dan tool tidak pernah dijalankan). Tag wajib di awal baris
 // agar prosa yang menyebut sintaks blok di tengah kalimat tidak ikut
 // terparse; sisa teks sesudah tag adalah argumen (boleh kosong).
-var toolBlockPatternTrailingUnclosed = regexp.MustCompile(`(?m)^<<TOOL:([a-z_]+)>>[ \t]*\n?(?s:(.*?))\s*\z`)
-var toolBlockPatternTrailingUnclosedLoose = regexp.MustCompile(`(?m)^<</TOOL:([a-z_]+)>>[ \t]*\n?(?s:(.*?))\s*\z`)
+var toolBlockPatternTrailingUnclosed = regexp.MustCompile(`(?m)^<<TOOL:([a-z_]+)"?>>[ \t]*\n?(?s:(.*?))\s*\z`)
+var toolBlockPatternTrailingUnclosedLoose = regexp.MustCompile(`(?m)^<</TOOL:([a-z_]+)"?>>[ \t]*\n?(?s:(.*?))\s*\z`)
 
 const toolInstructions = `
 
