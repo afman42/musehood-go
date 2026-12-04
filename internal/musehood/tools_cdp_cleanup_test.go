@@ -1,8 +1,12 @@
 package musehood
 
 import (
+	"net/http"
+	"net/http/httptest"
+	"net/url"
 	"os"
 	"path/filepath"
+	"strconv"
 	"testing"
 	"time"
 )
@@ -61,5 +65,50 @@ func TestCleanupStaleCDPDirs(t *testing.T) {
 		if _, err := os.Stat(path); err != nil {
 			t.Fatalf("direktori %s tidak boleh terhapus: %v", path, err)
 		}
+	}
+}
+
+// TestActiveTarget memakai server CDP palsu lokal untuk /json/list:
+// tab aktif yang cocok dikembalikan, tab hilang jatuh ke tab pertama,
+// dan daftar kosong menghasilkan error jelas.
+func TestActiveTarget(t *testing.T) {
+	mux := http.NewServeMux()
+	mux.HandleFunc("/json/list", func(w http.ResponseWriter, r *http.Request) {
+		w.Header().Set("Content-Type", "application/json")
+		_, _ = w.Write([]byte(`[
+			{"id":"tab-1","type":"page","title":"Satu","url":"https://example.com/1","webSocketDebuggerUrl":"ws://127.0.0.1/devtools/page/tab-1"},
+			{"id":"tab-2","type":"page","title":"Dua","url":"https://example.com/2","webSocketDebuggerUrl":"ws://127.0.0.1/devtools/page/tab-2"},
+			{"id":"bg-1","type":"background_page","title":"BG","url":"","webSocketDebuggerUrl":"ws://127.0.0.1/devtools/page/bg-1"}
+		]`))
+	})
+	srv := httptest.NewServer(mux)
+	defer srv.Close()
+	u, err := url.Parse(srv.URL)
+	if err != nil {
+		t.Fatal(err)
+	}
+	port, err := strconv.Atoi(u.Port())
+	if err != nil {
+		t.Fatal(err)
+	}
+	b := &cdpBrowser{port: port, activeTab: "tab-2"}
+	got, err := b.activeTarget()
+	if err != nil || got.ID != "tab-2" {
+		t.Fatalf("activeTarget tab-2 = %+v, %v", got, err)
+	}
+	b.activeTab = "tab-hilang"
+	got, err = b.activeTarget()
+	if err != nil || got.ID != "tab-1" || b.activeTab != "tab-1" {
+		t.Fatalf("activeTarget fallback = %+v activeTab=%q, %v", got, b.activeTab, err)
+	}
+	empty := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		_, _ = w.Write([]byte(`[]`))
+	}))
+	defer empty.Close()
+	u2, _ := url.Parse(empty.URL)
+	port2, _ := strconv.Atoi(u2.Port())
+	b2 := &cdpBrowser{port: port2}
+	if _, err := b2.activeTarget(); err == nil {
+		t.Fatal("activeTarget tanpa tab harus error")
 	}
 }
