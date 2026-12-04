@@ -298,3 +298,20 @@ test('parseMarkdown: contoh pesan ruang Coding (tabel + heading + daftar)', () =
   assert.equal(blocks[1].rows[0][0][0].type, 'code');
   assert.equal(blocks[3].items[0].children[0].type, 'strong');
 });
+
+test('parseMarkdown: pipa dalam kode backtick ganda tidak membelah sel tabel (regresi 8fb7528)', () => {
+  const blocks = parseMarkdown('| Kode | Arti |\n|------|------|\n| ``a|b`` | pipa |\n| `x|y` | satu |');
+  assert.equal(blocks[0].type, 'table');
+  assert.equal(blocks[0].rows.length, 2);
+  assert.equal(blocks[0].rows[0].length, 2);
+  assert.equal(blocks[0].rows[0][0][0].type, 'code');
+  assert.equal(blocks[0].rows[0][0][0].text, 'a|b');
+  assert.equal(blocks[0].rows[1][0][0].text, 'x|y');
+});
+
+test('parseMarkdown: pipa ter-escape dalam sel tabel tetap satu sel', () => {
+  const blocks = parseMarkdown('| A | B |\n|---|---|\n| satu \\| dua | tiga |');
+  assert.equal(blocks[0].type, 'table');
+  assert.equal(blocks[0].rows[0].length, 2);
+  assert.match(blocks[0].rows[0][0][0].text, /satu \| dua/);
+});
