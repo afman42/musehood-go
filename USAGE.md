@@ -1,6 +1,6 @@
 # Panduan Penggunaan Musehood Go
 
-Panduan praktis memakai Musehood Go: grup chat lokal untuk Arman dan tujuh kursi AI (Muse, Opus, Plamo, GLM, Argon, Deepseek, Fable). Rilis terakhir: **v1.12.21** (4 Des 2026) — [GitHub Releases](https://github.com/afman42/musehood-go/releases/tag/v1.12.21). Lihat juga [README.md](README.md) untuk ringkasan dan mulai cepat, [docs/configuration.md](docs/configuration.md) untuk kursi + provider gateway, [docs/api.md](docs/api.md) untuk API lengkap, dan [TESTS.md](TESTS.md) untuk cakupan pengujian.
+Panduan praktis memakai Musehood Go: grup chat lokal untuk Arman dan tujuh kursi AI (Muse, Opus, Plamo, GLM, Argon, Deepseek, Fable). Rilis terakhir: **v1.12.22** (4 Des 2026) — [GitHub Releases](https://github.com/afman42/musehood-go/releases/tag/v1.12.22). Lihat juga [README.md](README.md) untuk ringkasan dan mulai cepat, [docs/configuration.md](docs/configuration.md) untuk kursi + provider gateway, [docs/api.md](docs/api.md) untuk API lengkap, dan [TESTS.md](TESTS.md) untuk cakupan pengujian.
 
 ## 1. Cara dasar
 
@@ -53,7 +53,7 @@ Semua ada di **Pengaturan grup** (ikon gir). Panel Pengaturan dimuat saat pertam
 | **Provider gateway + model kursi** | Pengaturan → Provider Gateway | Tambah provider (Base URL + API key + protokol), klik **Fetch Models** dan **Tes Model**, lalu isi model tiap kursi. Model boleh ditulis `alias/model` untuk mengarahkan kursi ke provider beralias itu. Kursi dapat punya rantai fallback (1 utama + maks 5 cadangan). |
 | **Token GitHub** | Pengaturan → panel Tool & memori (`settings.githubToken`) | Dibutuhkan agar tool `github_push` bisa push dan tool baca GitHub tidak kena rate limit publik. Tanpa token, tool GitHub hanya membaca data publik. Token dikosongkan di file backup dan tidak pernah ditampilkan kembali. |
 | **Server LSP per bahasa** | Pengaturan → panel Tool & memori (`settings.lspServers`) | Go sudah siap dengan `gopls` (bawaan). Bahasa lain: isi perintah language server-nya, mis. `python` → `pylsp`, `typescript` → `typescript-language-server`, `rust` → `rust-analyzer`. Tanpa server terpasang, tool LSP memberi pesan instalasi yang jelas. |
-| **Server MCP** | Pengaturan → Server MCP | Maks **5 server** (nama, perintah, argumen satu per baris, env `KUNCI=nilai` per baris). Tool-nya muncul sebagai `mcp_<server>_<tool>` (maks 50 per server) dan **setiap panggilan butuh persetujuanmu**. Nilai env tidak pernah ditampilkan kembali dan dikosongkan di backup. Daftar tool di-cache 60 detik, jadi server baru bisa butuh ±60 detik untuk muncul. Dua transport: lokal stdio dan remote streamable HTTP (`url` + `headers`); server lokal berjalan sebagai user aplikasi (tanpa sandbox) — hanya pasang server yang kamu percaya. |
+| **Server MCP** | Pengaturan → Server MCP | Maks **5 server** (nama, perintah, argumen satu per baris, env `KUNCI=nilai` per baris). Tool-nya muncul sebagai `mcp_<server>_<tool>` (maks 50 per server) dan **setiap panggilan butuh persetujuanmu**, kecuali server menandai tool itu read-only lewat `annotations` (`readOnlyHint: true` dan tidak destruktif) — tool seperti itu jalan langsung; `destructiveHint: true` selalu butuh persetujuan. Klien juga memeriksa `protocolVersion` balasan `initialize` dan menolak server dengan versi protokol yang tidak didukung. Nilai env tidak pernah ditampilkan kembali dan dikosongkan di backup. Daftar tool di-cache 60 detik, jadi server baru bisa butuh ±60 detik untuk muncul. Dua transport: lokal stdio dan remote streamable HTTP (`url` + `headers`); server lokal berjalan sebagai user aplikasi (tanpa sandbox) — hanya pasang server yang kamu percaya. |
 | **Kebijakan per tool** | Pengaturan → panel Tool & memori (`settings.toolPolicies`) | Tiap tool dapat diset `allow` (langsung jalan), `prompt` (minta persetujuanmu, kind `tool`), atau `deny` (ditolak dengan pesan jelas). Ditegakkan di dispatch, jadi berlaku juga untuk panggilan dari Code Mode `execute`. Selain itu tiap kursi dan tiap ruang dapat menonaktifkan tool tertentu (allowlist). |
 | **Aturan awalan shell** | Pengaturan → panel Tool & memori (`settings.shellRules`) | Satu baris per aturan: `awalan=allow\|prompt\|deny` (mis. `git status=allow`, `rm=deny`). Deny menang; awalan terpanjang menang. Allow hanya melewati persetujuan untuk perintah sederhana non-berbahaya; tanpa aturan cocok, shell selalu minta persetujuan. |
 | **Verifikasi lintas-kursi** | Pengaturan → panel Tool & memori (`settings.crossVerifyEnabled`, `settings.verifierSeat`) | Bawaan aktif: tugas kode diverifikasi kursi pemeriksa terpisah (putusan OK/GAGAL dicatat di rollout + catatan balasan). Pilih kursi pemeriksa, atau kosongkan untuk otomatis (kursi peninjau/integrator). Tanpa pemeriksa yang bisa dipakai, verifikasi kursi penulis berlaku dengan catatan jujur. |
@@ -89,7 +89,7 @@ Aksi yang meminta persetujuan:
 | `http_post` (tool bawaan maupun tool kustom tipe `http_post`) | `http` | URL + isi JSON ditampilkan pada banner. |
 | `git_commit`, `github_push`, `git_stash pop`, `git_branch checkout` saat working tree kotor, impor proyek yang menimpa proyek lama | `git` | `github_push` memakai token dari Pengaturan (via env git, tidak pernah di argv/URL). |
 | `ast_edit` dengan argumen `apply`, `lsp_rename` | `edit` | `ast_edit` tanpa `apply` hanya pratinjau diff; sesudah disetujui, snapshot proyek dibuat otomatis sebelum perubahan. |
-| Semua panggilan tool MCP (`mcp_<server>_<tool>`) | `mcp` | Tool eksternal dapat melakukan apa saja; server tidak ter-sandbox. |
+| Panggilan tool MCP (`mcp_<server>_<tool>`) | `mcp` | Tool eksternal dapat melakukan apa saja; server tidak ter-sandbox. Pengecualian: tool yang ditandai server `readOnlyHint: true` dan tidak destruktif (annotations MCP) jalan tanpa persetujuan. |
 | Tool dengan kebijakan `prompt` | `tool` | Dari `settings.toolPolicies`. |
 | `rewind` lewat tool kursi | — | Rewind dari UI/API tidak butuh banner (itu konfirmasimu sendiri). |
 | Tool kustom tipe `shell` dan `javascript` | `shell`/`code` | Mengikuti aturan sandbox yang sama. |
@@ -337,7 +337,7 @@ Panggil `POST /api/autoresearch` dengan `{"project":"latihan","script":"bench.sh
 
 ## 9. Tautan
 
-- Rilis terakhir: **v1.12.21** — https://github.com/afman42/musehood-go/releases/tag/v1.12.21
+- Rilis terakhir: **v1.12.22** — https://github.com/afman42/musehood-go/releases/tag/v1.12.22
 - [README.md](README.md) — ringkasan, fitur utama, mulai cepat
 - [docs/deployment.md](docs/deployment.md) — instalasi, build, flag CLI, akses domain/IP + port, penyimpanan, Docker
 - [docs/configuration.md](docs/configuration.md) — kursi AI, konfigurasi gateway, statistik pemakaian

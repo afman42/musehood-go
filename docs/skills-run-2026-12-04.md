@@ -254,7 +254,17 @@ rujukan mcp-*, fastmcp, senior-frontend) berisi checklist nyata.
    `initData` Telegram atau PIN tetap.
 2. MCP: hormati `annotations` tool server sebagai petunjuk
    persetujuan; periksa `protocolVersion` respons `initialize`.
+   **SELESAI 4 Des 2026 17:30 WIB (pilihan Arman, rilis v1.12.22)**:
+   tool `readOnlyHint: true` yang tidak destruktif berjalan tanpa
+   persetujuan, `destructiveHint: true` dan tool tanpa annotations
+   tetap wajib persetujuan; `protocolVersion` di luar 2024-11-05,
+   2025-03-26, 2025-06-18 ditolak dengan error jelas. Tes regresi
+   `TestMCPToolNeedsApproval`, `TestMCPInitializeProtocolVersion`,
+   `TestMCPAnnotatedToolsApproval`.
 3. Keamanan: daftar proxy tepercaya untuk `X-Forwarded-For` bila
    binary suatu saat diekspos tanpa proxy.
 4. QA: kurangi `time.Sleep` di tes yang paling sering flake.
 5. Log terstruktur `slog` bila log mau diproses mesin.
+   **SELESAI 4 Des 2026 17:30 WIB (pilihan Arman, rilis v1.12.22)**:
+   semua titik log backend pindah ke `log/slog` (handler teks ke
+   stderr, level + atribut terstruktur; tes `TestLogHandlerFormat`).

@@ -41,3 +41,6 @@ release-*.log
 /trusted-hosts.env
 /coverage.txt
 /backups/
+
+# Artefak go test -c
+*.test
