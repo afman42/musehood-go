@@ -2,5 +2,4 @@
 # Format: coverage <persen> | maxlines <n> | file <path> <baris maksimum>
 coverage 81.8
 maxlines 1900
-file internal/musehood/tools.go 2134
 file internal/musehood/http.go 1991
