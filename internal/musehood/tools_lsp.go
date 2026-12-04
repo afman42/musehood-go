@@ -623,9 +623,20 @@ func (a *App) toolLSPRename(ctx context.Context, s seat, arg string) string {
 	// Rename memakai server pertama saja (edit dari banyak server
 	// bisa saling menimpa).
 	client := clients[0]
+	// gopls menolak rename dengan "no views" bila permintaan datang
+	// sebelum workspace selesai dimuat sesudah didOpen. Beri waktu
+	// muat (diagnostik pertama menandakan view siap) dan ulang
+	// sekali bila server masih menjawab "no views".
+	client.drainDiagnostics(lspDiagnosticsWait)
 	raw, err := client.request("textDocument/rename", map[string]any{
 		"textDocument": map[string]any{"uri": uri}, "position": pos, "newName": newName,
 	})
+	if err != nil && strings.Contains(err.Error(), "no views") {
+		client.drainDiagnostics(lspDiagnosticsWait)
+		raw, err = client.request("textDocument/rename", map[string]any{
+			"textDocument": map[string]any{"uri": uri}, "position": pos, "newName": newName,
+		})
+	}
 	if err != nil {
 		return "Error: " + err.Error()
 	}
