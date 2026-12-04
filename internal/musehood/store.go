@@ -135,6 +135,11 @@ type settings struct {
 	// IntegratorSeat adalah kode kursi yang menutup pipeline "Tugas:"
 	// (Hasil Akhir - Integrasi) dan menjawab "Tanya Progres". Kosong = "MUSE".
 	IntegratorSeat string `json:"integratorSeat,omitempty"`
+	// ImageProviderID + ImageModel adalah provider/model khusus pembuatan
+	// gambar (tool generate_image). Kosong = pakai provider kursi, lalu
+	// fallback layanan gambar gratis Pollinations.
+	ImageProviderID string `json:"imageProviderId,omitempty"`
+	ImageModel      string `json:"imageModel,omitempty"`
 	// ToolsEnabled mengizinkan kursi gateway memakai tool (web_search,
 	// fetch_url, file sandbox, current_time). Nil berarti aktif.
 	ToolsEnabled *bool `json:"toolsEnabled,omitempty"`
@@ -1772,6 +1777,8 @@ type settingsUpdate struct {
 		Theme                *string            `json:"theme"`
 		FontSize             *string            `json:"fontSize"`
 		IntegratorSeat       *string            `json:"integratorSeat"`
+		ImageProviderID      *string            `json:"imageProviderId"`
+		ImageModel           *string            `json:"imageModel"`
 		ToolsEnabled         *bool              `json:"toolsEnabled"`
 		CodeToolEnabled      *bool              `json:"codeToolEnabled"`
 		StreamingEnabled     *bool              `json:"streamingEnabled"`
@@ -2142,6 +2149,16 @@ func (a *App) updateSettingsLocked(input settingsUpdate) error {
 				return problem(400, "Kursi integrator tidak dikenal.")
 			}
 			next.Settings.IntegratorSeat = code
+		}
+		if patch.ImageProviderID != nil {
+			id := strings.TrimSpace(*patch.ImageProviderID)
+			if id != "" && next.findProvider(id) == nil {
+				return problem(400, "Provider gambar tidak dikenal.")
+			}
+			next.Settings.ImageProviderID = id
+		}
+		if patch.ImageModel != nil {
+			next.Settings.ImageModel = strings.TrimSpace(*patch.ImageModel)
 		}
 		if patch.GitHubToken != nil && *patch.GitHubToken != "" {
 			token := strings.TrimSpace(*patch.GitHubToken)

@@ -1,7 +1,7 @@
 <script lang="ts">
   import { NOTIFY_KEY } from './chat.svelte';
   import { i18n, setLocale, t, type Locale } from './i18n.svelte';
-  import type { ReviewLevel, SeatEdit } from './types';
+  import type { GatewayProvider, ReviewLevel, SeatEdit } from './types';
 
   let notifyOn = $state(typeof localStorage !== 'undefined' && localStorage.getItem(NOTIFY_KEY) === '1');
 
@@ -21,7 +21,7 @@
 
   let {
     roundRobin = $bindable(true), reviewLevel = $bindable<ReviewLevel>('Sedang'),
-    integratorSeat = $bindable('MUSE'), demoFallback = $bindable(false), toolsEnabled = $bindable(true), codeToolEnabled = $bindable(true), streamingEnabled = $bindable(true),
+    integratorSeat = $bindable('MUSE'), imageProviderId = $bindable(''), imageModel = $bindable(''), providers = [], demoFallback = $bindable(false), toolsEnabled = $bindable(true), codeToolEnabled = $bindable(true), streamingEnabled = $bindable(true),
     responseCacheEnabled = $bindable(false), chainReplies = $bindable(false), density = $bindable('normal'),
     nativeToolsEnabled = $bindable(true), loadBalanceProviders = $bindable(false), parallelMode = $bindable(false),
     webhookUrl = $bindable(''), webhookEnabled = $bindable(false),
@@ -35,6 +35,9 @@
     roundRobin?: boolean;
     reviewLevel?: ReviewLevel;
     integratorSeat?: string;
+    imageProviderId?: string;
+    imageModel?: string;
+    providers?: GatewayProvider[];
     demoFallback?: boolean;
     toolsEnabled?: boolean;
     codeToolEnabled?: boolean;
@@ -72,6 +75,9 @@
   <p class="field-hint">Mengatur ketajaman pemeriksaan kursi Peninjau.</p>
   <label>Kursi integrator<select id="integratorSeat" bind:value={integratorSeat}>{#each seats as item (item.code)}<option value={item.code}>{item.name} ({item.code})</option>{/each}</select></label>
   <p class="field-hint">Kursi yang menutup pipeline "Tugas:" (Hasil Akhir - Integrasi) dan menjawab "Tanya Progres". Bawaan: Muse (MUSE).</p>
+  <label>Provider gambar<select id="imageProviderId" bind:value={imageProviderId}><option value="">Sama dengan kursi (bawaan)</option>{#each providers as item (item.id)}<option value={item.id}>{item.name}{item.alias ? ` (${item.alias})` : ''}</option>{/each}</select></label>
+  <label>Model gambar<input id="imageModel" bind:value={imageModel} placeholder="mis. gpt-image-1"></label>
+  <p class="field-hint">Provider dan model khusus tool generate_image. Kosongkan untuk memakai provider kursi; bila provider tidak punya endpoint gambar, aplikasi memakai layanan gambar gratis Pollinations.</p>
   <label class="toggle-row"><span><strong>Fallback demo</strong><small>Simulasi berlabel DEMO jika chat gateway gagal. Tidak berlaku untuk Muse atau gambar.</small></span><input id="demoFallback" type="checkbox" role="switch" bind:checked={demoFallback}></label>
   <label class="toggle-row"><span><strong>Tool untuk kursi gateway</strong><small>Kursi gateway dapat memakai tool saat menjawab: pencarian web, mengambil halaman web, membaca/menulis/mengubah/mengunduh file di folder kerja (sandbox), membuat gambar, menyimpan catatan ke memori kursi, dan waktu sekarang. Menghapus file menunggu persetujuanmu. Kursi meneruskan memakai tool sampai tugas tuntas, hingga batas putaran di bawah.</small></span><input id="toolsEnabled" type="checkbox" role="switch" bind:checked={toolsEnabled}></label>
   {#if toolsEnabled}<label>Putaran tool maksimum per balasan<input id="maxToolRounds" type="number" min="1" max="25" step="1" bind:value={maxToolRounds}></label>

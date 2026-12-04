@@ -2052,11 +2052,11 @@ func (a *App) toolGenerateImage(ctx context.Context, cfg settings, s seat, arg s
 	if prompt == "" {
 		return "Error: deskripsi gambar kosong.", ""
 	}
-	image, err := a.generateImage(ctx, cfg, s, prompt)
+	image, source, err := a.generateImageWithSource(ctx, cfg, s, prompt)
 	if err != nil {
 		return "Error: pembuatan gambar gagal: " + err.Error(), ""
 	}
-	return "Gambar berhasil dibuat dan terlampir pada balasanmu. Sampaikan kepada pengguna bahwa gambarnya sudah jadi.", image
+	return "Gambar berhasil dibuat via " + source + " dan terlampir pada balasanmu. Sampaikan kepada pengguna bahwa gambarnya sudah jadi.", image
 }
 
 const maxSeatMemoryChars = 4000

@@ -7,6 +7,8 @@ export type Settings = {
   reviewLevel: ReviewLevel; demoFallback: boolean; gatewayProtocol: GatewayProtocol; darkMode: boolean;
   theme?: string; fontSize?: string;
   integratorSeat?: string;
+  imageProviderId?: string;
+  imageModel?: string;
   toolsEnabled?: boolean;
   codeToolEnabled?: boolean;
   skillsEnabled?: boolean;

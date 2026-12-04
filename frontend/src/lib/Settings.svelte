@@ -45,6 +45,8 @@
   let seats = $state<SeatEdit[]>([]);
   let roomEdits = $state<RoomEdit[]>([]);
   let integratorSeat = $state('MUSE');
+  let imageProviderId = $state('');
+  let imageModel = $state('');
   let toolsEnabled = $state(true);
   let codeToolEnabled = $state(true);
   let skillsEnabled = $state(true);
@@ -93,6 +95,8 @@
       rolePreset: seat.rolePreset ?? '',
     }));
     integratorSeat = current.settings.integratorSeat || 'MUSE';
+    imageProviderId = current.settings.imageProviderId || '';
+    imageModel = current.settings.imageModel || '';
     roomEdits = (current.rooms ?? []).map((room) => ({
       id: room.id,
       name: room.name,
@@ -152,7 +156,7 @@
       await mutate('/api/settings', {
         owner: { name: ownerName }, group: { name: groupName },
         seats: seats.map((s) => ({ ...s, skills: s.skills.split(',').map((x) => x.trim()).filter(Boolean), fallbackModels: s.fallbackModels.split(',').map((x) => x.trim()).filter(Boolean) })),
-        settings: { roundRobin, demoFallback, reviewLevel, integratorSeat, toolsEnabled, codeToolEnabled, skillsEnabled, streamingEnabled, responseCacheEnabled, chainReplies, nativeToolsEnabled, loadBalanceProviders, parallelMode, webhookUrl, webhookEnabled, telegramBotToken, telegramChatId, telegramEnabled, density, theme, fontSize, autoReview, reviewerSeat, dailySummaryEnabled, dailySummaryTime, dailySummaryChannel, maxToolRounds },
+        settings: { roundRobin, demoFallback, reviewLevel, integratorSeat, imageProviderId, imageModel, toolsEnabled, codeToolEnabled, skillsEnabled, streamingEnabled, responseCacheEnabled, chainReplies, nativeToolsEnabled, loadBalanceProviders, parallelMode, webhookUrl, webhookEnabled, telegramBotToken, telegramChatId, telegramEnabled, density, theme, fontSize, autoReview, reviewerSeat, dailySummaryEnabled, dailySummaryTime, dailySummaryChannel, maxToolRounds },
       });
       providersPanel?.clearConnectionError();
       saveStatus = 'Tersimpan';
@@ -218,7 +222,7 @@
     </section>
     <SettingsProviders bind:this={providersPanel} {current} {refresh} {mutate} {notify} onSave={save} {saving} />
     <SettingsSeats bind:seats {current} {refresh} {notify} onSync={syncSeats} onSave={save} {saving} onChooseAvatar={chooseAvatar} {skillsEnabled} />
-    <SettingsDiscussion bind:roundRobin bind:reviewLevel bind:integratorSeat bind:demoFallback bind:toolsEnabled bind:codeToolEnabled bind:streamingEnabled bind:responseCacheEnabled bind:chainReplies bind:nativeToolsEnabled bind:loadBalanceProviders bind:parallelMode bind:webhookUrl bind:webhookEnabled bind:telegramBotToken bind:telegramChatId bind:telegramEnabled hasTelegramToken={current?.settings.hasTelegramToken ?? false} bind:density bind:theme bind:fontSize bind:autoReview bind:reviewerSeat bind:dailySummaryEnabled bind:dailySummaryTime bind:dailySummaryChannel bind:maxToolRounds {seats} />
+    <SettingsDiscussion bind:roundRobin bind:reviewLevel bind:integratorSeat bind:imageProviderId bind:imageModel providers={current?.providers ?? []} bind:demoFallback bind:toolsEnabled bind:codeToolEnabled bind:streamingEnabled bind:responseCacheEnabled bind:chainReplies bind:nativeToolsEnabled bind:loadBalanceProviders bind:parallelMode bind:webhookUrl bind:webhookEnabled bind:telegramBotToken bind:telegramChatId bind:telegramEnabled hasTelegramToken={current?.settings.hasTelegramToken ?? false} bind:density bind:theme bind:fontSize bind:autoReview bind:reviewerSeat bind:dailySummaryEnabled bind:dailySummaryTime bind:dailySummaryChannel bind:maxToolRounds {seats} />
     <SettingsChains {current} {refresh} {notify} />
     <SettingsRooms bind:roomEdits {current} {refresh} {notify} onSync={syncSeats} />
     <SettingsPresets {current} {refresh} {notify} onSave={save} onSync={syncSeats} />
