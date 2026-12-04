@@ -19,6 +19,25 @@ var gitReadOnlyCommands = map[string]bool{
 }
 
 func (a *App) toolGit(ctx context.Context, arg string) string {
+	// Awalan "project:<nama>" menjalankan git di folder proyek itu
+	// (repo diinisialisasi bila belum ada, sama seperti git_commit);
+	// tanpa awalan, git berjalan di folder sandbox.
+	projectDir := ""
+	if first, rest, found := strings.Cut(arg, "\n"); found && strings.HasPrefix(strings.TrimSpace(first), "project:") {
+		name := strings.TrimSpace(strings.TrimPrefix(strings.TrimSpace(first), "project:"))
+		if name == "" {
+			name = defaultProjectName
+		}
+		dir, err := a.ensureProject(name)
+		if err != nil {
+			return "Error: " + err.Error()
+		}
+		if err := a.ensureProjectGit(ctx, dir); err != nil {
+			return "Error: gagal menginisialisasi git."
+		}
+		projectDir = dir
+		arg = rest
+	}
 	fields := strings.Fields(strings.TrimSpace(arg))
 	if len(fields) == 0 {
 		return "Error: argumen kosong. Contoh: status, diff, log --oneline -5, show HEAD."
@@ -33,9 +52,20 @@ func (a *App) toolGit(ctx context.Context, arg string) string {
 			return "Error: opsi git tersebut tidak diizinkan."
 		}
 	}
-	dir := a.sandboxDir()
-	if err := os.MkdirAll(dir, 0700); err != nil {
-		return "Error: folder kerja tidak tersedia."
+	dir := projectDir
+	if dir == "" {
+		dir = a.sandboxDir()
+		if err := os.MkdirAll(dir, 0700); err != nil {
+			return "Error: folder kerja tidak tersedia."
+		}
+		// Folder sandbox di luar repo git (mis. data-dir terpisah) membuat
+		// semua perintah git gagal "not a git repository"; inisialisasi
+		// repo kosong agar status/diff/log tetap bisa dipakai.
+		if _, err := os.Stat(filepath.Join(dir, ".git")); err != nil {
+			if err := a.ensureProjectGit(ctx, dir); err != nil {
+				return "Error: gagal menginisialisasi git."
+			}
+		}
 	}
 	runCtx, cancel := context.WithTimeout(ctx, 15*time.Second)
 	defer cancel()
