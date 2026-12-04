@@ -24,6 +24,15 @@ export function shortcutAction(event: ShortcutEvent, inInput: boolean): Shortcut
   return null;
 }
 
+// escapeTarget menentukan apa yang ditutup tombol Escape, dari yang
+// paling atas: pemilih emoji, bilah pencarian, lalu dialog terbuka.
+export function escapeTarget(state: { pickerOpen: boolean; searchOpen: boolean; dialogOpen: boolean }): 'picker' | 'search' | 'dialog' | null {
+  if (state.pickerOpen) return 'picker';
+  if (state.searchOpen) return 'search';
+  if (state.dialogOpen) return 'dialog';
+  return null;
+}
+
 // roomForShortcut memilih ruang untuk aksi Alt+1..9: ruang terarsip
 // dilewati, ruang terpin didahulukan. Urutan daftar asli tidak diubah.
 export function roomForShortcut<T extends { archived?: boolean; pinned?: boolean }>(

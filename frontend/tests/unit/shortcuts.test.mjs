@@ -1,7 +1,7 @@
 // Unit tests untuk pemetaan shortcut keyboard (fitur 33).
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { shortcutAction, roomForShortcut } from '../../src/lib/shortcuts.ts';
+import { shortcutAction, roomForShortcut, escapeTarget } from '../../src/lib/shortcuts.ts';
 
 test('shortcutAction: kombinasi Ctrl/Cmd', () => {
   assert.equal(shortcutAction({ key: 'k', ctrlKey: true }, false), 'search');
@@ -63,6 +63,14 @@ test('roomForShortcut: ruang terpin didahulukan, terarsip dilewati', () => {
   assert.equal(roomForShortcut(rooms, 'room2').id, 'a');
   assert.equal(roomForShortcut(rooms, 'room3').id, 'd');
   assert.equal(roomForShortcut(rooms, 'room4'), undefined);
+});
+
+test('escapeTarget: pemilih emoji didahulukan, lalu pencarian, lalu dialog', () => {
+  assert.equal(escapeTarget({ pickerOpen: true, searchOpen: true, dialogOpen: true }), 'picker');
+  assert.equal(escapeTarget({ pickerOpen: false, searchOpen: true, dialogOpen: true }), 'search');
+  assert.equal(escapeTarget({ pickerOpen: false, searchOpen: false, dialogOpen: true }), 'dialog');
+  assert.equal(escapeTarget({ pickerOpen: true, searchOpen: false, dialogOpen: false }), 'picker');
+  assert.equal(escapeTarget({ pickerOpen: false, searchOpen: false, dialogOpen: false }), null);
 });
 
 test('roomForShortcut: urutan asli tidak diubah; aksi bukan ruang → undefined', () => {

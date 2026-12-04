@@ -12,7 +12,7 @@
   import PinnedBar from '../../lib/PinnedBar.svelte';
   import MessageList from '../../lib/MessageList.svelte';
   import Composer from '../../lib/Composer.svelte';
-  import { shortcutAction, roomForShortcut } from '../../lib/shortcuts';
+  import { shortcutAction, roomForShortcut, escapeTarget } from '../../lib/shortcuts';
   import { SLASH_HELP_TEXT } from '../../lib/slash';
   import { planSend } from '../../lib/send';
   import { nextRating } from '../../lib/rating';
@@ -212,7 +212,10 @@
       event.preventDefault();
       composer?.focus();
     } else if (action === 'closeDialog') {
-      document.querySelector<HTMLDialogElement>('dialog[open]')?.close();
+      const target = escapeTarget({ pickerOpen: reactFor !== '', searchOpen: search.open, dialogOpen: Boolean(document.querySelector('dialog[open]')) });
+      if (target === 'picker') reactFor = '';
+      else if (target === 'search') toggleSearch();
+      else if (target === 'dialog') document.querySelector<HTMLDialogElement>('dialog[open]')?.close();
     } else if (action === 'help') {
       event.preventDefault();
       void openShortcutHelp();
