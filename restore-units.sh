@@ -11,6 +11,7 @@ declare -A SRC=(
   [tunnlgg-tunnel.service]=/home/hatch/workspace/musehood-go/tunnlgg-tunnel.service
   [agentrouter-proxy.service]=/home/hatch/workspace/agentrouter-proxy/agentrouter-proxy.service
   [free-pi-proxy.service]=/home/hatch/workspace/free-pi-proxy/free-pi-proxy.service
+  [freepi-proxy.service]=/home/hatch/workspace/freepi-proxy/freepi-proxy.service
 )
 
 changed=0
