@@ -4,6 +4,11 @@
 # 1. Build frontend sekali (hasilnya di-embed ke binary Go).
 # 2. Cross-compile binary Go untuk semua pasangan GOOS/GOARCH dari
 #    `go tool dist list` (CGO_ENABLED=0, tanpa dependensi eksternal).
+# 2b. Kompres binary dengan UPX bila `upx` terpasang (opsional).
+#    Hanya target yang lolos `upx -t` yang tetap terkompres; target
+#    yang formatnya tidak didukung UPX (Mach-O, AIX, Plan9, sebagian
+#    BSD dan arch) memakai binary asli. Atur mode lewat UPX_ARGS,
+#    mis. UPX_ARGS="--best --lzma" (lebih kecil, lebih lama).
 # 3. Kemas tiap binary menjadi arsip yang bisa dibuka pengguna:
 #    windows -> .zip, platform lain -> .tar.gz (isi: binary musehood-go).
 # 4. Verifikasi tiap arsip bisa dibuka (unzip -t / tar -tzf) dan binary
@@ -73,6 +78,33 @@ echo "OK=$OK FAIL=$FAIL SKIP=$SKIP" | tee -a "$LOG"
 if [ "$FAIL" -gt 0 ]; then
     echo "PERINGATAN: $FAIL platform gagal (lihat $LOG)" >&2
 fi
+
+# 2b. Kompres binary dengan UPX (opsional, tidak menggagalkan build).
+UPX_OK=0
+UPX_SKIP=0
+if command -v upx >/dev/null 2>&1; then
+    for d in dist/*/; do
+        name="$(basename "$d")"
+        [ "$name" = "archives" ] && continue
+        bin="$d/musehood-go"
+        [ -f "$bin" ] || bin="$d/musehood-go.exe"
+        [ -f "$bin" ] || continue
+        cp "$bin" "$bin.orig"
+        # shellcheck disable=SC2086 # UPX_ARGS memang dipecah per kata
+        if upx ${UPX_ARGS:-} "$bin" >>"$LOG" 2>&1 && upx -t "$bin" >>"$LOG" 2>&1; then
+            echo "UPX OK   $name ($(stat -c%s "$bin.orig") -> $(stat -c%s "$bin") byte)" | tee -a "$LOG"
+            rm -f "$bin.orig"
+            UPX_OK=$((UPX_OK+1))
+        else
+            mv "$bin.orig" "$bin"
+            echo "UPX SKIP $name (format tidak didukung atau uji gagal; binary asli dipakai)" | tee -a "$LOG"
+            UPX_SKIP=$((UPX_SKIP+1))
+        fi
+    done
+else
+    echo "UPX SKIP: perintah upx tidak ditemukan; binary dibiarkan apa adanya" | tee -a "$LOG" >&2
+fi
+echo "UPX_OK=$UPX_OK UPX_SKIP=$UPX_SKIP" | tee -a "$LOG"
 
 # 3. Kemas arsip per platform + verifikasi bisa dibuka.
 ROOT="$PWD"

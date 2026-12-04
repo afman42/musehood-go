@@ -210,6 +210,8 @@ cd ~/workspace/musehood-go
 
 Yang wajib berhasil: `linux/amd64`, `linux/arm64`, `darwin/amd64`, `darwin/arm64`, `windows/amd64`, `windows/arm64`. Platform yang gagal (Android 32-bit/amd64 dan iOS — butuh external linking cgo) dan yang bukan executable mandiri (`js/wasm`, `wasip1/wasm`) dilewati dan dicatat di `dist/build-release.log`. Direktori `dist/` tidak masuk git (lihat `.gitignore`); binary release diunggah sebagai asset GitHub Release (tag `v1.1.0` ke atas). Lihat hasil build tiap platform di [TESTS.md](../TESTS.md).
 
+Sesudah cross-compile, skrip mengompres binary dengan UPX bila perintah `upx` terpasang di mesin build. Hanya target yang lolos `upx -t` yang tetap terkompres (terverifikasi: linux, windows, dragonfly, illumos, solaris); target lain (darwin/Mach-O, freebsd, netbsd, openbsd, aix, plan9, android, sebagian arch) memakai binary asli. Bila `upx` tidak terpasang, langkah ini dilewati dengan peringatan dan build tetap jalan. Mode kompres diatur lewat `UPX_ARGS`, mis. `UPX_ARGS="--best --lzma"`. Binary terkompres bisa dikembalikan dengan `upx -d`; info build Go (`go version -m`) tidak terbaca selama binary masih terkompres.
+
 ## Sandbox kode (bubblewrap) & mode cadangan
 
 Tool eksekusi kode (`run_code`, `run_shell`, `eval`, `execute`, tool proyek seperti `run_build`/`run_tests`/`run_server`) berjalan di sandbox **bubblewrap** sebagai user `nobody`: filesystem di luar folder kerja tidak terlihat, tanpa jaringan, dengan batas CPU/memori/proses. Bubblewrap memerlukan **user namespace tak-privilege** di kernel host (`--unshare-user`). Di sebagian VPS/container user namespace dimatikan host sehingga bwrap gagal dengan `creating new namespace failed: Permission denied`.
