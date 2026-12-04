@@ -449,6 +449,35 @@ func TestSummarizeRoomAndCompaction(t *testing.T) {
 	}
 }
 
+// Ringkasan ruang harus tetap tuntas walau kursi integrator adalah MUSE
+// (antrean file) dan tidak ada pekerja antrean: aplikasi jatuh ke kursi
+// gateway pertama yang punya model.
+func TestSummarizeRoomFallsBackToGatewaySeat(t *testing.T) {
+	f := setup(t, nil)
+	// Integrator bawaan MUSE (provider muse) dibiarkan apa adanya.
+	f.api("POST", "/api/message", object{"text": "@Plamo diskusi awal"}, 202)
+	f.finish(2)
+	roomID, _ := f.state()["activeRoomId"].(string)
+	f.api("POST", "/api/rooms/"+roomID+"/summarize", nil, 202)
+	f.finish(3)
+	state := f.state()
+	found := false
+	for _, m := range asObjects(state["messages"]) {
+		if m["label"] == summaryLabel {
+			found = true
+			if m["seat"] == "MUSE" {
+				t.Fatalf("ringkasan tidak boleh menunggu antrean Muse: %v", m)
+			}
+			if m["status"] != "completed" {
+				t.Fatalf("ringkasan harus selesai: %v", m)
+			}
+		}
+	}
+	if !found {
+		t.Fatal("pesan ringkasan tidak ditemukan")
+	}
+}
+
 // Grup B: sematan ruang, tema, ukuran font.
 
 func TestRoomPinnedAndTheme(t *testing.T) {

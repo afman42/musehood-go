@@ -188,7 +188,7 @@ func (a *App) summarizeRoomLocked(roomID string) (*job, error) {
 		}
 	}
 	j := &job{ID: uuid(), Prompt: summaryPrompt, Kind: "roomsum", CreatedAt: now(), Status: "processing",
-		Steps: []step{{Seat: a.integratorSeat(), Kind: "roomsum", Status: "pending"}}, RoomID: r.ID, BranchID: r.activeBranch()}
+		Steps: []step{{Seat: a.summarySeatLocked(), Kind: "roomsum", Status: "pending"}}, RoomID: r.ID, BranchID: r.activeBranch()}
 	previous := a.data
 	a.data.Jobs = append(a.data.Jobs, j)
 	if err := a.saveLocked(); err != nil {

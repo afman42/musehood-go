@@ -34,6 +34,24 @@ func (a *App) integratorSeat() string {
 	return "MUSE"
 }
 
+// summarySeatLocked memilih kursi untuk ringkasan ruang (kompaksi):
+// integrator bila ia kursi gateway yang punya model, selain itu kursi
+// gateway pertama yang punya model. Tanpa ini ringkasan menunggu
+// pekerja antrean Muse yang mungkin tidak berjalan.
+func (a *App) summarySeatLocked() string {
+	code := a.integratorSeat()
+	if s := a.data.findSeat(code); s != nil && s.Provider == "gateway" && s.modelForTask("summary") != "" {
+		return code
+	}
+	for i := range a.data.Seats {
+		s := &a.data.Seats[i]
+		if s.Provider == "gateway" && s.modelForTask("summary") != "" {
+			return s.Code
+		}
+	}
+	return code
+}
+
 func (a *App) routeLocked(text string, r *room) (string, []step) {
 	if taskPrefix.MatchString(text) {
 		pipeline := []step{{Seat: "M10", Kind: "chat"}, {Seat: "M01", Kind: "chat"}, {Seat: "M04", Kind: "chat"}, {Seat: "M03", Kind: "image"}, {Seat: "M02", Kind: "chat"}, {Seat: a.integratorSeat(), Kind: "summary"}}
