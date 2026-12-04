@@ -766,3 +766,42 @@ func parseProtocolText(proto protocol, body string) (string, error) {
 		return parseCompletion(body)
 	}
 }
+
+func normalizeProviderBaseURL(raw string) (string, error) {
+	base := strings.TrimRight(strings.TrimSpace(raw), "/")
+	if base == "" {
+		return "", problem(400, "Base URL wajib diisi.")
+	}
+	u, err := url.Parse(base)
+	if err != nil || u.Hostname() == "" {
+		return "", problem(400, "Base URL harus URL HTTP atau HTTPS yang valid.")
+	}
+	if !validHTTPURL(u) || u.RawQuery != "" || u.ForceQuery || strings.Contains(base, "#") {
+		return "", problem(400, "Base URL harus HTTP/HTTPS tanpa kredensial, query, atau fragmen.")
+	}
+	u.Host = strings.ToLower(u.Host)
+	return strings.TrimRight(u.String(), "/"), nil
+}
+
+func validateProviderProtocol(proto string) error {
+	if !validProtocols[proto] {
+		return problem(400, "Protokol gateway harus openai, openai-responses, anthropic, gemini, atau ollama.")
+	}
+	return nil
+}
+
+// applyImageSettingsPatch menerapkan patch provider/model gambar dari
+// updateSettingsLocked (dipindah dari store.go agar ratchet baris terjaga).
+func applyImageSettingsPatch(next *data, providerID, model *string) error {
+	if providerID != nil {
+		id := strings.TrimSpace(*providerID)
+		if id != "" && next.findProvider(id) == nil {
+			return problem(400, "Provider gambar tidak dikenal.")
+		}
+		next.Settings.ImageProviderID = id
+	}
+	if model != nil {
+		next.Settings.ImageModel = strings.TrimSpace(*model)
+	}
+	return nil
+}

@@ -1168,29 +1168,6 @@ func validateProviderName(name string) error {
 	return nil
 }
 
-func normalizeProviderBaseURL(raw string) (string, error) {
-	base := strings.TrimRight(strings.TrimSpace(raw), "/")
-	if base == "" {
-		return "", problem(400, "Base URL wajib diisi.")
-	}
-	u, err := url.Parse(base)
-	if err != nil || u.Hostname() == "" {
-		return "", problem(400, "Base URL harus URL HTTP atau HTTPS yang valid.")
-	}
-	if !validHTTPURL(u) || u.RawQuery != "" || u.ForceQuery || strings.Contains(base, "#") {
-		return "", problem(400, "Base URL harus HTTP/HTTPS tanpa kredensial, query, atau fragmen.")
-	}
-	u.Host = strings.ToLower(u.Host)
-	return strings.TrimRight(u.String(), "/"), nil
-}
-
-func validateProviderProtocol(proto string) error {
-	if !validProtocols[proto] {
-		return problem(400, "Protokol gateway harus openai, openai-responses, anthropic, gemini, atau ollama.")
-	}
-	return nil
-}
-
 func validateProviderAPIKey(key string) error {
 	if jsLength(key) > 4096 || badSetting.MatchString(key) {
 		return problem(400, "API key tidak valid.")
@@ -2150,15 +2127,8 @@ func (a *App) updateSettingsLocked(input settingsUpdate) error {
 			}
 			next.Settings.IntegratorSeat = code
 		}
-		if patch.ImageProviderID != nil {
-			id := strings.TrimSpace(*patch.ImageProviderID)
-			if id != "" && next.findProvider(id) == nil {
-				return problem(400, "Provider gambar tidak dikenal.")
-			}
-			next.Settings.ImageProviderID = id
-		}
-		if patch.ImageModel != nil {
-			next.Settings.ImageModel = strings.TrimSpace(*patch.ImageModel)
+		if err := applyImageSettingsPatch(&next, patch.ImageProviderID, patch.ImageModel); err != nil {
+			return err
 		}
 		if patch.GitHubToken != nil && *patch.GitHubToken != "" {
 			token := strings.TrimSpace(*patch.GitHubToken)
