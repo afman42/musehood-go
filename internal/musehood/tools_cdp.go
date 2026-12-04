@@ -52,6 +52,67 @@ type cdpTarget struct {
 	WebSocketDebuggerURL string `json:"webSocketDebuggerUrl"`
 }
 
+// cdpDirEntry adalah ringkasan satu direktori profil CDP untuk pemilih basi.
+type cdpDirEntry struct {
+	name    string
+	modTime time.Time
+}
+
+// staleCDPDirs memilih direktori musehood-cdp-* yang lebih tua dari
+// maxAge, kecuali keep (nama atau jalur lengkap direktori aktif).
+func staleCDPDirs(entries []cdpDirEntry, now time.Time, maxAge time.Duration, keep string) []string {
+	var stale []string
+	for _, e := range entries {
+		if !strings.HasPrefix(e.name, "musehood-cdp-") {
+			continue
+		}
+		if e.name == keep || e.name == filepathBase(keep) {
+			continue
+		}
+		if now.Sub(e.modTime) > maxAge {
+			stale = append(stale, e.name)
+		}
+	}
+	return stale
+}
+
+func filepathBase(path string) string {
+	if idx := strings.LastIndex(path, "/"); idx >= 0 {
+		return path[idx+1:]
+	}
+	return path
+}
+
+// cleanupStaleCDPDirs menghapus direktori profil CDP basi di dir.
+// Mengembalikan jumlah yang terhapus. Profil lama menumpuk di tmpfs
+// /tmp sampai penuh, jadi dibersihkan tiap browser CDP dimulai.
+func cleanupStaleCDPDirs(dir string, now time.Time, maxAge time.Duration, keep string) int {
+	entries, err := os.ReadDir(dir)
+	if err != nil {
+		return 0
+	}
+	var summaries []cdpDirEntry
+	for _, e := range entries {
+		if !e.IsDir() {
+			continue
+		}
+		info, err := e.Info()
+		if err != nil {
+			continue
+		}
+		summaries = append(summaries, cdpDirEntry{name: e.Name(), modTime: info.ModTime()})
+	}
+	removed := 0
+	for _, name := range staleCDPDirs(summaries, now, maxAge, keep) {
+		if err := os.RemoveAll(dir + "/" + name); err == nil {
+			removed++
+		}
+	}
+	return removed
+}
+
+const cdpProfileMaxAge = 2 * time.Hour
+
 // startCDPBrowser menjalankan Chromium bila belum berjalan.
 func startCDPBrowser() (*cdpBrowser, error) {
 	cdpMu.Lock()
@@ -60,8 +121,10 @@ func startCDPBrowser() (*cdpBrowser, error) {
 		if _, err := cdpCurrent.listTargets(); err == nil {
 			return cdpCurrent, nil
 		}
+		_ = os.RemoveAll(cdpCurrent.userDir)
 		cdpCurrent = nil
 	}
+	cleanupStaleCDPDirs(os.TempDir(), time.Now(), cdpProfileMaxAge, "")
 	chrome := findChromium()
 	if chrome == "" {
 		return nil, fmt.Errorf("chromium tidak ditemukan")
@@ -86,6 +149,7 @@ func startCDPBrowser() (*cdpBrowser, error) {
 	cmd := exec.Command(chrome, args...)
 	cmd.Env = os.Environ()
 	if err := cmd.Start(); err != nil {
+		_ = os.RemoveAll(userDir)
 		return nil, err
 	}
 	browser := &cdpBrowser{cmd: cmd, port: port, userDir: userDir}
@@ -97,6 +161,7 @@ func startCDPBrowser() (*cdpBrowser, error) {
 		time.Sleep(200 * time.Millisecond)
 	}
 	_ = cmd.Process.Kill()
+	_ = os.RemoveAll(userDir)
 	return nil, fmt.Errorf("Chromium CDP tidak merespons")
 }
 
