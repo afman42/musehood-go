@@ -47,7 +47,7 @@ Kursi gateway dapat bertindak memakai tool saat menjawab. Batas putaran tool per
 | `fetch_url` | Ambil isi teks halaman web (alamat privat/localhost diblokir) |
 | `list_files` / `read_file` / `write_file` | Folder kerja bersama `sandbox/` (maks 100 KB per file) |
 | `append_file` / `edit_file` | Tambah teks ke akhir file; ganti sebagian isi file (penanda `<<<OLD>>>`/`<<<NEW>>>`) |
-| `delete_file` | Hapus file di sandbox — **memerlukan persetujuan pemilik** |
+| `delete_file` | Hapus file di sandbox atau di proyek (`project` + path relatif, sama seperti `write_file`) — **memerlukan persetujuan pemilik**. Folder kosong juga bisa dihapus; folder tidak kosong ditolak dengan pesan jelas |
 | `download_file` | Unduh URL ke sandbox (maks 10 MB, penjaga SSRF) |
 | `zip_files` | Kompres file sandbox ke zip (maks 50 MB) |
 | `unzip_file` | Ekstrak zip di sandbox (rata, anti zip-slip, maks 100 entri/50 MB) |
