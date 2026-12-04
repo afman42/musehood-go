@@ -96,9 +96,12 @@ function splitTableRow(line: string): string[] {
     const ch = s[i];
     if (ch === '\\' && s[i + 1] === '|') { cur += '|'; i += 2; continue; }
     if (ch === '`') {
-      // Pipa di dalam kode inline bukan pemisah sel.
-      const end = s.indexOf('`', i + 1);
-      if (end > i) { cur += s.slice(i, end + 1); i = end + 1; continue; }
+      // Pipa di dalam kode inline bukan pemisah sel. Penutup harus
+      // sepanjang run backtick pembuka (kode ``a|b`` tidak terbelah).
+      let run = 0;
+      while (s[i + run] === '`') run++;
+      const close = s.indexOf('`'.repeat(run), i + run);
+      if (close > i) { cur += s.slice(i, close + run); i = close + run; continue; }
     }
     if (ch === '|') { cells.push(cur); cur = ''; i++; continue; }
     cur += ch;
