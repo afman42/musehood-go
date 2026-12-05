@@ -15,8 +15,14 @@ declare -A SRC=(
 )
 
 changed=0
+failed=0
 for unit in "${!SRC[@]}"; do
   if [ ! -f "/etc/systemd/system/$unit" ]; then
+    if [ ! -f "${SRC[$unit]}" ]; then
+      echo "MISSING SOURCE ${SRC[$unit]} (unit $unit)" >&2
+      failed=1
+      continue
+    fi
     cp "${SRC[$unit]}" "/etc/systemd/system/$unit"
     echo "copied $unit"
     changed=1
@@ -28,9 +34,14 @@ for unit in "${!SRC[@]}"; do
   svc="${unit%.service}"
   if ! systemctl is-active --quiet "$svc"; then
     systemctl enable "$svc" >/dev/null 2>&1 || true
-    systemctl start "$svc"
-    echo "started $svc"
+    if systemctl start "$svc"; then
+      echo "started $svc"
+    else
+      echo "FAILED to start $svc" >&2
+      failed=1
+    fi
   else
     echo "ok $svc (already active)"
   fi
 done
+exit "$failed"

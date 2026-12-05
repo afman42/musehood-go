@@ -55,6 +55,15 @@ func redactRemoteURL(remote string) string {
 	return remote
 }
 
+// redactRemoteURLsInText menyensor userinfo pada semua URL yang
+// muncul di teks bebas (keluaran git remote -v/get-url, pesan error
+// push) agar token tertanam tidak bocor ke hasil tool/log.
+var remoteURLPattern = regexp.MustCompile(`([a-zA-Z][a-zA-Z0-9+.-]*://)[^/@\s]+@`)
+
+func redactRemoteURLsInText(text string) string {
+	return remoteURLPattern.ReplaceAllString(text, "$1")
+}
+
 // runProjectGit menjalankan git di folder proyek (langsung, seperti
 // toolGit pada sandbox) dengan identitas musehood-go.
 func (a *App) runProjectGit(ctx context.Context, dir string, args ...string) (string, error) {

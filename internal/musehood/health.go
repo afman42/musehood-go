@@ -384,6 +384,18 @@ func (a *App) seatHealthLocked(s seat) *providerHealth {
 	a.healthMu.Lock()
 	h, ok := a.health[p.ID]
 	a.healthMu.Unlock()
+	// Kesehatan per model menimpa kesehatan provider: provider bisa
+	// menjawab /models sementara model kursi mati. Model mati harus
+	// terlihat bahkan sebelum cek provider pertama mengisi a.health.
+	if s.Model != nil {
+		_, resolved := a.data.resolveModelProviderLocked(a.data.Settings, *s.Model)
+		if mh, found := a.modelHealthOf(p.ID, resolved); found && !mh.OK {
+			mh.OK = false
+			mh.Error = "Model " + resolved + " tidak sehat: " + mh.Error
+			mh.Circuit = a.breakerState(p.BaseURL)
+			return &mh
+		}
+	}
 	if !ok {
 		return nil
 	}
@@ -392,16 +404,6 @@ func (a *App) seatHealthLocked(s seat) *providerHealth {
 		h.OK = false
 		if h.Error == "" {
 			h.Error = "Circuit breaker provider terbuka karena kegagalan berurutan"
-		}
-	}
-	// Kesehatan per model menimpa kesehatan provider: provider bisa
-	// menjawab /models sementara model kursi mati.
-	if s.Model != nil {
-		_, resolved := a.data.resolveModelProviderLocked(a.data.Settings, *s.Model)
-		if mh, found := a.modelHealthOf(p.ID, resolved); found && !mh.OK {
-			h.OK = false
-			h.Error = "Model " + resolved + " tidak sehat: " + mh.Error
-			h.CheckedAt = mh.CheckedAt
 		}
 	}
 	return &h

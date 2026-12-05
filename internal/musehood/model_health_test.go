@@ -128,3 +128,28 @@ func TestModelHealthIntervalSetting(t *testing.T) {
 		t.Fatalf("5 menit harus dihormati, dapat %v", got)
 	}
 }
+
+// TestSeatHealthDeadModelBeforeProviderCheck: model kursi yang
+// ditandai mati oleh cek per model harus terlihat tidak sehat bahkan
+// sebelum cek provider pertama mengisi peta kesehatan provider.
+func TestSeatHealthDeadModelBeforeProviderCheck(t *testing.T) {
+	stub := fakeModelProvider(t)
+	defer stub.Close()
+	app := modelHealthApp(t, stub)
+	app.checkModelHealthOnce(context.Background())
+	app.mu.Lock()
+	var seatM01 seat
+	for _, s := range app.data.Seats {
+		if s.Code == "M01" {
+			seatM01 = s
+		}
+	}
+	h := app.seatHealthLocked(seatM01)
+	app.mu.Unlock()
+	if h == nil || h.OK {
+		t.Fatalf("kursi dengan model mati harus tidak sehat sebelum cek provider: %+v", h)
+	}
+	if !strings.Contains(h.Error, "model-mati") {
+		t.Fatalf("error kursi harus menyebut model: %q", h.Error)
+	}
+}

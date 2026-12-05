@@ -333,7 +333,7 @@ func (a *App) gitPushUI(ctx context.Context, project string) (int, json.RawMessa
 	}
 	pushCmd.Env = env
 	out, err := pushCmd.CombinedOutput()
-	text := strings.TrimSpace(string(out))
+	text := redactRemoteURLsInText(strings.TrimSpace(string(out)))
 	if err != nil {
 		if text == "" {
 			text = err.Error()

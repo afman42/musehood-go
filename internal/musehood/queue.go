@@ -57,7 +57,7 @@ func (a *App) readQueueRequest(id string) (queueRequest, error) {
 func (a *App) pendingLocked() []queueRequest {
 	pending := []queueRequest{}
 	for _, j := range a.data.Jobs {
-		if j.Status == "completed" || j.Status == "error" || j.Index >= len(j.Steps) {
+		if jobTerminal(j) || j.Index >= len(j.Steps) {
 			continue
 		}
 		id := j.Steps[j.Index].QueueID

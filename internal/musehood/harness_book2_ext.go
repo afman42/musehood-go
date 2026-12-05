@@ -351,7 +351,7 @@ func (a *App) findSubagentRoomLocked(id string) *room {
 func (a *App) runningJobInRoomLocked(roomID string) *job {
 	var found *job
 	for _, j := range a.data.Jobs {
-		if j.RoomID == roomID && j.Status != "completed" && j.Status != "error" {
+		if j.RoomID == roomID && !jobTerminal(j) {
 			found = j
 		}
 	}

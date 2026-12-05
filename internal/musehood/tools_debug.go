@@ -331,12 +331,12 @@ func (a *App) toolDebugLaunch(ctx context.Context, s seat, arg string) string {
 	info := toolRunInfoFrom(ctx)
 	key := info.RoomID
 
+	// Sesi lama di ruang yang sama TIDAK dihentikan dulu: launch baru
+	// yang gagal tidak boleh membunuh sesi yang sedang bekerja.
+	// Penggantian terjadi sesudah handshake berhasil (di bawah).
 	debugMu.Lock()
-	if old, ok := debugSessions[key]; ok {
-		old.stop()
-		delete(debugSessions, key)
-	}
-	if len(debugSessions) >= debugMaxSessions {
+	_, replacing := debugSessions[key]
+	if !replacing && len(debugSessions) >= debugMaxSessions {
 		debugMu.Unlock()
 		return fmt.Sprintf("Error: batas %d sesi debug tercapai; hentikan sesi lain dengan debug_stop/hub_stop.", debugMaxSessions)
 	}
@@ -373,20 +373,12 @@ func (a *App) toolDebugLaunch(ctx context.Context, s seat, arg string) string {
 		cmd: cmd, conn: conn, reader: bufio.NewReader(conn),
 	}
 
-	debugMu.Lock()
-	debugSessions[key] = session
-	debugMu.Unlock()
-
 	session.mu.Lock()
 	defer session.mu.Unlock()
-	// Kegagalan handshake tidak boleh meninggalkan sesi zombie di
-	// peta (proses delve hidup, sesi tak bisa dipakai): bersihkan.
+	// Kegagalan handshake tidak boleh meninggalkan sesi zombie
+	// (proses delve hidup, sesi tak bisa dipakai): bunuh prosesnya.
+	// Sesi lama di peta tidak disentuh sampai launch ini berhasil.
 	cleanup := func() {
-		debugMu.Lock()
-		if debugSessions[key] == session {
-			delete(debugSessions, key)
-		}
-		debugMu.Unlock()
 		_ = conn.Close()
 		if cmd.Process != nil {
 			_ = cmd.Process.Kill()
@@ -461,6 +453,13 @@ func (a *App) toolDebugLaunch(ctx context.Context, s seat, arg string) string {
 		cleanup()
 		return "Error: batas waktu menunggu launch DAP."
 	}
+	// Launch berhasil: kini ganti sesi lama di ruang yang sama.
+	debugMu.Lock()
+	if old, ok := debugSessions[key]; ok && old != session {
+		old.stop()
+	}
+	debugSessions[key] = session
+	debugMu.Unlock()
 	// stopOnEntry: tunggu berhenti di awal.
 	status := session.waitStopped(debugTimeout)
 	return "Sesi debug dimulai untuk " + program + ". " + status

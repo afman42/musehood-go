@@ -609,15 +609,33 @@ func (a *App) checkWaitingLocked(s *step, m *message) {
 
 // Advance synchronous steps while holding the mutex. The active-run map keeps a
 // job from starting a second network operation while its current one is in flight.
+// jobTerminal melaporkan apakah job tidak boleh dilanjutkan tick:
+// selesai, atau error yang benar-benar dibatalkan (langkah aktifnya
+// juga error — cancelJobLocked menandai semua langkah belum selesai
+// sebagai error). Job yatim sesudah restart juga berstatus error
+// (recoverOrphanedWork) tetapi langkah aktifnya masih
+// pending/waiting: job seperti itu memang harus dilanjutkan tick
+// (mis. menunggu respons antrean Muse sesudah restart).
+func jobTerminal(j *job) bool {
+	if j.Status == "completed" {
+		return true
+	}
+	if j.Status != "error" {
+		return false
+	}
+	return j.Index >= len(j.Steps) || j.Steps[j.Index].Status == "error"
+}
+
 func (a *App) advanceLocked(j *job) {
-	// Status "error" adalah terminal (dibatalkan pemilik atau yatim
-	// sesudah restart): tick tidak boleh menjalankannya lagi.
-	if a.closed || a.running[j] != nil || j.Status == "completed" || j.Status == "error" {
+	if a.closed || a.running[j] != nil || j.Status == "completed" {
 		return
 	}
 	// Node may have saved the final step before persisting the job's completion.
 	if j.Index == len(j.Steps) {
 		a.completeJobLocked(j)
+		return
+	}
+	if jobTerminal(j) {
 		return
 	}
 	// Mode paralel (fitur 15): putaran chat multi-kursi gateway berjalan

@@ -90,3 +90,31 @@ func TestRequestIsHTTPSTrustedProxy(t *testing.T) {
 		t.Error("proto http bukan https")
 	}
 }
+
+// TestLoginRateLimitViaTrustedProxy: E2E login lewat proxy tepercaya —
+// kegagalan dari X-Forwarded-For yang sama mengunci IP itu (429),
+// sedangkan spoof XFF dari remote yang tidak tepercaya tidak bisa
+// menghindari kunci IP aslinya.
+func TestLoginRateLimitViaTrustedProxy(t *testing.T) {
+	f := setup(t, nil)
+	base := f.server.URL
+	if status, _, raw := doRaw(t, "POST", base+"/api/pin", object{"pin": "1234"}, nil); status != 200 {
+		t.Fatalf("set PIN = %d %s", status, raw)
+	}
+	// httptest server: RemoteAddr loopback = proxy tepercaya bawaan,
+	// jadi XFF dipercaya dan menjadi kunci rate-limit.
+	spoof := map[string]string{"X-Forwarded-For": "203.0.113.77"}
+	for i := 0; i < 5; i++ {
+		if status, _, _ := doRaw(t, "POST", base+"/api/login", object{"pin": "salah"}, spoof); status != 401 {
+			t.Fatalf("login salah ke-%d = %d", i+1, status)
+		}
+	}
+	if status, _, _ := doRaw(t, "POST", base+"/api/login", object{"pin": "1234"}, spoof); status != 429 {
+		t.Fatalf("IP XFF yang sama harus terkunci 429, dapat %d", status)
+	}
+	// IP XFF lain tidak ikut terkunci.
+	other := map[string]string{"X-Forwarded-For": "203.0.113.78"}
+	if status, _, _ := doRaw(t, "POST", base+"/api/login", object{"pin": "1234"}, other); status != 200 {
+		t.Fatalf("login IP XFF lain = %d", status)
+	}
+}

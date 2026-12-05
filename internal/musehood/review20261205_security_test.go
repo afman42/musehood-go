@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"os"
+	"os/exec"
 	"path/filepath"
 	"strings"
 	"testing"
@@ -241,5 +242,34 @@ func TestSQLiteStoreFilePerms(t *testing.T) {
 		if info.Mode().Perm() != 0o600 {
 			t.Fatalf("%s izin = %o, mau 600", name, info.Mode().Perm())
 		}
+	}
+}
+
+// TestGitRemoteOutputRedactsCredentials: URL remote dengan kredensial
+// tertanam (user:token@) tidak boleh bocor lewat keluaran tool git
+// baca-saja (remote -v/get-url) ke hasil tool/log.
+func TestGitRemoteOutputRedactsCredentials(t *testing.T) {
+	f := setup(t, nil)
+	model := "plain"
+	s := seat{Code: "M02", Name: "GLM", Model: &model}
+	dir := filepath.Join(f.dir, "projects", "uji-remote")
+	if err := os.MkdirAll(dir, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	run := func(args ...string) {
+		cmd := exec.Command("git", append([]string{"-C", dir}, args...)...)
+		cmd.Env = append(os.Environ(), "HOME="+dir)
+		if out, err := cmd.CombinedOutput(); err != nil {
+			t.Fatalf("git %v: %v %s", args, err, out)
+		}
+	}
+	run("init", "-q")
+	run("remote", "add", "origin", "https://user:TOKENRAHASIA@github.com/contoh/repo.git")
+	out, _ := f.app.runTool(context.Background(), toolCfg(f), s, "git", "project:uji-remote\nremote -v", true)
+	if strings.Contains(out, "TOKENRAHASIA") {
+		t.Fatalf("kredensial remote bocor di keluaran tool git: %q", out)
+	}
+	if !strings.Contains(out, "github.com/contoh/repo.git") {
+		t.Fatalf("URL remote tersensor harus tetap terlihat: %q", out)
 	}
 }

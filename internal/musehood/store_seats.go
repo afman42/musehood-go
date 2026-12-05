@@ -81,7 +81,7 @@ func (a *App) deleteSeatLocked(code string) error {
 		return problem(404, "Kursi tidak ditemukan.")
 	}
 	for _, j := range a.data.Jobs {
-		if j.Status != "completed" && j.Status != "error" {
+		if !jobTerminal(j) {
 			for _, s := range j.Steps {
 				if s.Seat == code {
 					return problem(409, "Kursi sedang dipakai tugas yang berjalan. Tunggu tugas selesai.")

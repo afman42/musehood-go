@@ -156,3 +156,79 @@ func TestMCPAnnotatedToolsApproval(t *testing.T) {
 		t.Fatalf("tool tanpa annotations tanpa persetujuan harus ditolak, dapat %q", out)
 	}
 }
+
+// fakeMCPAnnotatedHTTPServer adalah server MCP streamable HTTP palsu
+// dengan tool beranotasi, untuk jalur HTTP (bukan stdio).
+func fakeMCPAnnotatedHTTPServer(t *testing.T) *httptest.Server {
+	t.Helper()
+	return httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		var req struct {
+			ID     *int   `json:"id"`
+			Method string `json:"method"`
+			Params struct {
+				Name string `json:"name"`
+			} `json:"params"`
+		}
+		_ = json.NewDecoder(r.Body).Decode(&req)
+		w.Header().Set("Content-Type", "application/json")
+		if req.ID == nil {
+			w.WriteHeader(http.StatusAccepted)
+			return
+		}
+		var result any
+		switch req.Method {
+		case "initialize":
+			result = map[string]any{"protocolVersion": "2024-11-05", "capabilities": map[string]any{}, "serverInfo": map[string]any{"name": "fake-ann-http", "version": "1.0"}}
+		case "tools/list":
+			result = map[string]any{"tools": []map[string]any{
+				{"name": "baca_saja", "description": "Baca data", "inputSchema": map[string]any{"type": "object"}, "annotations": map[string]any{"readOnlyHint": true}},
+				{"name": "hapus_semua", "description": "Hapus data", "inputSchema": map[string]any{"type": "object"}, "annotations": map[string]any{"destructiveHint": true}},
+			}}
+		case "tools/call":
+			result = map[string]any{"content": []map[string]any{{"type": "text", "text": "JALAN:" + req.Params.Name}}}
+		default:
+			result = map[string]any{}
+		}
+		_ = json.NewEncoder(w).Encode(map[string]any{"jsonrpc": "2.0", "id": *req.ID, "result": result})
+	}))
+}
+
+// TestMCPAnnotatedToolsApprovalHTTP: keputusan annotations yang sama
+// berlaku untuk server MCP remote lewat transport HTTP.
+func TestMCPAnnotatedToolsApprovalHTTP(t *testing.T) {
+	srv := fakeMCPAnnotatedHTTPServer(t)
+	defer srv.Close()
+	f := setup(t, nil)
+	f.api("POST", "/api/mcp-servers", object{"name": "annhttp", "url": srv.URL}, 200)
+	waitFor(t, "tool MCP HTTP beranotasi muncul di /api/tools", func() bool {
+		tools := f.api("GET", "/api/tools", nil, 200)
+		return strings.Contains(fmt.Sprint(tools["mcp"]), "mcp_annhttp_baca_saja")
+	})
+	model := "plain"
+	s := seat{Code: "M02", Name: "GLM", Model: &model}
+
+	done := make(chan string, 1)
+	go func() {
+		out, _ := f.app.runTool(context.Background(), toolCfg(f), s, "mcp_annhttp_baca_saja", `{}`, true)
+		done <- out
+	}()
+	select {
+	case out := <-done:
+		if !strings.Contains(out, "JALAN:baca_saja") {
+			t.Fatalf("tool read-only HTTP harus jalan tanpa persetujuan, dapat %q", out)
+		}
+	case <-time.After(20 * time.Second):
+		t.Fatal("tool read-only HTTP tidak selesai (mungkin menunggu persetujuan)")
+	}
+	if len(f.app.pendingApprovals()) != 0 {
+		t.Fatalf("tool read-only HTTP tidak boleh membuat permintaan persetujuan, ada %d", len(f.app.pendingApprovals()))
+	}
+
+	old := approvalTimeout
+	t.Cleanup(func() { approvalTimeout = old })
+	approvalTimeout = 150 * time.Millisecond
+	out, _ := f.app.runTool(context.Background(), toolCfg(f), s, "mcp_annhttp_hapus_semua", `{}`, true)
+	if !strings.Contains(out, "TIDAK dijalankan") {
+		t.Fatalf("tool destruktif HTTP tanpa persetujuan harus ditolak, dapat %q", out)
+	}
+}

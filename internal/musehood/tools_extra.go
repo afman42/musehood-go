@@ -93,12 +93,12 @@ func (a *App) toolGit(ctx context.Context, arg string) string {
 	cmd.Env = append(os.Environ(), "HOME="+dir, "GIT_TERMINAL_PROMPT=0", "GIT_CONFIG_NOSYSTEM=1")
 	out, err := runCappedOutput(cmd)
 	if err != nil {
-		return truncateToolResult("Error: git " + fields[0] + " gagal: " + strings.TrimSpace(string(out)))
+		return truncateToolResult("Error: git " + fields[0] + " gagal: " + redactRemoteURLsInText(strings.TrimSpace(string(out))))
 	}
 	if strings.TrimSpace(string(out)) == "" {
 		return "(tidak ada keluaran)"
 	}
-	return truncateToolResult(string(out))
+	return truncateToolResult(redactRemoteURLsInText(string(out)))
 }
 
 func findChromeBinary() string {

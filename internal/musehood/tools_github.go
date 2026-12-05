@@ -402,7 +402,7 @@ func (a *App) toolGitHubPush(ctx context.Context, cfg settings, s seat, arg stri
 		"GIT_TERMINAL_PROMPT=0",
 	)
 	out, err := pushCmd.CombinedOutput()
-	text := strings.TrimSpace(string(out))
+	text := redactRemoteURLsInText(strings.TrimSpace(string(out)))
 	if err != nil {
 		if text == "" {
 			text = err.Error()
