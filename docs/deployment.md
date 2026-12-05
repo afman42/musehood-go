@@ -66,6 +66,7 @@ Buka **http://127.0.0.1:3001**. Skrip memasang dependensi npm, membuat `frontend
 | `-port` | `3001` | `PORT` | Port untuk mendengarkan (1–65535) |
 | `-data-dir` | direktori kerja | `DATA_DIR` | Direktori data runtime |
 | `-trusted-hosts` | — | `TRUSTED_HOSTS` | Host tambahan yang dipercaya, dipisahkan koma (hostname, IP, `*.domain`, atau `*`; port diabaikan) |
+| `-trusted-proxies` | loopback | `TRUSTED_PROXIES` | IP/CIDR proxy yang header `X-Forwarded-For`/`X-Forwarded-Proto`-nya dipercaya, dipisahkan koma; kosong = loopback saja (`127.0.0.0/8`, `::1`) |
 | `-version` | — | — | Tampilkan versi lalu keluar |
 
 Flag mengalahkan env, env mengalahkan bawaan. Proxy lokal perlu meneruskan Host yang sama dengan host pada Origin browser. Host dan Origin diperiksa pada request, termasuk endpoint pekerja.
@@ -87,6 +88,8 @@ Selain loopback dan hostname tunnel, aplikasi bisa dipakai langsung lewat **doma
    Contoh: `TRUSTED_HOSTS=contoh.com,203.0.113.7` atau `-trusted-hosts "*.contoh.com"`.
 
    Bila memakai systemd, contoh unit [`deploy/musehood-go.service`](../deploy/musehood-go.service) memuat variabel itu dari file env lewat `EnvironmentFile=-/opt/musehood-go/trusted-hosts.env` — buat file tersebut berisi satu baris `TRUSTED_HOSTS=...`, lalu `systemctl restart musehood-go`. Binary sendiri tidak membaca file env; tanpa systemd, set variabelnya saat menjalankan (`TRUSTED_HOSTS=contoh.com ./musehood-go -host 0.0.0.0 -port 3001`) atau pakai flag `-trusted-hosts`.
+
+**Proxy tepercaya (`TRUSTED_PROXIES`).** Header `X-Forwarded-For` dan `X-Forwarded-Proto` hanya dipercaya bila permintaan datang dari IP di daftar ini; dari IP lain header itu diabaikan, sehingga IP klien untuk rate limit login dan audit tidak bisa dipalsukan. Bawaannya loopback saja — nginx di mesin yang sama dan tunnel lokal sama-sama loopback, jadi susunan itu tidak perlu diubah. Isi daftar ini hanya bila proxy berada di mesin/IP lain, mis. `TRUSTED_PROXIES=10.0.0.0/8,192.0.2.1`. Begitu daftar diisi, loopback tidak lagi dipercaya kecuali ikut ditulis.
 
 Frontend memakai URL relatif (`/api/...`), jadi API dan SSE otomatis mengikuti host+port yang dipakai browser. Catatan keamanan: `*` menerima Host apa pun (cek Origin tetap ketat — Origin harus sama dengan Host), dan PIN login tetap melindungi aplikasi; untuk pemakaian publik tetap disarankan PIN aktif dan, bila bisa, reverse proxy HTTPS di depannya.
 

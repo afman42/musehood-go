@@ -26,11 +26,12 @@ var frontendFiles embed.FS
 var version = "dev"
 
 type config struct {
-	host         string
-	port         int
-	dataDir      string
-	trustedHosts string
-	showVersion  bool
+	host           string
+	port           int
+	dataDir        string
+	trustedHosts   string
+	trustedProxies string
+	showVersion    bool
 }
 
 // parseConfig membaca flag CLI; flag mengalahkan env, env mengalahkan bawaan.
@@ -56,6 +57,7 @@ func parseConfig(args []string, getenv func(string) string) (config, error) {
 	port := flags.Int("port", defaultPort, "port untuk mendengarkan")
 	dataDir := flags.String("data-dir", getenv("DATA_DIR"), "direktori data runtime (bawaan: direktori kerja)")
 	trustedHosts := flags.String("trusted-hosts", getenv("TRUSTED_HOSTS"), "host tambahan yang dipercaya, dipisahkan koma (hostname, IP, *.domain, atau * untuk semua host; port diabaikan)")
+	trustedProxies := flags.String("trusted-proxies", getenv("TRUSTED_PROXIES"), "IP/CIDR proxy yang header X-Forwarded-For/Proto-nya dipercaya, dipisahkan koma (kosong = loopback saja)")
 	showVersion := flags.Bool("version", false, "tampilkan versi lalu keluar")
 	if err := flags.Parse(args); err != nil {
 		return config{}, err
@@ -64,11 +66,12 @@ func parseConfig(args []string, getenv func(string) string) (config, error) {
 		return config{}, errors.New("port harus berupa angka 1–65535")
 	}
 	return config{
-		host:         *host,
-		port:         *port,
-		dataDir:      *dataDir,
-		trustedHosts: *trustedHosts,
-		showVersion:  *showVersion,
+		host:           *host,
+		port:           *port,
+		dataDir:        *dataDir,
+		trustedHosts:   *trustedHosts,
+		trustedProxies: *trustedProxies,
+		showVersion:    *showVersion,
 	}, nil
 }
 
@@ -96,7 +99,7 @@ func run() error {
 	defer listener.Close()
 
 	app, err := musehood.New(musehood.Options{
-		DataDir: cfg.dataDir, Frontend: frontend, TrustedHosts: cfg.trustedHosts, Version: version, Port: cfg.port,
+		DataDir: cfg.dataDir, Frontend: frontend, TrustedHosts: cfg.trustedHosts, TrustedProxies: cfg.trustedProxies, Version: version, Port: cfg.port,
 	})
 	if err != nil {
 		return fmt.Errorf("periksa data.json, aset frontend, dan izin penyimpanan lokal: %w", err)

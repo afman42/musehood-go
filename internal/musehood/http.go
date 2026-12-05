@@ -30,8 +30,14 @@ type Options struct {
 	DataDir      string
 	Frontend     fs.FS
 	TrustedHosts string
-	PollInterval time.Duration
-	MuseWait     time.Duration
+	// TrustedProxies adalah daftar IP/CIDR proxy yang header
+	// X-Forwarded-For/Proto-nya boleh dipercaya, dipisahkan koma.
+	// Kosong berarti hanya loopback (127.0.0.0/8 dan ::1) — nginx
+	// VPS dan tunnel lokal sama-sama loopback, jadi bawaan ini aman
+	// tanpa mengubah perilaku produksi.
+	TrustedProxies string
+	PollInterval   time.Duration
+	MuseWait       time.Duration
 	// Version adalah versi aplikasi (dari ldflags) untuk cek update.
 	Version string
 	// Port adalah port dengar aplikasi; dipakai http_test/run_server
@@ -49,7 +55,10 @@ type App struct {
 	hosts    map[string]bool
 	// hostPatterns adalah pola wildcard TRUSTED_HOSTS: "*" berarti
 	// host apa pun, "*.contoh.com" berarti subdomain dari contoh.com.
-	hostPatterns    []string
+	hostPatterns []string
+	// trustedProxies adalah jaringan proxy yang header
+	// X-Forwarded-For/Proto-nya dipercaya (lihat Options).
+	trustedProxies  []*net.IPNet
 	client          *http.Client
 	ctx             context.Context
 	stop            context.CancelFunc
@@ -223,6 +232,7 @@ func New(opts Options) (*App, error) {
 		}},
 	}
 	a.initEventLog(opts.Version)
+	a.trustedProxies = parseTrustedProxies(opts.TrustedProxies)
 	for _, host := range strings.Split(opts.TrustedHosts, ",") {
 		host = strings.TrimSpace(host)
 		switch {

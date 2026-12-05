@@ -177,27 +177,84 @@ func (a *App) authorizeAPI(r *http.Request) error {
 	return nil
 }
 
-// clientIP mengambil IP klien: hop pertama X-Forwarded-For bila ada,
-// selain itu alamat remote (fitur 28).
-func clientIP(r *http.Request) string {
-	if forwarded := r.Header.Get("X-Forwarded-For"); forwarded != "" {
-		if first, _, _ := strings.Cut(forwarded, ","); strings.TrimSpace(first) != "" {
-			return strings.TrimSpace(first)
+// parseTrustedProxies mengubah daftar "IP, CIDR, ..." menjadi jaringan.
+// Daftar kosong berarti loopback saja. Entri yang tidak valid diabaikan,
+// sama seperti pola TRUSTED_HOSTS.
+func parseTrustedProxies(list string) []*net.IPNet {
+	var nets []*net.IPNet
+	for _, entry := range strings.Split(list, ",") {
+		entry = strings.TrimSpace(entry)
+		if entry == "" {
+			continue
+		}
+		if _, ipnet, err := net.ParseCIDR(entry); err == nil {
+			nets = append(nets, ipnet)
+			continue
+		}
+		if ip := net.ParseIP(entry); ip != nil {
+			bits := 32
+			if ip.To4() == nil {
+				bits = 128
+			}
+			nets = append(nets, &net.IPNet{IP: ip, Mask: net.CIDRMask(bits, bits)})
 		}
 	}
+	if len(nets) == 0 {
+		_, v4, _ := net.ParseCIDR("127.0.0.0/8")
+		_, v6, _ := net.ParseCIDR("::1/128")
+		nets = []*net.IPNet{v4, v6}
+	}
+	return nets
+}
+
+// remoteIP mengambil IP dari RemoteAddr permintaan.
+func remoteIP(r *http.Request) string {
 	if host, _, err := net.SplitHostPort(r.RemoteAddr); err == nil {
 		return host
 	}
 	return r.RemoteAddr
 }
 
+// fromTrustedProxy melaporkan apakah permintaan datang dari proxy
+// tepercaya, sehingga header X-Forwarded-* boleh dipercaya.
+func (a *App) fromTrustedProxy(r *http.Request) bool {
+	ip := net.ParseIP(remoteIP(r))
+	if ip == nil {
+		return false
+	}
+	for _, ipnet := range a.trustedProxies {
+		if ipnet.Contains(ip) {
+			return true
+		}
+	}
+	return false
+}
+
+// clientIP mengambil IP klien: hop pertama X-Forwarded-For hanya bila
+// permintaan datang dari proxy tepercaya; selain itu alamat remote.
+// Tanpa ini, siapa pun bisa memalsukan IP untuk rate limit login
+// dan audit (fitur 28).
+func (a *App) clientIP(r *http.Request) string {
+	if a.fromTrustedProxy(r) {
+		if forwarded := r.Header.Get("X-Forwarded-For"); forwarded != "" {
+			if first, _, _ := strings.Cut(forwarded, ","); strings.TrimSpace(first) != "" {
+				return strings.TrimSpace(first)
+			}
+		}
+	}
+	return remoteIP(r)
+}
+
 // requestIsHTTPS melaporkan apakah permintaan datang lewat HTTPS, langsung
 // (TLS) atau di belakang proxy tepercaya (X-Forwarded-Proto). Dipakai untuk
 // flag Secure pada cookie sesi: aktif hanya di HTTPS agar login HTTP lokal
 // (127.0.0.1) tidak rusak.
-func requestIsHTTPS(r *http.Request) bool {
+func (a *App) requestIsHTTPS(r *http.Request) bool {
 	if r.TLS != nil {
 		return true
+	}
+	if !a.fromTrustedProxy(r) {
+		return false
 	}
 	return strings.EqualFold(strings.TrimSpace(r.Header.Get("X-Forwarded-Proto")), "https")
 }
@@ -304,7 +361,7 @@ func (a *App) login(w http.ResponseWriter, r *http.Request) (int, json.RawMessag
 	if pinHash == "" {
 		return 0, nil, problem(400, "PIN tidak aktif.")
 	}
-	ip := clientIP(r)
+	ip := a.clientIP(r)
 	if a.loginBlocked(ip) {
 		a.mu.Lock()
 		a.appendLoginLogLocked(ip, false)
@@ -360,7 +417,7 @@ func (a *App) login(w http.ResponseWriter, r *http.Request) (int, json.RawMessag
 	http.SetCookie(w, &http.Cookie{
 		Name: sessionCookieName, Value: makeSessionToken(pinHash, expiry),
 		Path: "/", HttpOnly: true, SameSite: http.SameSiteLaxMode,
-		Secure: requestIsHTTPS(r),
+		Secure: a.requestIsHTTPS(r),
 		MaxAge: int(sessionLifetime.Seconds()), Expires: expiry,
 	})
 	pageSession, err := a.newPageSession()
@@ -377,7 +434,7 @@ func (a *App) logout(w http.ResponseWriter, r *http.Request) (int, json.RawMessa
 	a.dropPageSession(r)
 	http.SetCookie(w, &http.Cookie{
 		Name: sessionCookieName, Value: "", Path: "/", HttpOnly: true,
-		SameSite: http.SameSiteLaxMode, Secure: requestIsHTTPS(r),
+		SameSite: http.SameSiteLaxMode, Secure: a.requestIsHTTPS(r),
 		MaxAge: -1, Expires: time.Unix(0, 0),
 	})
 	return 200, mustJSON(map[string]bool{"ok": true}), nil
@@ -408,7 +465,7 @@ func (a *App) setPIN(w http.ResponseWriter, r *http.Request) (int, json.RawMessa
 		http.SetCookie(w, &http.Cookie{
 			Name: sessionCookieName, Value: makeSessionToken(pinHash, expiry),
 			Path: "/", HttpOnly: true, SameSite: http.SameSiteLaxMode,
-			Secure: requestIsHTTPS(r),
+			Secure: a.requestIsHTTPS(r),
 			MaxAge: int(sessionLifetime.Seconds()), Expires: expiry,
 		})
 		pageSession, err := a.newPageSession()
