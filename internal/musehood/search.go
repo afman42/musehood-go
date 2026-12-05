@@ -18,11 +18,15 @@ func (f searchFilters) active() bool {
 	return f.Seat != "" || f.Room != "" || f.From != "" || f.To != "" || f.HasImage || f.IncludeArchived || f.Tag != ""
 }
 
-func (a *App) searchLocked(q string, f searchFilters) any {
+// filterMessagesLocked mengembalikan pesan yang cocok dengan kata kunci
+// dan filter, urut seperti tersimpan. limit <= 0 berarti tanpa batas.
+// Dipakai pencarian (/api/search) dan ekspor per topik (/api/export).
+// Pemanggil wajib memegang a.mu.
+func (a *App) filterMessagesLocked(q string, f searchFilters, limit int) []*message {
 	q = strings.ToLower(strings.TrimSpace(q))
-	results := []map[string]any{}
+	matched := []*message{}
 	if q == "" && !f.active() {
-		return map[string]any{"results": results}
+		return matched
 	}
 	// Indeks full-text (fitur 35): kandidat dari indeks digabung dengan
 	// kecocokan frasa substring agar perilaku lama tidak hilang.
@@ -81,6 +85,17 @@ func (a *App) searchLocked(q string, f searchFilters) any {
 				continue
 			}
 		}
+		matched = append(matched, m)
+		if limit > 0 && len(matched) >= limit {
+			break
+		}
+	}
+	return matched
+}
+
+func (a *App) searchLocked(q string, f searchFilters) any {
+	results := []map[string]any{}
+	for _, m := range a.filterMessagesLocked(q, f, 100) {
 		roomName := ""
 		if r := a.data.findRoom(m.RoomID); r != nil {
 			roomName = r.Name
@@ -92,9 +107,6 @@ func (a *App) searchLocked(q string, f searchFilters) any {
 			author = s.Name
 		}
 		results = append(results, map[string]any{"id": m.ID, "roomId": m.RoomID, "roomName": roomName, "author": author, "text": m.Text, "createdAt": m.CreatedAt})
-		if len(results) >= 100 {
-			break
-		}
 	}
 	return map[string]any{"results": results}
 }

@@ -48,31 +48,56 @@ func (a *App) exportChat(w http.ResponseWriter, r *http.Request) {
 	if format == "" {
 		format = "json"
 	}
-	if format != "json" && format != "md" && format != "html" && format != "markdown" {
-		a.writeJSON(w, r, 0, nil, problem(400, "Format ekspor harus json, md, html, atau markdown."))
+	if format != "json" && format != "md" && format != "html" && format != "markdown" && format != "pdf" {
+		a.writeJSON(w, r, 0, nil, problem(400, "Format ekspor harus json, md, html, markdown, atau pdf."))
 		return
 	}
+	// Ekspor per topik: parameter pencarian yang sama dengan /api/search
+	// (q, seat, from, to, hasImage, tag) menyaring pesan yang diekspor.
+	// Tanpa parameter room, topik dicari di semua ruang.
+	query := r.URL.Query()
+	topicMode := query.Get("message") == "" && (query.Get("q") != "" || query.Get("seat") != "" || query.Get("from") != "" || query.Get("to") != "" || query.Get("hasImage") == "1" || query.Get("tag") != "")
 	a.mu.Lock()
 	rm := a.data.activeRoom()
-	if roomID := r.URL.Query().Get("room"); roomID != "" {
+	if roomID := query.Get("room"); roomID != "" {
 		rm = a.data.findRoom(roomID)
 	}
-	if rm == nil {
+	if rm == nil && !topicMode {
 		a.mu.Unlock()
 		a.writeJSON(w, r, 0, nil, problem(400, "Ruang tidak ditemukan."))
 		return
 	}
-	roomName := rm.Name
+	roomName := "Semua ruang"
 	roomMessages := []*message{}
-	for _, m := range a.data.Messages {
-		if m.RoomID == rm.ID {
-			roomMessages = append(roomMessages, m)
+	if topicMode {
+		filters := searchFilters{
+			Seat:            query.Get("seat"),
+			Room:            query.Get("room"),
+			From:            query.Get("from"),
+			To:              query.Get("to"),
+			HasImage:        query.Get("hasImage") == "1",
+			IncludeArchived: query.Get("includeArchived") == "1",
+			Tag:             query.Get("tag"),
+		}
+		roomMessages = a.filterMessagesLocked(query.Get("q"), filters, 0)
+		if rm != nil && filters.Room != "" {
+			roomName = rm.Name
+		}
+	} else {
+		roomName = rm.Name
+		for _, m := range a.data.Messages {
+			if m.RoomID == rm.ID {
+				roomMessages = append(roomMessages, m)
+			}
 		}
 	}
 	// Ekspor satu diskusi (fitur 16): pesan terpilih + semua pesan dalam
 	// pekerjaan yang sama; pesan pemilik tanpa jobId memakai balasan
 	// berikutnya sampai pesan pemilik berikutnya.
 	filenamePrefix := "riwayat-musehood"
+	if topicMode {
+		filenamePrefix = "topik-musehood"
+	}
 	if messageID := r.URL.Query().Get("message"); messageID != "" {
 		targetIdx := -1
 		for i, m := range roomMessages {
@@ -230,6 +255,13 @@ func (a *App) exportChat(w http.ResponseWriter, r *http.Request) {
 		return seat
 	}
 	messages, _ := stateMap["messages"].([]any)
+
+	if format == "pdf" {
+		w.Header().Set("Content-Disposition", "attachment; filename=\""+filenamePrefix+".pdf\"")
+		w.Header().Set("Content-Type", "application/pdf")
+		w.Write(renderPDF(exportPDFLines(groupName, roomName, ownerName, messages, authorName)))
+		return
+	}
 
 	if format == "html" {
 		w.Header().Set("Content-Disposition", "attachment; filename=\""+filenamePrefix+".html\"")

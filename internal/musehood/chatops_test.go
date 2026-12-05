@@ -166,7 +166,7 @@ func TestExportChat(t *testing.T) {
 	if len(asObjects(out["messages"])) != 2 || out["settings"] == nil {
 		t.Fatal(out)
 	}
-	f.api("GET", "/api/export?format=pdf", nil, 400)
+	f.api("GET", "/api/export?format=docx", nil, 400)
 }
 
 func TestDarkModeSetting(t *testing.T) {

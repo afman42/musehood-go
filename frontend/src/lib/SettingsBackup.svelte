@@ -76,6 +76,7 @@
     <button class="secondary-button" type="button" onclick={() => downloadFile(`/api/export?format=md&room=${current?.activeRoomId ?? ''}`, 'riwayat-musehood.md')}>Markdown</button>
     <button class="secondary-button" type="button" onclick={() => downloadFile(`/api/export?format=json&room=${current?.activeRoomId ?? ''}`, 'riwayat-musehood.json')}>JSON</button>
     <button class="secondary-button" type="button" onclick={() => downloadFile(`/api/export?format=html&room=${current?.activeRoomId ?? ''}`, 'riwayat-musehood.html')}>HTML (cetak/PDF)</button>
+    <button class="secondary-button" type="button" onclick={() => downloadFile(`/api/export?format=pdf&room=${current?.activeRoomId ?? ''}`, 'riwayat-musehood.pdf')}>PDF</button>
   </div>
 </section>
 <input id="restoreInput" type="file" accept="application/json,.json" hidden bind:this={restoreInput} onchange={restoreBackup}>

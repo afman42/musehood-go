@@ -24,6 +24,19 @@
     onInput();
   }
 
+  // Ekspor per topik: parameter yang sama dengan pencarian server.
+  function exportResults(format: string) {
+    const params = new URLSearchParams({ format, q: query.trim() });
+    if (filters.seat) params.set('seat', filters.seat);
+    if (filters.room) params.set('room', filters.room);
+    if (filters.from) params.set('from', filters.from);
+    if (filters.to) params.set('to', filters.to);
+    if (filters.hasImage) params.set('hasImage', '1');
+    if (filters.includeArchived) params.set('includeArchived', '1');
+    if (filters.tag) params.set('tag', filters.tag);
+    window.open(`/api/export?${params.toString()}`, '_blank');
+  }
+
   let searchInput = $state<HTMLInputElement>();
 
   export function focus() {
@@ -63,6 +76,10 @@
   </div>
 </details>
 {#if serverResults.length}
+  <div class="search-export-actions">
+    <button class="text-button" type="button" onclick={() => exportResults('pdf')}>Ekspor hasil (PDF)</button>
+    <button class="text-button" type="button" onclick={() => exportResults('md')}>Ekspor hasil (Markdown)</button>
+  </div>
   <div class="search-results" aria-label="Hasil pencarian semua ruang">
     {#each serverResults as result (result.id)}
       <button class="search-result" type="button" onclick={() => onJumpResult(result)}>
