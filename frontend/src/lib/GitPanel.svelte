@@ -9,6 +9,7 @@
   let projects = $state<GitProject[]>([]);
   let project = $state('default');
   let branch = $state('');
+  let remote = $state('');
   let files = $state<GitFile[]>([]);
   let selected = $state<string[]>([]);
   let diffFile = $state('');
@@ -25,7 +26,10 @@
   }
 
   export async function open() {
-    if (!dialog.open) dialog.showModal();
+    // show() bukan showModal(): commit/push menunggu persetujuan di
+    // banner persetujuan, yang harus tetap bisa diklik selagi panel
+    // terbuka.
+    if (!dialog.open) dialog.show();
     await loadProjects();
     await refresh();
   }
@@ -40,8 +44,9 @@
 
   async function refresh() {
     try {
-      const result = await api<{ branch: string; files: GitFile[] }>(`/api/git/status?project=${encodeURIComponent(project)}`);
+      const result = await api<{ branch: string; files: GitFile[]; remote?: string }>(`/api/git/status?project=${encodeURIComponent(project)}`);
       branch = result.branch;
+      remote = result.remote ?? '';
       files = result.files ?? [];
       selected = selected.filter((path) => files.some((f) => f.path === path));
       const log = await api<{ commits: GitCommit[] }>(`/api/git/log?project=${encodeURIComponent(project)}&limit=10`);
@@ -69,6 +74,18 @@
       await api('/api/git/stage', { project, files: selected });
       note(`${selected.length} file di-stage.`);
       selected = [];
+      await refresh();
+    } catch (error) { note(errorText(error), true); }
+    finally { busy = false; }
+  }
+
+  async function push() {
+    if (busy) return;
+    busy = true;
+    note('Menunggu persetujuanmu di banner persetujuan…');
+    try {
+      const result = await api<{ branch: string; output: string }>('/api/git/push', { project });
+      note(`Push branch ${result.branch} berhasil.`);
       await refresh();
     } catch (error) { note(errorText(error), true); }
     finally { busy = false; }
@@ -103,7 +120,7 @@
         {#each projects as p (p.name)}<option value={p.name}>{p.name}{p.branch ? ` · ${p.branch}` : ''}{p.changes ? ` · ${p.changes} berubah` : ''}</option>{/each}
       </select>
     </label>
-    <p class="git-hint">Branch: {branch || '(belum ada commit)'} · {files.length} file berubah. Commit selalu menunggu persetujuanmu, sama seperti tool git kursi.</p>
+    <p class="git-hint">Branch: {branch || '(belum ada commit)'} · {files.length} file berubah{remote ? ` · Remote: ${remote}` : ' · Tanpa remote origin'}. Commit dan push selalu menunggu persetujuanmu, sama seperti tool git kursi.</p>
     {#if statusText}<p class={['connection-result', { error: statusError }]}>{statusText}</p>{/if}
     <div class="git-files">
       {#each files as file (file.path)}
@@ -127,6 +144,7 @@
     <label class="git-label">Pesan commit<input type="text" maxlength="500" placeholder="Pesan commit…" bind:value={message}></label>
     <div class="git-actions">
       <button class="primary-button" type="button" disabled={busy} onclick={commit}>{busy ? 'Menunggu…' : 'Commit'}</button>
+      <button class="secondary-button" type="button" disabled={busy || !remote} onclick={push}>Push</button>
     </div>
     {#if commits.length}
       <p class="git-label">Commit terakhir</p>

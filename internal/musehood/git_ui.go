@@ -2,14 +2,17 @@ package musehood
 
 import (
 	"context"
+	"encoding/base64"
 	"encoding/json"
 	"fmt"
 	"net/http"
 	"os"
+	"os/exec"
 	"path/filepath"
 	"sort"
 	"strconv"
 	"strings"
+	"time"
 )
 
 // Panel Git untuk UI (fitur Git UI): daftar proyek, status, diff,
@@ -58,6 +61,14 @@ func (a *App) gitUI(w http.ResponseWriter, r *http.Request) (int, json.RawMessag
 			return 0, nil, err
 		}
 		return a.gitCommitUI(r.Context(), body.Project, body.Message)
+	case "/api/git/push":
+		var body struct {
+			Project string `json:"project"`
+		}
+		if err := readObject(w, r, &body); err != nil {
+			return 0, nil, err
+		}
+		return a.gitPushUI(r.Context(), body.Project)
 	}
 	return 0, nil, problem(404, "Endpoint Git tidak ditemukan.")
 }
@@ -153,7 +164,11 @@ func (a *App) gitStatus(ctx context.Context, project string) (int, json.RawMessa
 	if err != nil {
 		return 0, nil, err
 	}
-	return 200, mustJSON(map[string]any{"project": project, "branch": a.gitBranch(ctx, dir), "files": files}), nil
+	remote, remoteErr := a.runProjectGit(ctx, dir, "remote", "get-url", "origin")
+	if remoteErr != nil {
+		remote = ""
+	}
+	return 200, mustJSON(map[string]any{"project": project, "branch": a.gitBranch(ctx, dir), "files": files, "remote": strings.TrimSpace(remote)}), nil
 }
 
 func validGitFilePath(file string) bool {
@@ -266,6 +281,74 @@ func (a *App) gitCommitUI(ctx context.Context, project, message string) (int, js
 		Detail:  map[string]any{"project": project, "hash": strings.TrimSpace(hash), "files": len(stagedFiles)},
 	})
 	return 200, mustJSON(map[string]any{"project": project, "hash": strings.TrimSpace(hash), "message": message, "files": len(stagedFiles)}), nil
+}
+
+// gitPushUI mendorong HEAD proyek ke remote origin. Remote GitHub
+// HTTPS memakai token GitHub Pengaturan yang sama dengan tool
+// github_push (header Authorization lewat env GIT_CONFIG, token tidak
+// pernah masuk argv/log); token kosong memberi pesan jelas. Remote
+// lain (file://, SSH, HTTPS non-GitHub) didorong apa adanya. Push
+// selalu lewat persetujuan pemilik dan menghormati kebijakan
+// github_push.
+func (a *App) gitPushUI(ctx context.Context, project string) (int, json.RawMessage, error) {
+	a.mu.Lock()
+	token := a.data.Settings.GitHubToken
+	denied := a.data.Settings.ToolPolicies["github_push"] == "deny"
+	a.mu.Unlock()
+	if denied {
+		return 0, nil, problem(403, "Tool github_push dilarang oleh kebijakan pemilik (deny) di Pengaturan.")
+	}
+	project, dir, err := a.gitProjectDir(ctx, project)
+	if err != nil {
+		return 0, nil, err
+	}
+	remote, err := a.runProjectGit(ctx, dir, "remote", "get-url", "origin")
+	if err != nil {
+		return 0, nil, problem(400, "Proyek tidak punya remote git \"origin\"; tambahkan dulu (git remote add origin <url>).")
+	}
+	remote = strings.TrimSpace(remote)
+	isGitHubHTTPS := strings.Contains(remote, "github.com") && (strings.HasPrefix(remote, "https://") || strings.HasPrefix(remote, "http://"))
+	if isGitHubHTTPS && token == "" {
+		return 0, nil, problem(400, "Token GitHub belum diisi di Pengaturan; isi token dulu untuk push ke GitHub.")
+	}
+	branch := a.gitBranch(ctx, dir)
+	if branch == "" {
+		branch = "HEAD"
+	}
+	detail := fmt.Sprintf("git push dari panel Git proyek %s branch %s ke %s", project, branch, remote)
+	if !a.requestApproval(ctx, seat{Code: "OWNER", Name: "Pemilik"}, "git", "", detail) {
+		return 0, nil, problem(403, fmt.Sprintf("Push TIDAK dilakukan: pemilik menolak atau tidak menyetujui dalam %d detik.", int(approvalTimeout.Seconds())))
+	}
+	pushCtx, cancel := context.WithTimeout(ctx, 120*time.Second)
+	defer cancel()
+	pushCmd := exec.CommandContext(pushCtx, "git", "-C", dir, "push", "origin", "HEAD")
+	env := append(os.Environ(), "GIT_TERMINAL_PROMPT=0")
+	if isGitHubHTTPS {
+		basic := base64.StdEncoding.EncodeToString([]byte("x-access-token:" + token))
+		env = append(env,
+			"GIT_CONFIG_COUNT=1",
+			"GIT_CONFIG_KEY_0=http.https://github.com/.extraheader",
+			"GIT_CONFIG_VALUE_0=AUTHORIZATION: basic "+basic,
+		)
+	}
+	pushCmd.Env = env
+	out, err := pushCmd.CombinedOutput()
+	text := strings.TrimSpace(string(out))
+	if err != nil {
+		if text == "" {
+			text = err.Error()
+		}
+		return 0, nil, problem(500, "git push gagal: "+truncateRunes(text, 1000))
+	}
+	if text == "" {
+		text = "(sudah mutakhir)"
+	}
+	a.logEvent(eventLogEntry{
+		Kind: "git", OK: boolPtr(true),
+		Summary: "git push dari panel Git proyek " + project + " branch " + branch,
+		Detail:  map[string]any{"project": project, "branch": branch, "remote": remote},
+	})
+	return 200, mustJSON(map[string]any{"project": project, "branch": branch, "remote": remote, "output": text}), nil
 }
 
 func (a *App) gitLog(ctx context.Context, project string, limit int) (int, json.RawMessage, error) {
