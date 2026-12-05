@@ -8,8 +8,8 @@ push, rilis, atau deploy — produksi tetap v1.12.22 di VM dan VPS.
 
 Header `X-Forwarded-For` dan `X-Forwarded-Proto` kini hanya dipercaya
 bila `RemoteAddr` ada di daftar proxy tepercaya: flag
-`-trusted-proxies`, env `TRUSTED_PROXIES`, atau `trustedProxies` di
-file config (IP/CIDR dipisah koma). Daftar kosong berarti hanya
+`-trusted-proxies` atau env `TRUSTED_PROXIES` (IP/CIDR dipisah koma;
+tidak ada file config untuk ini). Daftar kosong berarti hanya
 loopback (`127.0.0.0/8`, `::1`) yang dipercaya — nginx VPS dan tunnel
 lokal sama-sama loopback, jadi produksi tidak berubah. IP klien hasil
 resolusi dipakai untuk rate-limit login, audit, dan flag `Secure`

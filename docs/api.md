@@ -88,7 +88,7 @@ Backend memeriksa file setiap 750 ms. Selama menunggu, chat menampilkan indikato
 | GET/POST/DELETE | `/api/chains` (+ `/run`) | Rantai prompt: daftar/buat/hapus; jalankan rantai |
 | GET/POST | `/api/ollama/detect` / `/api/ollama/add` | Deteksi server Ollama lokal/LAN; tambahkan sebagai provider |
 | POST | `/api/debate` | Debat dua kursi (pro/kontra/rebuttal/kesimpulan) |
-| GET | `/api/export?message=…` | Ekspor satu diskusi (HTML/JSON) |
+| GET | `/api/export?message=…` | Ekspor satu diskusi (format: html/json/md/pdf; tanpa `message` = ekspor per topik/ruang dengan filter pencarian) |
 | POST | `/api/git/push` | Push HEAD proyek ke origin dari panel Git (persetujuan pemilik) |
 | GET | `/api/tool-log` | Log audit pemakaian tool (filter `?seat=`, `?tool=`, `?limit=`) |
 | GET | `/api/event-log` | Log proses dari file JSONL di folder `logs/` direktori data: semua proses (tool, kursi, provider + reconnect, pesan, jadwal, Telegram, Git, persetujuan, backup, sistem), terbaru dulu (filter `?kind=`, `?seat=`, `?limit=` maks 1.000). Saklar: pengaturan `eventLogEnabled` (bawaan aktif) |

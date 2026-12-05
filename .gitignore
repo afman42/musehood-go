@@ -5,6 +5,9 @@
 /tests/visual-diffs/
 /dist/
 /data.json
+/data.db
+/data.db-wal
+/data.db-shm
 /queue/
 /avatars/
 /images/

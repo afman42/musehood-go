@@ -145,13 +145,13 @@ func TestMCPAnnotatedToolsApproval(t *testing.T) {
 	// destructiveHint=true dan tanpa annotations: tetap wajib
 	// persetujuan (timeout pendek → ditolak).
 	old := approvalTimeout
+	t.Cleanup(func() { approvalTimeout = old })
 	approvalTimeout = 150 * time.Millisecond
 	out, _ := f.app.runTool(context.Background(), toolCfg(f), s, "mcp_ann_hapus_semua", `{}`, true)
 	if !strings.Contains(out, "TIDAK dijalankan") {
 		t.Fatalf("tool destruktif tanpa persetujuan harus ditolak, dapat %q", out)
 	}
 	out, _ = f.app.runTool(context.Background(), toolCfg(f), s, "mcp_ann_echo_biasa", `{}`, true)
-	approvalTimeout = old
 	if !strings.Contains(out, "TIDAK dijalankan") {
 		t.Fatalf("tool tanpa annotations tanpa persetujuan harus ditolak, dapat %q", out)
 	}

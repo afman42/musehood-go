@@ -1,5 +1,5 @@
 #!/bin/bash
-# restore-units.sh — idempotent restore of the 5 Musehood Go systemd units.
+# restore-units.sh — idempotent restore of the 6 Musehood Go systemd units.
 # /etc/systemd/system does NOT survive VM replacement; /home/hatch does.
 # Safe to run anytime: units already present+active are left alone.
 # Does NOT touch the old 9Router/Hermes/bridge stack.

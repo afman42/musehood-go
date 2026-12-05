@@ -38,7 +38,7 @@ export GOMAXPROCS="${GOMAXPROCS:-2}"
 # 1. Frontend (sekali).
 (
     cd frontend
-    npm install --no-audit --no-fund
+    npm ci --no-audit --no-fund
     npm run build
 )
 
@@ -49,6 +49,7 @@ LOG="dist/build-release.log"
 OK=0
 FAIL=0
 SKIP=0
+REQ_FAIL=""
 for pair in $(go tool dist list); do
     os="${pair%/*}"
     arch="${pair#*/}"
@@ -71,10 +72,18 @@ for pair in $(go tool dist list); do
         echo "FAIL $pair (detail di $LOG)" | tee -a "$LOG"
         rm -f "$out"
         FAIL=$((FAIL+1))
+        case "$pair" in
+            linux/amd64|linux/arm64|darwin/amd64|darwin/arm64|windows/amd64|windows/arm64)
+                REQ_FAIL="$REQ_FAIL $pair" ;;
+        esac
     fi
 done
 echo "---" | tee -a "$LOG"
 echo "OK=$OK FAIL=$FAIL SKIP=$SKIP" | tee -a "$LOG"
+if [ -n "$REQ_FAIL" ]; then
+    echo "ERROR: platform wajib gagal:$REQ_FAIL — rilis dibatalkan (lihat $LOG)" | tee -a "$LOG" >&2
+    exit 1
+fi
 if [ "$FAIL" -gt 0 ]; then
     echo "PERINGATAN: $FAIL platform gagal (lihat $LOG)" >&2
 fi
@@ -171,3 +180,21 @@ if [ -f "$HOST_ARC" ]; then
         *) echo "ERROR: versi binary host tidak cocok: $GOT (harap ${VERSION:-dev})" >&2; exit 1 ;;
     esac
 fi
+
+# 5. SHA256SUMS.txt untuk semua arsip + binary polos (dirujuk
+# README/docs/deployment dan dipakai verifikasi unduhan).
+SUMS="dist/archives/SHA256SUMS.txt"
+: > "$SUMS"
+for arc in dist/archives/musehood-go-*.tar.gz dist/archives/musehood-go-*.zip; do
+    [ -f "$arc" ] || continue
+    (cd dist/archives && sha256sum "$(basename "$arc")") >> "$SUMS"
+done
+for d in dist/*/; do
+    name="$(basename "$d")"
+    [ "$name" = "archives" ] && continue
+    bin="$d/musehood-go"
+    [ -f "$bin" ] || bin="$d/musehood-go.exe"
+    [ -f "$bin" ] || continue
+    (cd "$d" && sha256sum "$(basename "$bin")" | sed "s|  .*|  musehood-go-$name$( [ "${bin##*.}" = "exe" ] && echo .exe )|") >> "$SUMS"
+done
+echo "SHA256SUMS: $SUMS ($(wc -l < "$SUMS") entri)" | tee -a "$LOG"

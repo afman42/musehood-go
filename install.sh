@@ -198,7 +198,7 @@ else
     say "Mengunduh $ASSET ..."
     mkdir -p "$PREFIX"
     TMP="$(mktemp)"
-    trap 'rm -f "$TMP"' EXIT
+    trap 'rm -f "$TMP" "$TMP.sums"' EXIT
     if command -v curl >/dev/null 2>&1; then
         if [ -n "${GITHUB_TOKEN:-}" ]; then
             curl -fsSL -H "Authorization: Bearer $GITHUB_TOKEN" -o "$TMP" "$URL" || die "unduhan gagal: $URL"
@@ -213,6 +213,37 @@ else
         fi
     else
         die "butuh curl atau wget untuk mengunduh"
+    fi
+    # Verifikasi SHA256 terhadap SHA256SUMS.txt rilis yang sama bila
+    # tersedia dan sha256sum ada; ketidakcocokan = gagal pasang.
+    SUMS_URL="${URL%/*}/SHA256SUMS.txt"
+    if command -v sha256sum >/dev/null 2>&1; then
+        if command -v curl >/dev/null 2>&1; then
+            if [ -n "${GITHUB_TOKEN:-}" ]; then
+                curl -fsSL -H "Authorization: Bearer $GITHUB_TOKEN" -o "$TMP.sums" "$SUMS_URL" 2>/dev/null || true
+            else
+                curl -fsSL -o "$TMP.sums" "$SUMS_URL" 2>/dev/null || true
+            fi
+        elif command -v wget >/dev/null 2>&1; then
+            if [ -n "${GITHUB_TOKEN:-}" ]; then
+                wget -q --header="Authorization: Bearer $GITHUB_TOKEN" -O "$TMP.sums" "$SUMS_URL" 2>/dev/null || true
+            else
+                wget -q -O "$TMP.sums" "$SUMS_URL" 2>/dev/null || true
+            fi
+        fi
+        if [ -s "$TMP.sums" ]; then
+            EXPECTED="$(awk -v a="$ASSET" '$2 == a {print $1}' "$TMP.sums")"
+            if [ -n "$EXPECTED" ]; then
+                ACTUAL="$(sha256sum "$TMP" | awk '{print $1}')"
+                [ "$ACTUAL" = "$EXPECTED" ] || die "SHA256 tidak cocok untuk $ASSET (unduhan rusak/diubah?)"
+                say "SHA256 terverifikasi: $ASSET"
+            else
+                say "Peringatan: $ASSET tidak ada di SHA256SUMS.txt; verifikasi dilewati."
+            fi
+        else
+            say "Peringatan: SHA256SUMS.txt tidak bisa diunduh; verifikasi dilewati."
+        fi
+        rm -f "$TMP.sums"
     fi
     mv "$TMP" "$BIN_PATH"
     trap - EXIT
@@ -310,9 +341,9 @@ OK=0
 i=0
 while [ "$i" -lt 10 ]; do
     if command -v curl >/dev/null 2>&1; then
-        curl -fsS "http://$CHECK_HOST:$PORT/api/state" >/dev/null 2>&1 && OK=1 && break
+        curl -fsS "http://$CHECK_HOST:$PORT/healthz" >/dev/null 2>&1 && OK=1 && break
     elif command -v wget >/dev/null 2>&1; then
-        wget -q -O /dev/null "http://$CHECK_HOST:$PORT/api/state" && OK=1 && break
+        wget -q -O /dev/null "http://$CHECK_HOST:$PORT/healthz" && OK=1 && break
     else
         OK=1; break
     fi

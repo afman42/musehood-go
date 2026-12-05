@@ -12,7 +12,7 @@ Panduan penggunaan lengkap: [USAGE.md](USAGE.md).
 
 Musehood Go adalah aplikasi grup chat yang berjalan lokal: kamu mengobrol dengan tujuh kursi AI (Muse, Opus, Plamo, GLM, Argon, Deepseek, Fable) yang masing-masing punya peran, model, dan memori sendiri. Kursi dapat bertindak memakai **119 tool bawaan** — pencarian web, file, eksekusi kode di sandbox, browser, GitHub, LSP, debugger, memori, hub antar-kursi, hingga server MCP — dan menuntaskan tugas multi-langkah dalam satu balasan.
 
-Backend ditulis dengan Go (standard library + satu dependensi: driver SQLite pure-Go `modernc.org/sqlite` untuk backend penyimpanan opsional). Frontend SvelteKit 3, Svelte 5, dan TypeScript dibangun sebagai SPA dan disertakan di binary Go, jadi tidak ada file terpisah yang perlu dipasang. Data tersimpan lokal di direktori data (`data.json`, atau `data.db` bila backend SQLite diaktifkan).
+Backend ditulis dengan Go (standard library + tiga dependensi langsung: driver SQLite pure-Go `modernc.org/sqlite` untuk backend penyimpanan opsional, `github.com/go-telegram/bot` untuk jembatan Telegram, dan `github.com/andybalholm/brotli`). Frontend SvelteKit 3, Svelte 5, dan TypeScript dibangun sebagai SPA dan disertakan di binary Go, jadi tidak ada file terpisah yang perlu dipasang. Data tersimpan lokal di direktori data (`data.json`, atau `data.db` bila backend SQLite diaktifkan).
 
 ![Antarmuka Musehood Go: tujuh kursi AI dan ruang chat](tests/visual-baselines/chat-dengan-pesan.png)
 
