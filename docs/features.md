@@ -22,7 +22,7 @@ Bagian dari dokumentasi [Musehood Go](../README.md): fitur percakapan dan ruang,
 - **Multi-ruang**: setiap ruang punya riwayat dan susunan kursi sendiri. Ruang bawaan "Utama" menampung data lama. Pengalih ruang ada di header; ruang dikelola dari Pengaturan. Daftar kursi kosong pada ruang berarti semua kursi ikut. Ruang dapat **disematkan** (📌, naik ke urutan teratas) dan menampilkan **badge belum dibaca** berdasarkan jumlah pesan yang sudah dilihat di browser.
 - **Pencarian lanjutan** mencari teks di semua ruang (`GET /api/search?q=…`) dengan filter pengirim (pemilik/kursi), ruang, rentang tanggal, dan ada gambar; kata kunci boleh kosong bila filter aktif.
 - **Pesan tersemat (pin)**: pesan dapat disematkan dan tampil di bar tersemat di atas chat.
-- **Ekspor**: chat dapat diekspor sebagai JSON atau HTML siap cetak/PDF, sadar ruang aktif.
+- **Ekspor**: chat dapat diekspor sebagai JSON, Markdown, HTML siap cetak, atau **PDF langsung dari server** (ditulis murni Go dengan font bawaan Helvetica, tanpa dependensi baru), sadar ruang aktif. **Ekspor per topik**: parameter pencarian yang sama dengan `/api/search` (`q`, `seat`, `from`, `to`, `hasImage`, `tag`) menyaring ekspor di semua format; tanpa parameter ruang, topik dicari di semua ruang. Tombol ekspor hasil ada di bilah pencarian.
 - **Cadangan & pulihkan**: `GET /api/backup` mengunduh seluruh data dengan semua API key dikosongkan; `POST /api/restore` memulihkan cadangan sambil mempertahankan API key lama per ID provider.
 
 ## Template diskusi, ringkasan, dan kompaksi konteks
@@ -375,6 +375,10 @@ Rilis v1.12.8 merangkum pekerjaan sesudah v1.12.7: tindak lanjut review 1 Des 20
 - **Audit log tool**: retensi naik 500 → 5.000 entri, nama ruang tercatat, sensor argumen diperluas ke semua tool (pola api_key/Bearer/sk-/JWT/token bot), filter per kursi/tool lewat `GET /api/tool-log?seat=&tool=`.
 - **Perbaikan lampiran PIN**: unggahan file/gambar lewat XHR kini memasang header `X-Page-Session`; sebelumnya lampiran ditolak 401 "PIN diperlukan" walau chat biasa jalan.
 - **Launch-checks 1 Des 2026** (lihat `docs/launch-checks.md`): batas belanja harian per provider, TOTP faktor kedua di atas PIN, endpoint publik `GET /healthz`, backup otomatis harian ke `backups/`, heading Markdown semantik `<h1>`–`<h6>`.
+
+### Ronde fitur pilihan Arman (4 Des 2026 malam, belum dirilis)
+
+Lima nomor dari daftar ide dikerjakan berurutan (laporan di `docs/features-round-2026-12-04.md`): **(10) proxy tepercaya** — header `X-Forwarded-For`/`X-Forwarded-Proto` hanya dipercaya bila `RemoteAddr` ada di daftar proxy tepercaya (flag `-trusted-proxies`, env `TRUSTED_PROXIES`, atau `trustedProxies` di config; bawaan hanya loopback), dipakai untuk rate-limit login, audit, dan flag Secure cookie. **(11) tes tanpa tidur tetap** — 61 titik `time.Sleep` di tes Go menjadi 20 lewat helper `waitFor`; sisanya memang menguji waktu dan diberi komentar alasan; suite lebih cepat. **(9) ekspor PDF + per topik** (lihat bagian Ekspor di atas). **(3) kesehatan per model berkala** — fetch + tes model tiap interval (`modelHealthMinutes`, bawaan 30 menit, 0 = mati; maks 20 model per provider, serial berjeda); model mati menimpa titik kesehatan kursi, tampil di editor kursi, dan dilewati fallback kursi (pemakaian model cadangan dicatat ke log proses); model error ditandai, tidak dihapus dari kursi. **(1) Panel Git tuntas** — push dari panel (`POST /api/git/push`, persetujuan pemilik; remote GitHub HTTPS memakai token Pengaturan yang sama dengan `github_push`, token kosong memberi pesan jelas) dan E2E khusus panel (status → diff → stage → commit → log → push ke bare lokal); panel dibuka dengan `show()` agar banner persetujuan tetap bisa diklik.
 
 ### v1.12.22 (4 Des 2026)
 

@@ -72,6 +72,8 @@ Panel kerja di dalam ruang mengatur cara kursi bekerja di ruang itu:
 - **Vibe mode** (`room.vibeMode`): kursi integrator bertindak sebagai direktur yang membagi kerja ke kursi lain memakai `spawn_subagent` dan pesan hub. Batas jujur: ini flag + instruksi direktur, bukan runtime pekerja persisten baru.
 - **Todo**: checklist per ruang (status `pending`/`active`/`done`/`blocked`, maks 100). Kamu dapat mengelola dari panel; kursi juga dapat menambah/mengubahnya lewat tool `todo_add`/`todo_update`/`todo_list`.
 - **Checkpoint / rewind**: tombol checkpoint menandai titik di ruang (maks 50 per ruang); **rewind** memotong semua pesan sesudah checkpoint itu. Rewind dari UI/API adalah konfirmasimu sendiri; rewind lewat tool kursi butuh persetujuanmu.
+- **Panel Git**: tombol "Buka panel Git" membuka panel Git proyek — status file berubah, diff per file, stage file terpilih, commit dengan pesanmu (selalu menunggu persetujuanmu), riwayat commit terakhir, dan **push** ke remote origin (juga menunggu persetujuan; remote GitHub HTTPS memakai token GitHub di Pengaturan yang sama dengan tool `github_push` — bila token kosong, panel memberi pesan jelas).
+- **Ekspor**: dari Pengaturan, riwayat ruang aktif dapat diunduh sebagai Markdown, JSON, HTML, atau **PDF**; dari bilah pencarian, tombol "Ekspor hasil" mengunduh hanya pesan yang cocok dengan kata kunci/filter (ekspor per topik, semua ruang bila filter ruang kosong).
 
 Mode ruang lain yang sudah ada: ikon + warna aksen per ruang, arsip ruang, urutan bicara per ruang, daftar kursi per ruang, dan izin tool per ruang (digabung dengan izin per kursi).
 

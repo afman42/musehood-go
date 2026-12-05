@@ -66,7 +66,7 @@ Backend memeriksa file setiap 750 ms. Selama menunggu, chat menampilkan indikato
 | GET | `/api/tools` | `{tools, builtin, mcp, sandbox}` — tool kustom dari folder `tools/`, daftar tool bawaan, tool MCP terekspos (termasuk `annotations` tool dari server bila ada — `readOnlyHint`/`destructiveHint` menentukan perlu tidaknya persetujuan), dan status sandbox eksekusi kode (`sandbox.available`, `sandbox.mode`: `bubblewrap` atau `fallback`, `sandbox.reason`) |
 | GET | `/api/backup` | Unduh cadangan (API key dikosongkan) |
 | POST | `/api/restore` | Pulihkan cadangan (maks 32 MB, key lama dipertahankan) |
-| GET | `/api/export` | Ekspor chat (JSON/HTML, sadar ruang) |
+| GET | `/api/export` | Ekspor chat (JSON/Markdown/HTML/PDF, sadar ruang; parameter pencarian = ekspor per topik) |
 | POST | `/api/progress` | Respons 202 seperti pesan. HTTP 409 bila belum ada tugas |
 | POST | `/api/settings` | Patch `{owner,group,seats,settings}` dan state terbaru |
 | POST | `/api/test-connection` | `{models,seats,testedAt}` dari gateway tersimpan |
@@ -89,6 +89,7 @@ Backend memeriksa file setiap 750 ms. Selama menunggu, chat menampilkan indikato
 | GET/POST | `/api/ollama/detect` / `/api/ollama/add` | Deteksi server Ollama lokal/LAN; tambahkan sebagai provider |
 | POST | `/api/debate` | Debat dua kursi (pro/kontra/rebuttal/kesimpulan) |
 | GET | `/api/export?message=…` | Ekspor satu diskusi (HTML/JSON) |
+| POST | `/api/git/push` | Push HEAD proyek ke origin dari panel Git (persetujuan pemilik) |
 | GET | `/api/tool-log` | Log audit pemakaian tool (filter `?seat=`, `?tool=`, `?limit=`) |
 | GET | `/api/event-log` | Log proses dari file JSONL di folder `logs/` direktori data: semua proses (tool, kursi, provider + reconnect, pesan, jadwal, Telegram, Git, persetujuan, backup, sistem), terbaru dulu (filter `?kind=`, `?seat=`, `?limit=` maks 1.000). Saklar: pengaturan `eventLogEnabled` (bawaan aktif) |
 | GET | `/api/git/projects` `/api/git/status` `/api/git/diff` `/api/git/log` | Panel Git: daftar proyek; status file berubah; diff per file; log commit |
