@@ -58,13 +58,13 @@ type App struct {
 	hostPatterns []string
 	// trustedProxies adalah jaringan proxy yang header
 	// X-Forwarded-For/Proto-nya dipercaya (lihat Options).
-	trustedProxies  []*net.IPNet
-	client          *http.Client
+	trustedProxies []*net.IPNet
+	client         *http.Client
 	// gatewayClient adalah klien untuk panggilan gateway/model dan
 	// unduhan besar: tanpa Timeout total klien (batasnya konteks
 	// per panggilan), agar balasan model lambat/stream >60 detik
 	// tidak terpotong di tengah.
-	gatewayClient *http.Client
+	gatewayClient   *http.Client
 	ctx             context.Context
 	stop            context.CancelFunc
 	wg              sync.WaitGroup
