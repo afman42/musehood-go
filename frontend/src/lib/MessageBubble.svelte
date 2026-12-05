@@ -69,7 +69,8 @@
     {/if}
     {#if editing}
       <form class="edit-area" onsubmit={onEditSave}>
-        <textarea bind:value={editText} maxlength="20000" aria-label="Ubah pesan" rows="2"></textarea>
+        <!-- svelte-ignore a11y_autofocus -->
+        <textarea bind:value={editText} maxlength="20000" aria-label="Ubah pesan" rows="2" autofocus></textarea>
         <div class="edit-actions">
           <button class="text-button" type="button" onclick={onEditCancel}>Batal</button>
           <button class="primary-button" type="submit">Simpan</button>

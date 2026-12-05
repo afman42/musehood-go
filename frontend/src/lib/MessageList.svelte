@@ -74,7 +74,7 @@
   }
 </script>
 
-<section bind:this={container} id="messages" class="messages" aria-label="Percakapan grup" aria-live="polite" aria-relevant="additions text" onpointerdown={keepMessageFocus}>
+<section bind:this={container} id="messages" class="messages" aria-label="Percakapan grup" onpointerdown={keepMessageFocus}>
   {#if !current}
     <div class="loading-state">Memuat percakapan…</div>
   {:else if !current.messages.length}
@@ -85,7 +85,7 @@
       <div class="suggestions">
         <button type="button" onclick={() => onSuggest('Tugas: ')}>Mulai sebuah tugas</button>
         <button type="button" onclick={() => onSuggest('Gambar: ')}>Buat sebuah gambar</button>
-        <button type="button" onclick={() => onSuggest(`@${current?.seats[0].name ?? 'Muse'} `)}>Sapa {current.seats[0].name}</button>
+        <button type="button" onclick={() => onSuggest(`@${current?.seats[0]?.name ?? 'Muse'} `)}>Sapa {current.seats[0]?.name ?? 'Muse'}</button>
       </div>
       <p class="empty-note">Muse terhubung melalui antrean pekerja lokal.</p>
     </div>

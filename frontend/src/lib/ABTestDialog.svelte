@@ -20,7 +20,9 @@
   export async function open() {
     text = '';
     if (!dialog.open) dialog.showModal();
-    if (options.length || loading) return;
+    // Selalu segarkan daftar model: provider/model bisa berubah
+    // sejak dialog terakhir dibuka.
+    if (loading) return;
     loading = true;
     try {
       const found = new Set<string>();

@@ -479,7 +479,7 @@
     avatar={current?.group.avatar ?? '/avatars/group.svg'}
     avatarAlt={current ? `Foto grup ${current.group.name}` : 'Foto grup'}
     name={current?.group.name ?? 'Musehood'}
-    subtitle={current ? `Pemilik ${current.owner.name} - Admin ${current.seats[0].name} - Hadir ${current.presence.present}/${current.presence.total}` : 'Menghubungkan grup…'}
+    subtitle={current ? `Pemilik ${current.owner.name} - Admin ${current.seats[0]?.name ?? '-'} - Hadir ${current.presence.present}/${current.presence.total}` : 'Menghubungkan grup…'}
     hasPin={Boolean(current?.settings.hasPin)}
     settingsBusy={dialogLoading.name === 'Pengaturan'}
     onSearch={toggleSearch}
