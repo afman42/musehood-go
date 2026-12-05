@@ -64,3 +64,21 @@ func TestExportPerTopic(t *testing.T) {
 		t.Fatalf("export seat=owner kehilangan pesan pemilik: %s", raw)
 	}
 }
+
+// TestWrapPDFTextLongWord: kata tunggal tanpa spasi yang lebih
+// panjang dari lebar baris (URL/token) harus dipecah, bukan meluber.
+func TestWrapPDFTextLongWord(t *testing.T) {
+	long := strings.Repeat("a", 300)
+	lines := wrapPDFText("awal "+long+" akhir", 10)
+	size := 10.0
+	maxChars := int((pdfPageW - 2*pdfMargin) / (0.5 * size))
+	joined := strings.Join(lines, "")
+	for _, line := range lines {
+		if len([]rune(line)) > maxChars {
+			t.Fatalf("baris meluber: %d rune > %d: %.40q", len([]rune(line)), maxChars, line)
+		}
+	}
+	if !strings.Contains(joined, long[:50]) || !strings.Contains(joined, "akhir") {
+		t.Fatalf("isi hilang sesudah pemecahan: %q", joined[:80])
+	}
+}

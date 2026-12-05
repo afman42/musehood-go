@@ -2,12 +2,15 @@ package musehood
 
 import (
 	"context"
+	"encoding/json"
 	"io"
 	"net/http"
+	"net/http/httptest"
 	"os"
 	"os/exec"
 	"path/filepath"
 	"strings"
+	"sync/atomic"
 	"testing"
 	"time"
 )
@@ -170,5 +173,91 @@ func TestModelHealthFetchErrorKeepsPrevious(t *testing.T) {
 	after, ok := app.modelHealthOf("p-uji", "model-baik")
 	if !ok || !after.OK {
 		t.Fatalf("fetch gagal menimpa hasil sehat sebelumnya: %+v ok=%v", after, ok)
+	}
+}
+
+// TestFallbackSkipsKnownDeadModel: fallback ke model yang ditandai
+// mati oleh cek kesehatan berkala dilewati — gateway tidak dipanggil
+// untuk model itu, dan kegagalan model utama tetap dilaporkan.
+func TestFallbackSkipsKnownDeadModel(t *testing.T) {
+	// Persingkat jeda retry gateway agar tes tidak menunggu backoff
+	// produksi (2+5+15+30 detik per panggilan gagal).
+	oldDelays := retryDelays
+	retryDelays = []time.Duration{time.Millisecond, time.Millisecond, time.Millisecond, time.Millisecond}
+	t.Cleanup(func() { retryDelays = oldDelays })
+	var calls atomic.Int32
+	var cadanganCalls atomic.Int32
+	stub := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		w.Header().Set("Content-Type", "application/json")
+		if strings.HasSuffix(r.URL.Path, "/models") {
+			_, _ = w.Write([]byte(`{"data":[{"id":"model-utama"},{"id":"model-cadangan"}]}`))
+			return
+		}
+		var body struct {
+			Model string `json:"model"`
+		}
+		raw, _ := io.ReadAll(r.Body)
+		_ = json.Unmarshal(raw, &body)
+		if body.Model == "model-cadangan" {
+			cadanganCalls.Add(1)
+		}
+		calls.Add(1)
+		http.Error(w, `{"error":{"message":"gagal"}}`, 500)
+	}))
+	defer stub.Close()
+	app := modelHealthApp(t, stub)
+	app.mu.Lock()
+	utama := "uji/model-utama"
+	for i := range app.data.Seats {
+		if app.data.Seats[i].Code == "M01" {
+			app.data.Seats[i].Model = &utama
+			app.data.Seats[i].FallbackModel = "uji/model-cadangan"
+		}
+	}
+	app.mu.Unlock()
+	// Tandai model cadangan mati lewat cek kesehatan.
+	app.checkModelHealthOnce(context.Background())
+	if h, ok := app.modelHealthOf("p-uji", "model-cadangan"); !ok || h.OK {
+		t.Fatalf("prasyarat: model-cadangan harus terdeteksi mati: %+v ok=%v", h, ok)
+	}
+	before := calls.Load()
+	beforeCadangan := cadanganCalls.Load()
+	server := httptest.NewServer(app)
+	defer server.Close()
+	resp, err := http.Post(server.URL+"/api/message", "application/json", strings.NewReader(`{"text":"@Plamo uji fallback mati"}`))
+	if err != nil {
+		t.Fatal(err)
+	}
+	resp.Body.Close()
+	deadline := time.Now().Add(60 * time.Second)
+	for time.Now().Before(deadline) {
+		app.mu.Lock()
+		done := false
+		for _, m := range app.data.Messages {
+			if m.AuthorType == "seat" && (m.Status == "error" || m.Status == "completed") {
+				done = true
+			}
+		}
+		app.mu.Unlock()
+		if done {
+			break
+		}
+		time.Sleep(50 * time.Millisecond)
+	}
+	// Model cadangan yang ditandai mati tidak boleh dipanggil sama
+	// sekali sesudah cek kesehatan.
+	if got := cadanganCalls.Load() - beforeCadangan; got != 0 {
+		t.Fatalf("model cadangan mati tetap dipanggil %d kali (total panggilan sesudah cek: %d)", got, calls.Load()-before)
+	}
+	// Dan lewatan itu tercatat di log proses (model ditulis tanpa
+	// awalan alias sesudah resolusi provider).
+	found := false
+	for _, entry := range app.readEventLog(500, "", "") {
+		if strings.Contains(entry.Summary, "model-cadangan") && strings.Contains(entry.Summary, "dilewati") {
+			found = true
+		}
+	}
+	if !found {
+		t.Fatalf("fallback model mati tidak tercatat dilewati di log proses")
 	}
 }

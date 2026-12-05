@@ -84,14 +84,32 @@ func wrapPDFText(s string, size float64) []string {
 			lines = append(lines, "")
 			continue
 		}
-		line := words[0]
-		for _, w := range words[1:] {
-			if len([]rune(line))+1+len([]rune(w)) > maxChars {
+		line := ""
+		appendWord := func(w string) {
+			// Kata tunggal yang lebih panjang dari lebar baris
+			// (URL/token tanpa spasi) dipecah paksa per maxChars
+			// agar tidak meluber keluar halaman.
+			for len([]rune(w)) > maxChars {
+				runes := []rune(w)
+				chunk := string(runes[:maxChars])
+				if line != "" {
+					lines = append(lines, line)
+					line = ""
+				}
+				lines = append(lines, chunk)
+				w = string(runes[maxChars:])
+			}
+			if line == "" {
+				line = w
+			} else if len([]rune(line))+1+len([]rune(w)) > maxChars {
 				lines = append(lines, line)
 				line = w
 			} else {
 				line += " " + w
 			}
+		}
+		for _, w := range words {
+			appendWord(w)
 		}
 		lines = append(lines, line)
 	}
