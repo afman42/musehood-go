@@ -52,7 +52,7 @@ func TestChainParallelFanOutFanIn(t *testing.T) {
 				break
 			}
 		}
-		time.Sleep(300 * time.Millisecond)
+		time.Sleep(300 * time.Millisecond) // latensi gateway palsu: langkah paralel harus tumpang tindih
 		concurrent.Add(-1)
 		return "HASIL[" + userText + "]", 200
 	}))

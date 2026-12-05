@@ -138,16 +138,11 @@ func TestTelegramBridge(t *testing.T) {
 	})
 	f.finish(2)
 	// Balasan kursi terkirim kembali ke Telegram.
-	deadline := time.Now().Add(6 * time.Second)
-	for time.Now().Before(deadline) {
+	waitForTimeout(t, "balasan terkirim ke Telegram", 6*time.Second, func() bool {
 		mu.Lock()
-		count := len(sent)
-		mu.Unlock()
-		if count > 0 {
-			break
-		}
-		time.Sleep(100 * time.Millisecond)
-	}
+		defer mu.Unlock()
+		return len(sent) > 0
+	})
 	mu.Lock()
 	defer mu.Unlock()
 	if len(sent) == 0 {

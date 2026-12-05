@@ -20,16 +20,9 @@ func countScheduledText(f fixture, text string) int {
 
 func waitScheduledText(t *testing.T, f fixture, text string, want int) {
 	t.Helper()
-	deadline := time.Now().Add(4 * time.Second)
-	for {
-		if countScheduledText(f, text) >= want {
-			return
-		}
-		if time.Now().After(deadline) {
-			t.Fatalf("pesan terjadwal %q tidak terkirim (mau %d)", text, want)
-		}
-		time.Sleep(10 * time.Millisecond)
-	}
+	waitForTimeout(t, "pesan terjadwal terkirim", 4*time.Second, func() bool {
+		return countScheduledText(f, text) >= want
+	})
 }
 
 // TestScheduleOnceFiresExactlyOnce: jadwal sekali kirim yang sudah jatuh
@@ -42,6 +35,7 @@ func TestScheduleOnceFiresExactlyOnce(t *testing.T) {
 		t.Fatalf("jadwal tidak dibuat: %v", created)
 	}
 	waitScheduledText(t, f, "pengingat sekali", 1)
+	// Asersi negatif: beri jeda untuk membuktikan tidak terkirim dobel.
 	time.Sleep(300 * time.Millisecond)
 	if got := countScheduledText(f, "pengingat sekali"); got != 1 {
 		t.Fatalf("jadwal sekali terkirim %d kali, mau tepat 1", got)
@@ -68,6 +62,7 @@ func TestScheduleCronMinuteFiresOncePerOccurrence(t *testing.T) {
 	}
 	f.app.mu.Unlock()
 	waitScheduledText(t, f, "cron menit", 1)
+	// Asersi negatif: beri jeda untuk membuktikan tidak terkirim dobel.
 	time.Sleep(300 * time.Millisecond)
 	if got := countScheduledText(f, "cron menit"); got != 1 {
 		t.Fatalf("cron menit terkirim %d kali dalam satu kemunculan, mau 1", got)
@@ -92,6 +87,7 @@ func TestScheduleDisabledDoesNotFire(t *testing.T) {
 	f := setup(t, nil)
 	past := time.Now().Add(-time.Minute).UTC().Format(time.RFC3339)
 	f.api("POST", "/api/scheduled", object{"text": "jadwal mati", "sendAt": past, "enabled": false}, 201)
+	// Asersi negatif: beri jeda untuk membuktikan jadwal mati tidak terkirim.
 	time.Sleep(400 * time.Millisecond)
 	if got := countScheduledText(f, "jadwal mati"); got != 0 {
 		t.Fatalf("jadwal nonaktif terkirim %d kali", got)
@@ -146,6 +142,7 @@ func TestScheduleNoDuplicateAfterRestart(t *testing.T) {
 	t.Cleanup(server.Close)
 	f.server = server
 	f.app = app
+	// Asersi negatif: beri jeda untuk membuktikan tidak terkirim dobel sesudah restart.
 	time.Sleep(500 * time.Millisecond)
 	if got := countScheduledText(f, "cron restart"); got != 1 {
 		t.Fatalf("sesudah restart pesan terkirim %d kali, mau tetap 1", got)

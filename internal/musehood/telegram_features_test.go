@@ -69,17 +69,12 @@ func (m *featMock) byMethod(method string) []menuCall {
 
 func (m *featMock) waitMethod(t *testing.T, method string, want int) []menuCall {
 	t.Helper()
-	deadline := time.Now().Add(5 * time.Second)
-	for {
-		got := m.byMethod(method)
-		if len(got) >= want {
-			return got
-		}
-		if time.Now().After(deadline) {
-			t.Fatalf("mock menerima %d %s, mau %d", len(got), method, want)
-		}
-		time.Sleep(10 * time.Millisecond)
-	}
+	var got []menuCall
+	waitForTimeout(t, "mock menerima "+method, 5*time.Second, func() bool {
+		got = m.byMethod(method)
+		return len(got) >= want
+	})
+	return got
 }
 
 func featFixture(t *testing.T) (fixture, *featMock) {
@@ -220,17 +215,11 @@ func TestTelegramApprovalButtons(t *testing.T) {
 	done := make(chan bool, 1)
 	go func() { done <- f.app.requestApproval(context.Background(), s, "shell", "", "ls -la") }()
 
-	deadline := time.Now().Add(5 * time.Second)
 	var pending []approval
-	for time.Now().Before(deadline) {
-		if pending = f.app.pendingApprovals(); len(pending) == 1 {
-			break
-		}
-		time.Sleep(10 * time.Millisecond)
-	}
-	if len(pending) != 1 {
-		t.Fatalf("persetujuan tidak terdaftar: %v", pending)
-	}
+	waitForTimeout(t, "persetujuan terdaftar", 5*time.Second, func() bool {
+		pending = f.app.pendingApprovals()
+		return len(pending) == 1
+	})
 	sent := mock.waitMethod(t, "sendMessage", 1)
 	if !strings.Contains(sent[0].form["reply_markup"], tgApvPfx+pending[0].ID) ||
 		!strings.Contains(sent[0].form["reply_markup"], tgRejPfx+pending[0].ID) {
@@ -250,15 +239,10 @@ func TestTelegramApprovalButtons(t *testing.T) {
 	// Jalur Tolak.
 	done2 := make(chan bool, 1)
 	go func() { done2 <- f.app.requestApproval(context.Background(), s, "shell", "", "rm x") }()
-	for time.Now().Before(deadline) {
-		if pending = f.app.pendingApprovals(); len(pending) == 1 {
-			break
-		}
-		time.Sleep(10 * time.Millisecond)
-	}
-	if len(pending) != 1 {
-		t.Fatal("persetujuan kedua tidak terdaftar")
-	}
+	waitForTimeout(t, "persetujuan kedua terdaftar", 5*time.Second, func() bool {
+		pending = f.app.pendingApprovals()
+		return len(pending) == 1
+	})
 	f.app.telegramUpdateHandler(context.Background(), nil, menuCallbackUpdate(501, 424242, tgRejPfx+pending[0].ID))
 	select {
 	case approved := <-done2:
@@ -283,24 +267,17 @@ func TestTelegramAttachmentPhoto(t *testing.T) {
 	f.app.telegramUpdateHandler(context.Background(), nil, photoUpdate(600, 424242, "lihat foto ini"))
 	mock.waitMethod(t, "getFile", 1)
 
-	deadline := time.Now().Add(5 * time.Second)
 	var att *attachment
-	for time.Now().Before(deadline) {
+	waitForTimeout(t, "pesan lampiran dibuat", 5*time.Second, func() bool {
 		f.app.mu.Lock()
+		defer f.app.mu.Unlock()
 		for _, m := range f.app.data.Messages {
 			if m.Attachment != nil {
 				att = m.Attachment
 			}
 		}
-		f.app.mu.Unlock()
-		if att != nil {
-			break
-		}
-		time.Sleep(10 * time.Millisecond)
-	}
-	if att == nil {
-		t.Fatal("pesan lampiran tidak dibuat")
-	}
+		return att != nil
+	})
 	if att.Name != "foto-telegram.jpg" || att.Size != int64(len("isi-lampiran-uji")) {
 		t.Fatalf("metadata lampiran salah: %+v", att)
 	}
@@ -356,6 +333,7 @@ func TestTelegramMute(t *testing.T) {
 	if !muted {
 		t.Fatal("MuteDone tidak tersimpan")
 	}
+	// Asersi negatif: beri jeda untuk membuktikan tidak ada kiriman.
 	time.Sleep(200 * time.Millisecond)
 	if got := mock.byMethod("sendMessage"); len(got) != 0 {
 		t.Fatalf("notifikasi selesai terkirim walau senyap: %v", got)

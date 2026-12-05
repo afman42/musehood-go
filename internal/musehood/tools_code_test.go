@@ -225,22 +225,14 @@ func TestProjectRunServer(t *testing.T) {
 	}
 	defer runProjectTool(t, app, "run_server", "project:webdemo\nstop")
 	// Server harus menjawab di 127.0.0.1:4155.
-	deadline := time.Now().Add(10 * time.Second)
-	ok := false
-	for time.Now().Before(deadline) {
+	waitForTimeout(t, "server menjawab di 127.0.0.1:4155", 10*time.Second, func() bool {
 		resp, err := http.Get("http://127.0.0.1:4155/")
-		if err == nil {
-			_ = resp.Body.Close()
-			if resp.StatusCode == 200 {
-				ok = true
-				break
-			}
+		if err != nil {
+			return false
 		}
-		time.Sleep(200 * time.Millisecond)
-	}
-	if !ok {
-		t.Fatal("server tidak menjawab di 127.0.0.1:4155")
-	}
+		_ = resp.Body.Close()
+		return resp.StatusCode == 200
+	})
 	out = runProjectTool(t, app, "run_server", "project:webdemo\nstatus")
 	if !strings.Contains(out, "berjalan") {
 		t.Fatalf("run_server status = %q", out)

@@ -224,7 +224,7 @@ func TestCustomToolShellApproval(t *testing.T) {
 				return
 			}
 			app.approvalMu.Unlock()
-			time.Sleep(10 * time.Millisecond)
+			time.Sleep(10 * time.Millisecond) // polling di goroutine penyetuju; waitFor tidak aman dari goroutine lain
 		}
 	}()
 	result := app.runCustomTool(context.Background(), seat{Code: "M01", Name: "Plamo"}, tool, "dunia", true)

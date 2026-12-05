@@ -71,20 +71,14 @@ func TestUploadFileAndAttachment(t *testing.T) {
 	f.api("POST", "/api/message", object{"attachment": object{"url": att, "name": "catatan_penting.txt", "size": 11, "mime": "text/plain"}}, 202)
 	f.api("POST", "/api/message", object{"text": "x", "attachment": object{"url": "/uploads/palsu.txt", "name": "palsu.txt", "size": 1, "mime": "text/plain"}}, 400)
 	f.api("POST", "/api/message", object{"text": "x", "attachment": object{"url": "http://evil.example/x.txt", "name": "x.txt", "size": 1, "mime": "text/plain"}}, 400)
-	deadline := time.Now().Add(4 * time.Second)
-	for {
+	waitForTimeout(t, "pesan lampiran tampil", 4*time.Second, func() bool {
 		m := findMessageBy(t, f, func(m object) bool { return m["attachment"] != nil })
-		if m != nil {
-			got, _ := m["attachment"].(object)
-			if got["url"] == att {
-				break
-			}
+		if m == nil {
+			return false
 		}
-		if time.Now().After(deadline) {
-			t.Fatal(f.state())
-		}
-		time.Sleep(7 * time.Millisecond)
-	}
+		got, _ := m["attachment"].(object)
+		return got["url"] == att
+	})
 	// sanitizeUploadName unit checks.
 	if got := sanitizeUploadName("a/b\\c d.txt"); got != "b_c_d.txt" {
 		t.Fatalf("sanitizeUploadName path: %q", got)

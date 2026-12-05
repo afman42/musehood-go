@@ -33,15 +33,19 @@ func TestHeavy2EvalKernelKilledMidCall(t *testing.T) {
 
 	// Panggilan lambat di latar, lalu bunuh proses kernelnya.
 	done := make(chan string, 1)
+	before := time.Now().UnixNano()
 	go func() {
 		done <- heavy2Run(f, ctx, s, "eval", "python\nimport time\ntime.sleep(10)\nprint('tidak akan sampai')")
 	}()
-	// Beri waktu panggilan masuk ke kernel.
-	time.Sleep(700 * time.Millisecond)
-	evalMu.Lock()
-	session := evalSessions[key]
-	evalMu.Unlock()
-	if session == nil || session.cmd == nil || session.cmd.Process == nil {
+	// Tunggu panggilan benar-benar masuk ke kernel (lastUsed maju).
+	var session *evalSession
+	waitForTimeout(t, "panggilan eval masuk kernel", 5*time.Second, func() bool {
+		evalMu.Lock()
+		defer evalMu.Unlock()
+		session = evalSessions[key]
+		return session != nil && session.lastUsed.Load() > before
+	})
+	if session.cmd == nil || session.cmd.Process == nil {
 		t.Fatal("sesi eval tidak ditemukan untuk dibunuh")
 	}
 	_ = session.cmd.Process.Kill()
@@ -217,7 +221,7 @@ func TestHeavy2DebugStopConcurrent(t *testing.T) {
 	wg.Add(1)
 	go func() {
 		defer wg.Done()
-		time.Sleep(50 * time.Millisecond)
+		time.Sleep(50 * time.Millisecond) // jeda mulai agar debug_stop balapan dengan inspect
 		results <- ompRun(t, f, ctx, "debug_stop", "")
 	}()
 	doneAll := make(chan struct{})
@@ -289,8 +293,11 @@ func TestHeavy2CDPBrowserKilledRecovery(t *testing.T) {
 		t.Fatalf("listTargets awal: %v", err)
 	}
 	_ = browser.cmd.Process.Kill()
-	// Beri waktu proses benar-benar mati.
-	time.Sleep(300 * time.Millisecond)
+	// Tunggu proses benar-benar mati (listTargets mulai gagal).
+	waitForTimeout(t, "proses CDP mati", 5*time.Second, func() bool {
+		_, err := browser.listTargets()
+		return err != nil
+	})
 
 	browser2, err := startCDPBrowser()
 	if err != nil {

@@ -90,15 +90,11 @@ func TestHubDelegationCompletes(t *testing.T) {
 	id := f.app.data.Delegations[0].ID
 	f.app.mu.Unlock()
 	// Tunggu selesai.
-	deadline := time.Now().Add(15 * time.Second)
 	status := ""
-	for time.Now().Before(deadline) {
+	waitForTimeout(t, "delegasi selesai", 15*time.Second, func() bool {
 		status = ompRun(t, f, ctx, "hub_delegation", id)
-		if strings.Contains(status, "selesai") {
-			break
-		}
-		time.Sleep(50 * time.Millisecond)
-	}
+		return strings.Contains(status, "selesai")
+	})
 	if !strings.Contains(status, "HASIL-DELEGASI") || !strings.Contains(status, "kucing oren") {
 		t.Fatalf("hub_delegation = %q", status)
 	}
@@ -133,15 +129,11 @@ func TestHubDelegationFailureReported(t *testing.T) {
 	f.app.mu.Lock()
 	id := f.app.data.Delegations[0].ID
 	f.app.mu.Unlock()
-	deadline := time.Now().Add(20 * time.Second)
 	status := ""
-	for time.Now().Before(deadline) {
+	waitForTimeout(t, "delegasi gagal dilaporkan", 20*time.Second, func() bool {
 		status = ompRun(t, f, ctx, "hub_delegation", id)
-		if strings.Contains(status, "gagal") {
-			break
-		}
-		time.Sleep(50 * time.Millisecond)
-	}
+		return strings.Contains(status, "gagal")
+	})
 	if !strings.Contains(status, "gagal") {
 		t.Fatalf("delegasi gagal tidak dilaporkan: %q", status)
 	}

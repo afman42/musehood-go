@@ -363,13 +363,9 @@ func TestHTTPPostApproval(t *testing.T) {
 	}
 	done := make(chan string, 1)
 	go func() { done <- app.toolHTTPPost(context.Background(), s, server.URL+"/hook\n{\"halo\":1}") }()
-	deadline := time.Now().Add(10 * time.Second)
-	for len(app.pendingApprovals()) == 0 {
-		if time.Now().After(deadline) {
-			t.Fatal("persetujuan tidak muncul")
-		}
-		time.Sleep(20 * time.Millisecond)
-	}
+	waitForTimeout(t, "persetujuan muncul", 10*time.Second, func() bool {
+		return len(app.pendingApprovals()) > 0
+	})
 	pending := app.pendingApprovals()[0]
 	if pending.Kind != "http" || !strings.Contains(pending.Detail, "POST ") {
 		t.Fatalf("approval = %+v", pending)

@@ -63,17 +63,12 @@ func (m *menuMock) byMethod(method string) []menuCall {
 
 func (m *menuMock) waitMethod(t *testing.T, method string, want int) []menuCall {
 	t.Helper()
-	deadline := time.Now().Add(4 * time.Second)
-	for {
-		got := m.byMethod(method)
-		if len(got) >= want {
-			return got
-		}
-		if time.Now().After(deadline) {
-			t.Fatalf("mock menerima %d %s, mau %d", len(got), method, want)
-		}
-		time.Sleep(10 * time.Millisecond)
-	}
+	var got []menuCall
+	waitForTimeout(t, "mock menerima "+method, 4*time.Second, func() bool {
+		got = m.byMethod(method)
+		return len(got) >= want
+	})
+	return got
 }
 
 func menuFixture(t *testing.T) (fixture, *menuMock) {
@@ -248,6 +243,7 @@ func TestTelegramMenuUnregistered(t *testing.T) {
 	f, mock := menuFixture(t)
 	f.app.telegramUpdateHandler(context.Background(), nil, menuCallbackUpdate(500, 999, tgSeatList))
 	f.app.telegramUpdateHandler(context.Background(), nil, menuMessageUpdate(501, 999, "/start"))
+	// Asersi negatif: beri jeda untuk membuktikan tidak ada kiriman.
 	time.Sleep(150 * time.Millisecond)
 	for _, method := range []string{"answerCallbackQuery", "editMessageText", "sendMessage"} {
 		if got := mock.byMethod(method); len(got) != 0 {

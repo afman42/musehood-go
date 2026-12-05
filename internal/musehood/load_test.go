@@ -71,8 +71,7 @@ func TestLoadConcurrentMessages(t *testing.T) {
 	}
 	wg.Wait()
 	// Semua balasan kursi selesai tanpa error.
-	deadline := time.Now().Add(20 * time.Second)
-	for {
+	waitForTimeout(t, "semua balasan beban selesai", 20*time.Second, func() bool {
 		state := f.state()
 		completed, errored := 0, 0
 		for _, item := range state["messages"].([]any) {
@@ -89,14 +88,8 @@ func TestLoadConcurrentMessages(t *testing.T) {
 		if errored > 0 {
 			t.Fatalf("%d balasan error dari %d pesan konkuren", errored, total)
 		}
-		if completed == total {
-			break
-		}
-		if time.Now().After(deadline) {
-			t.Fatalf("hanya %d/%d balasan selesai", completed, total)
-		}
-		time.Sleep(25 * time.Millisecond)
-	}
+		return completed == total
+	})
 	// Data tetap sah setelah beban.
 	if _, err := loadData(f.dir); err != nil {
 		t.Fatalf("data rusak setelah beban pesan: %v", err)

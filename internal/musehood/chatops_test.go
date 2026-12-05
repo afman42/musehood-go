@@ -236,15 +236,8 @@ func TestUploadImageAndChatImage(t *testing.T) {
 
 	f.api("POST", "/api/settings", object{"settings": object{"roundRobin": false}}, 200)
 	f.api("POST", "/api/message", object{"text": "cek gambar", "imageUrl": imageURL}, 202)
-	deadline := time.Now().Add(4 * time.Second)
-	for {
+	waitForTimeout(t, "pesan gambar tampil", 4*time.Second, func() bool {
 		m := findMessageBy(t, f, func(m object) bool { return m["imageUrl"] == imageURL })
-		if m != nil && m["imageUrl"] == imageURL {
-			break
-		}
-		if time.Now().After(deadline) {
-			t.Fatal(f.state())
-		}
-		time.Sleep(7 * time.Millisecond)
-	}
+		return m != nil && m["imageUrl"] == imageURL
+	})
 }

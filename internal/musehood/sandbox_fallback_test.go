@@ -19,17 +19,16 @@ func mockSandboxUnavailable(t *testing.T) {
 // approveNext menunggu satu persetujuan tertunda lalu menyetujuinya.
 func approveNext(t *testing.T, app *App) {
 	t.Helper()
-	deadline := time.Now().Add(5 * time.Second)
-	for time.Now().Before(deadline) {
-		if pending := app.pendingApprovals(); len(pending) == 1 {
-			if !app.decideApproval(pending[0].ID, true) {
-				t.Fatal("decideApproval gagal")
-			}
-			return
+	waitForTimeout(t, "persetujuan muncul", 5*time.Second, func() bool {
+		pending := app.pendingApprovals()
+		if len(pending) != 1 {
+			return false
 		}
-		time.Sleep(10 * time.Millisecond)
-	}
-	t.Fatal("persetujuan tidak muncul")
+		if !app.decideApproval(pending[0].ID, true) {
+			t.Fatal("decideApproval gagal")
+		}
+		return true
+	})
 }
 
 func TestSandboxProbeEnvOverride(t *testing.T) {

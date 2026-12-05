@@ -89,7 +89,7 @@ func TestParallelModeConcurrent(t *testing.T) {
 		}
 		var body struct{ Model string }
 		json.NewDecoder(r.Body).Decode(&body)
-		time.Sleep(300 * time.Millisecond)
+		time.Sleep(300 * time.Millisecond) // latensi gateway palsu: mengukur paralelisme
 		fmt.Fprintf(w, `{"choices":[{"message":{"content":"balasan %s"}}]}`, body.Model)
 	}
 	f := setup(t, slowGateway)

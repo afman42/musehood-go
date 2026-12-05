@@ -113,7 +113,7 @@ func TestLatencyTestOrder(t *testing.T) {
 		case "POST /v1/chat/completions":
 			var body struct{ Model string }
 			json.NewDecoder(r.Body).Decode(&body)
-			time.Sleep(delays[body.Model])
+			time.Sleep(delays[body.Model]) // latensi gateway palsu per model
 			io.WriteString(w, `{"choices":[{"message":{"content":"OK"}}]}`)
 		default:
 			http.NotFound(w, r)

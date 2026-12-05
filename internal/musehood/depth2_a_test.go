@@ -59,20 +59,14 @@ func TestAutoMemoryAfterSummary(t *testing.T) {
 	roomID := f.state()["activeRoomId"].(string)
 	f.api("POST", "/api/rooms/"+roomID+"/summarize", object{}, 202)
 	// Tunggu memori M01 terisi oleh goroutine memori otomatis.
-	deadline := time.Now().Add(5 * time.Second)
-	for {
-		s := f.state()
-		m01 := seatByCode(s, "M01")
-		if m01 != nil {
-			if mem, _ := m01["memory"].(string); strings.TrimSpace(mem) != "" {
-				break
-			}
+	waitForTimeout(t, "memori otomatis M01 terisi", 5*time.Second, func() bool {
+		m01 := seatByCode(f.state(), "M01")
+		if m01 == nil {
+			return false
 		}
-		if time.Now().After(deadline) {
-			t.Fatal("memori otomatis M01 tidak terisi", s)
-		}
-		time.Sleep(10 * time.Millisecond)
-	}
+		mem, _ := m01["memory"].(string)
+		return strings.TrimSpace(mem) != ""
+	})
 	s := f.state()
 	if mem, _ := seatByCode(s, "M02")["memory"].(string); strings.TrimSpace(mem) == "" {
 		t.Fatal("memori otomatis M02 tidak terisi")

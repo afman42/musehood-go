@@ -41,21 +41,17 @@ func ompRoomCtx() context.Context {
 // ompApproveNext menunggu persetujuan berikutnya lalu menyetujuinya.
 func ompApproveNext(t *testing.T, f fixture, kind string) {
 	t.Helper()
-	deadline := time.Now().Add(15 * time.Second)
-	for {
+	waitFor(t, "persetujuan muncul", func() bool {
 		pending := f.app.pendingApprovals()
-		if len(pending) > 0 {
-			if kind != "" && pending[0].Kind != kind {
-				t.Fatalf("kind persetujuan = %q, mau %q", pending[0].Kind, kind)
-			}
-			f.app.decideApproval(pending[0].ID, true)
-			return
+		if len(pending) == 0 {
+			return false
 		}
-		if time.Now().After(deadline) {
-			t.Fatal("persetujuan tidak muncul")
+		if kind != "" && pending[0].Kind != kind {
+			t.Fatalf("kind persetujuan = %q, mau %q", pending[0].Kind, kind)
 		}
-		time.Sleep(20 * time.Millisecond)
-	}
+		f.app.decideApproval(pending[0].ID, true)
+		return true
+	})
 }
 
 func ompWriteProjectFile(t *testing.T, f fixture, project, rel, content string) {
@@ -387,17 +383,17 @@ func TestOmpBrowserCDP(t *testing.T) {
 	// browser_tabs lewat tool (dengan coba ulang: tab bisa hilang sesaat
 	// bila renderer Chromium crash di bawah beban).
 	out = ""
-	for i := 0; i < 6; i++ {
+	waitForTimeout(t, "browser_tabs memuat Halaman CDP", 10*time.Second, func() bool {
 		out = ompRun(t, f, ctx, "browser_tabs", "list")
 		if strings.Contains(out, "Halaman CDP") {
-			break
+			return true
 		}
 		if newTarget, err := browser.tabForURL(page.URL); err == nil {
 			target = newTarget
 			_, _ = browser.evaluate(target, page.URL, "document.title")
 		}
-		time.Sleep(500 * time.Millisecond)
-	}
+		return false
+	})
 	if !strings.Contains(out, "Halaman CDP") {
 		t.Fatalf("browser_tabs list = %q", out)
 	}

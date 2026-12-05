@@ -235,7 +235,7 @@ func TestContractHealthAndLatencyShape(t *testing.T) {
 				io.WriteString(w, "rusak")
 				return
 			}
-			time.Sleep(delays[body.Model])
+			time.Sleep(delays[body.Model]) // latensi gateway palsu per model
 			io.WriteString(w, `{"choices":[{"message":{"content":"OK"}}]}`)
 		default:
 			http.NotFound(w, r)

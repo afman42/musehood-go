@@ -80,14 +80,9 @@ func TestSSEDisconnectCleanup(t *testing.T) {
 		t.Fatalf("pelanggan SSE = %d, mau 1", n)
 	}
 	cancel()
-	deadline := time.Now().Add(3 * time.Second)
-	for time.Now().Before(deadline) {
-		if f.app.sseSubscriberCount() == 0 {
-			return
-		}
-		time.Sleep(10 * time.Millisecond)
-	}
-	t.Fatalf("pelanggan tidak dibersihkan sesudah putus: %d", f.app.sseSubscriberCount())
+	waitForTimeout(t, "pelanggan dibersihkan sesudah putus", 3*time.Second, func() bool {
+		return f.app.sseSubscriberCount() == 0
+	})
 }
 
 func TestSSEHeartbeat(t *testing.T) {

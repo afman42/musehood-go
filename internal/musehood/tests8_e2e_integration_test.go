@@ -63,15 +63,11 @@ func TestE2EHubDelegateFullScenario(t *testing.T) {
 	id := f.app.data.Delegations[0].ID
 	f.app.mu.Unlock()
 
-	deadline := time.Now().Add(15 * time.Second)
 	status := ""
-	for time.Now().Before(deadline) {
+	waitForTimeout(t, "delegasi selesai", 15*time.Second, func() bool {
 		status = ompRun(t, f, ctx, "hub_delegation", id)
-		if strings.Contains(status, "selesai") {
-			break
-		}
-		time.Sleep(50 * time.Millisecond)
-	}
+		return strings.Contains(status, "selesai")
+	})
 	if !strings.Contains(status, "SELESAI-DELEGASI") {
 		t.Fatalf("hub_delegation = %q", status)
 	}

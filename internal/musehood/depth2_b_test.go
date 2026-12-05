@@ -113,7 +113,8 @@ func TestCircuitBreakerOpensAndCloses(t *testing.T) {
 	if hits.Load() != hitsAfterOpen {
 		t.Fatal("server tetap disentuh saat breaker terbuka")
 	}
-	// Setelah jeda half-open, sukses menutup breaker.
+	// Setelah jeda half-open, sukses menutup breaker. Tidur ini
+	// menguji jeda half-open itu sendiri, jadi tetap Sleep.
 	failing.Store(false)
 	time.Sleep(100 * time.Millisecond)
 	f.api("POST", "/api/message", object{"text": "@M01 pulih"}, 202)

@@ -222,19 +222,11 @@ func TestSecurityApprovalContextCancel(t *testing.T) {
 		done <- app.requestApproval(ctx, seat{Code: "M01", Name: "Plamo"}, "shell", "", "echo halo")
 	}()
 	// Tunggu permintaan tercatat, lalu batalkan konteks.
-	deadline := time.Now().Add(2 * time.Second)
-	for {
+	waitForTimeout(t, "permintaan persetujuan tercatat", 2*time.Second, func() bool {
 		app.approvalMu.Lock()
-		count := len(app.approvals)
-		app.approvalMu.Unlock()
-		if count == 1 {
-			break
-		}
-		if time.Now().After(deadline) {
-			t.Fatal("permintaan persetujuan tidak tercatat")
-		}
-		time.Sleep(5 * time.Millisecond)
-	}
+		defer app.approvalMu.Unlock()
+		return len(app.approvals) == 1
+	})
 	cancel()
 	select {
 	case approved := <-done:

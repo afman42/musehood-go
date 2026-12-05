@@ -152,17 +152,12 @@ func (f fixture) wait(match func(object) bool) object {
 // tes berat yang memang butuh lebih lama (mis. di bawah -race).
 func (f fixture) waitFor(d time.Duration, match func(object) bool) object {
 	f.t.Helper()
-	deadline := time.Now().Add(d)
-	for {
-		s := f.state()
-		if match(s) {
-			return s
-		}
-		if time.Now().After(deadline) {
-			f.t.Fatalf("state condition timed out: %v", s)
-		}
-		time.Sleep(7 * time.Millisecond)
-	}
+	var s object
+	waitForTimeout(f.t, "state condition", d, func() bool {
+		s = f.state()
+		return match(s)
+	})
+	return s
 }
 func asObjects(value any) []object {
 	items, _ := value.([]any)
@@ -190,18 +185,17 @@ func (f fixture) finish(count int) []object {
 }
 func (f fixture) pending(kind string) object {
 	f.t.Helper()
-	deadline := time.Now().Add(4 * time.Second)
-	for {
+	var found object
+	waitForTimeout(f.t, "queue "+kind, 4*time.Second, func() bool {
 		for _, q := range asObjects(f.api("GET", "/api/queue/muse", nil, 200)["requests"]) {
 			if q["kind"] == kind {
-				return q
+				found = q
+				return true
 			}
 		}
-		if time.Now().After(deadline) {
-			f.t.Fatalf("queue %q not found", kind)
-		}
-		time.Sleep(7 * time.Millisecond)
-	}
+		return false
+	})
+	return found
 }
 func TestConnectionAndSafeSettings(t *testing.T) {
 	f := setup(t, nil)

@@ -54,19 +54,14 @@ func (m *typingMock) counts() (int, int) {
 
 func (m *typingMock) waitActions(t *testing.T, want int) []map[string]string {
 	t.Helper()
-	deadline := time.Now().Add(4 * time.Second)
-	for {
+	var got []map[string]string
+	waitForTimeout(t, "mock Telegram menerima sendChatAction", 4*time.Second, func() bool {
 		m.mu.Lock()
-		got := append([]map[string]string(nil), m.actions...)
+		got = append([]map[string]string(nil), m.actions...)
 		m.mu.Unlock()
-		if len(got) >= want {
-			return got
-		}
-		if time.Now().After(deadline) {
-			t.Fatalf("mock Telegram menerima %d sendChatAction, mau %d", len(got), want)
-		}
-		time.Sleep(10 * time.Millisecond)
-	}
+		return len(got) >= want
+	})
+	return got
 }
 
 // TestTelegramTypingLoop memeriksa loop indikator: mengirim typing
@@ -136,6 +131,7 @@ func TestTelegramTypingStops(t *testing.T) {
 	f.app.mu.Unlock()
 	f.app.startTelegramTyping("job-error")
 	f.app.startTelegramTyping("job-tidak-ada")
+	// Asersi negatif: beri jeda beberapa interval typing (20ms).
 	time.Sleep(150 * time.Millisecond)
 	if n, _ := mock.counts(); n != 0 {
 		t.Fatalf("typing terkirim untuk pekerjaan error/hilang: %d", n)
@@ -149,6 +145,7 @@ func TestTelegramTypingStops(t *testing.T) {
 	}})
 	f.app.mu.Unlock()
 	f.app.startTelegramTyping("job-jalan")
+	// Asersi negatif: beri jeda beberapa interval typing (20ms).
 	time.Sleep(150 * time.Millisecond)
 	if n, _ := mock.counts(); n != 0 {
 		t.Fatalf("typing terkirim saat Telegram nonaktif: %d", n)
@@ -199,16 +196,10 @@ func TestTelegramTypingOnIncomingMessage(t *testing.T) {
 
 	// Lepas gateway: kursi selesai, balasan terkirim, typing berhenti.
 	once.Do(func() { close(release) })
-	deadline := time.Now().Add(4 * time.Second)
-	for {
-		if _, sent := mock.counts(); sent > 0 {
-			break
-		}
-		if time.Now().After(deadline) {
-			t.Fatal("balasan kursi tidak terkirim ke Telegram")
-		}
-		time.Sleep(10 * time.Millisecond)
-	}
+	waitForTimeout(t, "balasan kursi terkirim ke Telegram", 4*time.Second, func() bool {
+		_, sent := mock.counts()
+		return sent > 0
+	})
 	time.Sleep(100 * time.Millisecond)
 	before, _ := mock.counts()
 	time.Sleep(150 * time.Millisecond)

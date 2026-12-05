@@ -270,13 +270,9 @@ func TestCustomToolHTTPPostAndTypedParams(t *testing.T) {
 	// Jalur sukses dengan persetujuan.
 	done := make(chan string, 1)
 	go func() { done <- f.app.runCustomTool(context.Background(), s, tool, "42\nHalo", false) }()
-	deadline := time.Now().Add(10 * time.Second)
-	for len(f.app.pendingApprovals()) == 0 {
-		if time.Now().After(deadline) {
-			t.Fatal("persetujuan http_post tidak muncul")
-		}
-		time.Sleep(20 * time.Millisecond)
-	}
+	waitForTimeout(t, "persetujuan http_post muncul", 10*time.Second, func() bool {
+		return len(f.app.pendingApprovals()) > 0
+	})
 	pending := f.app.pendingApprovals()[0]
 	if pending.Kind != "http" {
 		t.Fatalf("kind persetujuan = %q", pending.Kind)
@@ -292,13 +288,9 @@ func TestCustomToolHTTPPostAndTypedParams(t *testing.T) {
 	// Penolakan pemilik: tidak dikirim.
 	gotBody = ""
 	go func() { done <- f.app.runCustomTool(context.Background(), s, tool, "7\nLagi", false) }()
-	deadline = time.Now().Add(10 * time.Second)
-	for len(f.app.pendingApprovals()) == 0 {
-		if time.Now().After(deadline) {
-			t.Fatal("persetujuan kedua tidak muncul")
-		}
-		time.Sleep(20 * time.Millisecond)
-	}
+	waitForTimeout(t, "persetujuan kedua muncul", 10*time.Second, func() bool {
+		return len(f.app.pendingApprovals()) > 0
+	})
 	f.app.decideApproval(f.app.pendingApprovals()[0].ID, false)
 	if out := <-done; !strings.Contains(out, "TIDAK dikirim") {
 		t.Fatalf("penolakan = %q", out)

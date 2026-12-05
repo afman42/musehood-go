@@ -150,17 +150,10 @@ func TestScenarioOrchestrationFlow(t *testing.T) {
 		t.Fatalf("hub_message = %q", out)
 	}
 	// Tunggu subagent selesai (gateway mock menjawab).
-	deadline := time.Now().Add(30 * time.Second)
-	for {
+	waitForTimeout(t, "check_subagent selesai", 30*time.Second, func() bool {
 		out = ompRun(t, f, ctx, "check_subagent", subID)
-		if strings.Contains(out, "selesai") || strings.Contains(out, "Halo") || strings.Contains(out, "halo") {
-			break
-		}
-		if time.Now().After(deadline) {
-			t.Fatalf("check_subagent tidak selesai: %q", out)
-		}
-		time.Sleep(200 * time.Millisecond)
-	}
+		return strings.Contains(out, "selesai") || strings.Contains(out, "Halo") || strings.Contains(out, "halo")
+	})
 	out = ompRun(t, f, ctx, "todo_update", "1\ndone")
 	if !strings.Contains(out, "done") {
 		t.Fatalf("todo_update = %q", out)

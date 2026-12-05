@@ -40,21 +40,14 @@ func TestE2EPINFullFlow(t *testing.T) {
 	if status != 202 {
 		t.Fatalf("kirim pesan dengan sesi = %d %s", status, raw)
 	}
-	deadline := time.Now().Add(5 * time.Second)
 	var state object
-	for {
+	waitForTimeout(t, "balasan kursi selesai", 5*time.Second, func() bool {
 		_, _, stateRaw := doRaw(t, "GET", base+"/api/state", nil, auth)
 		if err := json.Unmarshal(stateRaw, &state); err != nil {
 			t.Fatal(err)
 		}
-		if completedSeatReplies(state) >= 1 {
-			break
-		}
-		if time.Now().After(deadline) {
-			t.Fatalf("balasan kursi tidak selesai: %s", stateRaw)
-		}
-		time.Sleep(10 * time.Millisecond)
-	}
+		return completedSeatReplies(state) >= 1
+	})
 	// Logout: akses ditolak lagi.
 	if status, _, _ := doRaw(t, "POST", base+"/api/logout", object{}, auth); status != 200 {
 		t.Fatalf("logout = %d", status)

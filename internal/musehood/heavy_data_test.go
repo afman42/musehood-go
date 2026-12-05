@@ -162,13 +162,9 @@ func TestHeavyRestartMidJob(t *testing.T) {
 		"seats": []object{{"code": "M01", "model": "plain"}}}, 200)
 	f1.api("POST", "/api/message", object{"text": "@Plamo halo restart"}, 202)
 	// Tunggu panggilan gateway pertama masuk (job processing), lalu "restart".
-	deadline := time.Now().Add(3 * time.Second)
-	for calls.Load() < 1 && time.Now().Before(deadline) {
-		time.Sleep(5 * time.Millisecond)
-	}
-	if calls.Load() < 1 {
-		t.Fatal("gateway tidak dipanggil")
-	}
+	waitForTimeout(t, "gateway dipanggil", 3*time.Second, func() bool {
+		return calls.Load() >= 1
+	})
 	srv1.Close()
 	app1.Close()
 	close(release)

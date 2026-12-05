@@ -452,18 +452,14 @@ func TestHeavyApprovalTimeoutAndReject(t *testing.T) {
 		o, _ := f.app.runTool(context.Background(), settings{}, seat{Code: "M01"}, "run_shell", "echo halo", true)
 		done <- o
 	}()
-	deadline := time.Now().Add(3 * time.Second)
 	var approvalID string
-	for time.Now().Before(deadline) {
+	waitForTimeout(t, "approval muncul", 3*time.Second, func() bool {
 		if p := f.app.pendingApprovals(); len(p) == 1 {
 			approvalID = p[0].ID
-			break
+			return true
 		}
-		time.Sleep(10 * time.Millisecond)
-	}
-	if approvalID == "" {
-		t.Fatal("approval tidak muncul")
-	}
+		return false
+	})
 	f.api("POST", "/api/approvals/"+approvalID, object{"approved": false}, 200)
 	select {
 	case o := <-done:

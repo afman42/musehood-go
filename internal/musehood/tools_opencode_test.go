@@ -22,18 +22,6 @@ func toolCfg(f fixture) settings {
 	return f.app.data.Settings
 }
 
-func waitFor(t *testing.T, what string, cond func() bool) {
-	t.Helper()
-	deadline := time.Now().Add(15 * time.Second)
-	for time.Now().Before(deadline) {
-		if cond() {
-			return
-		}
-		time.Sleep(20 * time.Millisecond)
-	}
-	t.Fatalf("timeout menunggu: %s", what)
-}
-
 // --- ask_question ---
 
 func TestAskQuestionFlow(t *testing.T) {

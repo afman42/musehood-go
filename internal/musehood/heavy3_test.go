@@ -50,17 +50,9 @@ func TestHeavy3SSESubscriberCap(t *testing.T) {
 	}
 	// Putuskan satu -> slot bebas -> pelanggan baru diterima.
 	cancels[0]()
-	deadline := time.Now().Add(10 * time.Second)
-	for {
-		n := f.app.sseSubscriberCount()
-		if n < sseMaxSubscribers {
-			break
-		}
-		if time.Now().After(deadline) {
-			t.Fatalf("pelanggan putus tidak dibersihkan, masih %d", n)
-		}
-		time.Sleep(20 * time.Millisecond)
-	}
+	waitForTimeout(t, "pelanggan putus dibersihkan", 10*time.Second, func() bool {
+		return f.app.sseSubscriberCount() < sseMaxSubscribers
+	})
 	_, cancel := sseConnect(t, f)
 	cancel()
 	for _, c := range cancels[1:] {
@@ -120,15 +112,11 @@ func TestHeavy3CombinedDepthScenario(t *testing.T) {
 	f.api("POST", "/api/chains/"+chainID+"/run", object{"text": "mulai gabungan"}, 202)
 
 	// Delegasi selesai.
-	deadline := time.Now().Add(20 * time.Second)
 	status := ""
-	for time.Now().Before(deadline) {
+	waitForTimeout(t, "delegasi selesai", 20*time.Second, func() bool {
 		status = ompRun(t, f, ctx, "hub_delegation", delID)
-		if strings.Contains(status, "selesai") {
-			break
-		}
-		time.Sleep(50 * time.Millisecond)
-	}
+		return strings.Contains(status, "selesai")
+	})
 	if !strings.Contains(status, "HASIL-DELEGASI-GABUNGAN") {
 		t.Fatalf("hub_delegation = %q", status)
 	}
@@ -197,15 +185,11 @@ func TestHeavy3HubDelegateGatewayDown(t *testing.T) {
 	id := f.app.data.Delegations[0].ID
 	f.app.mu.Unlock()
 
-	deadline := time.Now().Add(30 * time.Second)
 	status := ""
-	for time.Now().Before(deadline) {
+	waitForTimeout(t, "delegasi berstatus gagal", 30*time.Second, func() bool {
 		status = ompRun(t, f, ctx, "hub_delegation", id)
-		if strings.Contains(status, "gagal") || strings.Contains(status, "failed") {
-			break
-		}
-		time.Sleep(100 * time.Millisecond)
-	}
+		return strings.Contains(status, "gagal") || strings.Contains(status, "failed")
+	})
 	if !strings.Contains(status, "gagal") && !strings.Contains(status, "failed") {
 		t.Fatalf("delegasi gateway mati tidak berstatus gagal: %q", status)
 	}
@@ -259,9 +243,9 @@ func TestHeavy3ConcurrentDelegations(t *testing.T) {
 	}
 	wg.Wait()
 
-	deadline := time.Now().Add(30 * time.Second)
-	for time.Now().Before(deadline) {
+	waitForTimeout(t, "semua delegasi konkuren selesai", 30*time.Second, func() bool {
 		f.app.mu.Lock()
+		defer f.app.mu.Unlock()
 		done := 0
 		for _, d := range f.app.data.Delegations {
 			if d.Status == "done" || d.Status == "completed" {
@@ -269,15 +253,8 @@ func TestHeavy3ConcurrentDelegations(t *testing.T) {
 			}
 		}
 		total := len(f.app.data.Delegations)
-		f.app.mu.Unlock()
-		if total == len(targets) && done == total {
-			return
-		}
-		time.Sleep(100 * time.Millisecond)
-	}
-	f.app.mu.Lock()
-	defer f.app.mu.Unlock()
-	t.Fatalf("delegasi konkuren tidak semua selesai: %+v", f.app.data.Delegations)
+		return total == len(targets) && done == total
+	})
 }
 
 // TestHeavy3MeasuredNumbers: angka terukur ulang ronde 3 — state

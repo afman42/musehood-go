@@ -107,19 +107,14 @@ func (m *telegramMock) handler(w http.ResponseWriter, r *http.Request) {
 
 func (m *telegramMock) waitCount(t *testing.T, want int) []map[string]string {
 	t.Helper()
-	deadline := time.Now().Add(4 * time.Second)
-	for {
+	var got []map[string]string
+	waitForTimeout(t, "mock Telegram menerima pesan", 4*time.Second, func() bool {
 		m.mu.Lock()
-		got := append([]map[string]string(nil), m.sent...)
+		got = append([]map[string]string(nil), m.sent...)
 		m.mu.Unlock()
-		if len(got) >= want {
-			return got
-		}
-		if time.Now().After(deadline) {
-			t.Fatalf("mock Telegram menerima %d pesan, mau %d", len(got), want)
-		}
-		time.Sleep(10 * time.Millisecond)
-	}
+		return len(got) >= want
+	})
+	return got
 }
 
 // TestTelegramNotifyEvents memeriksa tiga peristiwa notifikasi terkirim
@@ -162,13 +157,9 @@ func TestTelegramNotifyEvents(t *testing.T) {
 	go func() {
 		decided <- f.app.requestApproval(context.Background(), seat{Code: "M10", Name: "Plamo"}, "shell", "", "ls -la")
 	}()
-	deadline := time.Now().Add(4 * time.Second)
-	for len(f.app.pendingApprovals()) == 0 {
-		if time.Now().After(deadline) {
-			t.Fatal("persetujuan tidak terdaftar")
-		}
-		time.Sleep(10 * time.Millisecond)
-	}
+	waitForTimeout(t, "persetujuan terdaftar", 4*time.Second, func() bool {
+		return len(f.app.pendingApprovals()) > 0
+	})
 	f.app.decideApproval(f.app.pendingApprovals()[0].ID, true)
 	if !<-decided {
 		t.Fatal("persetujuan seharusnya disetujui")
@@ -208,6 +199,7 @@ func TestTelegramNotifyDisabled(t *testing.T) {
 	f.app.mu.Lock()
 	f.app.notifyCompletedLocked(&message{Status: "completed", AuthorType: "seat", Seat: "M10", Text: "Halo"})
 	f.app.mu.Unlock()
+	// Asersi negatif: beri jeda untuk membuktikan tidak ada kiriman.
 	time.Sleep(150 * time.Millisecond)
 	mock.mu.Lock()
 	defer mock.mu.Unlock()

@@ -255,25 +255,21 @@ func TestHealthLoopAutoCheck(t *testing.T) {
 	app.data.Settings.ActiveProviderID = "p-stub"
 	app.mu.Unlock()
 
-	deadline := time.Now().Add(20 * time.Second)
-	for {
+	waitForTimeout(t, "healthLoop memeriksa provider", 20*time.Second, func() bool {
 		app.healthMu.Lock()
 		h, ok := app.health["p-stub"]
 		app.healthMu.Unlock()
-		if ok {
-			if !h.OK {
-				t.Fatalf("health stub harus OK, dapat error %q", h.Error)
-			}
-			if h.CheckedAt == "" {
-				t.Fatal("checkedAt kosong")
-			}
-			return
+		if !ok {
+			return false
 		}
-		if time.Now().After(deadline) {
-			t.Fatal("healthLoop tidak memeriksa provider dalam 20 detik")
+		if !h.OK {
+			t.Fatalf("health stub harus OK, dapat error %q", h.Error)
 		}
-		time.Sleep(100 * time.Millisecond)
-	}
+		if h.CheckedAt == "" {
+			t.Fatal("checkedAt kosong")
+		}
+		return true
+	})
 }
 
 // TestE2EPINLockHealthFlow (E2E service): alur layanan utuh lewat
