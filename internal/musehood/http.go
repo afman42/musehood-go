@@ -134,6 +134,10 @@ type App struct {
 	// hanya di memori.
 	loginMu    sync.Mutex
 	loginFails map[string]*loginAttempt
+	// loginLogSavedAt adalah waktu simpan terakhir log audit masuk;
+	// dipakai men-debounce simpan agar spam login tidak menulis
+	// ulang seluruh data per percobaan.
+	loginLogSavedAt time.Time
 	// pageMu/pageSessions adalah sesi halaman PIN: id sesi yang
 	// hanya hidup di memori JS halaman (header X-Page-Session).
 	// Refresh penuh menghilangkan id itu sehingga API kembali 401

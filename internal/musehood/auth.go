@@ -332,12 +332,19 @@ func (a *App) recordLoginSuccess(ip string) {
 }
 
 // appendLoginLogLocked menambah entri audit masuk (maks 200 FIFO) dan
-// menyimpannya. Pemanggil wajib memegang a.mu.
+// menyimpannya. Pemanggil wajib memegang a.mu. Simpan di-debounce:
+// kegagalan beruntun hanya disimpan sekali per 10 detik agar spam
+// login tidak menulis ulang seluruh data per percobaan; entri tetap
+// ada di memori dan ikut simpan berikutnya.
 func (a *App) appendLoginLogLocked(ip string, success bool) {
 	a.data.LoginLog = append(a.data.LoginLog, loginEvent{Time: now(), IP: ip, Success: success})
 	if len(a.data.LoginLog) > loginLogMaxEvents {
 		a.data.LoginLog = a.data.LoginLog[len(a.data.LoginLog)-loginLogMaxEvents:]
 	}
+	if !success && time.Since(a.loginLogSavedAt) < 10*time.Second {
+		return
+	}
+	a.loginLogSavedAt = time.Now()
 	// Audit log bersifat best-effort: kegagalan simpan tidak boleh
 	// menggagalkan login, tapi harus terlihat di log.
 	if err := a.saveLocked(); err != nil {

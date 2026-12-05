@@ -157,6 +157,11 @@ func (a *App) restore(w http.ResponseWriter, r *http.Request) {
 	// file restore yang disusun manual tidak bisa mengunci pemilik keluar
 	// atau mengganti token pekerja.
 	incoming.Settings.PINHash = a.data.Settings.PINHash
+	// Secret TOTP juga tidak ikut cadangan; yang aktif di mesin ini
+	// dipertahankan agar restore tidak diam-diam mematikan faktor
+	// kedua.
+	incoming.Settings.TOTPSecret = a.data.Settings.TOTPSecret
+	incoming.Settings.TOTPLastCounter = a.data.Settings.TOTPLastCounter
 	incoming.WorkerToken = a.data.WorkerToken
 	incoming.migrateRooms()
 	incoming.migrateProviders()

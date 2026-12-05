@@ -10,6 +10,7 @@ package musehood
 import (
 	"database/sql"
 	"encoding/json"
+	"os"
 	"path/filepath"
 
 	_ "modernc.org/sqlite"
@@ -25,7 +26,14 @@ func openSQLiteStore(dir string) (*sqliteStore, error) {
 	// tindih) tidak langsung gagal "database is locked". WAL: pembaca
 	// tidak memblokir penulis. MaxOpenConns(1) tetap menyerialkan
 	// akses dalam proses ini.
-	dsn := "file:" + filepath.Join(dir, "data.db") + "?_pragma=busy_timeout(5000)&_pragma=journal_mode(WAL)"
+	dbPath := filepath.Join(dir, "data.db")
+	// data.db memuat semua kunci API/token/hash PIN: buat dengan
+	// izin 0600 sejak awal (SQLite membuat -wal/-shm mengikuti
+	// izin berkas utama), jangan mengikuti umask.
+	if f, err := os.OpenFile(dbPath, os.O_CREATE|os.O_RDWR, 0o600); err == nil {
+		_ = f.Close()
+	}
+	dsn := "file:" + dbPath + "?_pragma=busy_timeout(5000)&_pragma=journal_mode(WAL)"
 	db, err := sql.Open("sqlite", dsn)
 	if err != nil {
 		return nil, err
@@ -34,6 +42,9 @@ func openSQLiteStore(dir string) (*sqliteStore, error) {
 	if _, err := db.Exec(`CREATE TABLE IF NOT EXISTS kv (key TEXT PRIMARY KEY, value TEXT NOT NULL)`); err != nil {
 		db.Close()
 		return nil, err
+	}
+	for _, suffix := range []string{"", "-wal", "-shm"} {
+		_ = os.Chmod(dbPath+suffix, 0o600)
 	}
 	return &sqliteStore{dir: dir, db: db}, nil
 }

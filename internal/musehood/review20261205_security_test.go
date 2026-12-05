@@ -3,6 +3,8 @@ package musehood
 import (
 	"context"
 	"encoding/json"
+	"os"
+	"path/filepath"
 	"strings"
 	"testing"
 	"time"
@@ -151,6 +153,93 @@ func TestGitHardeningArgs(t *testing.T) {
 	for _, want := range []string{"core.hooksPath=", "core.fsmonitor=", "protocol.ext.allow=never", "diff.external="} {
 		if !strings.Contains(joined, want) {
 			t.Fatalf("gitHardeningArgs tidak memuat %q: %s", want, joined)
+		}
+	}
+}
+
+// TestRestoreKeepsLocalTOTP: restore tidak boleh mematikan TOTP
+// yang aktif di mesin ini (cadangan memang mengosongkan secret,
+// sama seperti PINHash yang dipertahankan).
+func TestRestoreKeepsLocalTOTP(t *testing.T) {
+	f := setup(t, nil)
+	base := f.server.URL
+	status, pinHeader, raw := doRaw(t, "POST", base+"/api/pin", object{"pin": "1234"}, nil)
+	if status != 200 {
+		t.Fatalf("set PIN = %d %s", status, raw)
+	}
+	auth := sessionHeaders(t, pinHeader, raw)
+	status, _, raw = doRaw(t, "POST", base+"/api/totp/setup", object{}, auth)
+	if status != 200 {
+		t.Fatalf("totp setup = %d %s", status, raw)
+	}
+	var setupOut struct {
+		Secret string `json:"secret"`
+	}
+	if err := json.Unmarshal(raw, &setupOut); err != nil || setupOut.Secret == "" {
+		t.Fatalf("respons setup tidak berisi secret: %s", raw)
+	}
+	code, err := totpCodeAt(setupOut.Secret, time.Now())
+	if err != nil {
+		t.Fatal(err)
+	}
+	if status, _, raw := doRaw(t, "POST", base+"/api/totp/enable", object{"secret": setupOut.Secret, "code": code}, auth); status != 200 {
+		t.Fatalf("enable = %d %s", status, raw)
+	}
+
+	_, _, backupRaw := doRaw(t, "GET", base+"/api/backup", nil, auth)
+	var backup object
+	if err := json.Unmarshal(backupRaw, &backup); err != nil {
+		t.Fatal(err)
+	}
+	if status, _, raw := doRaw(t, "POST", base+"/api/restore", backup, auth); status != 200 {
+		t.Fatalf("restore = %d %s", status, raw)
+	}
+	// Sesudah restore, login PIN saja harus tetap meminta TOTP.
+	status, _, raw = doRaw(t, "POST", base+"/api/login", object{"pin": "1234"}, nil)
+	if status != 401 || !strings.Contains(string(raw), "Kode TOTP diperlukan") {
+		t.Fatalf("login sesudah restore harus tetap meminta TOTP: %d %s", status, raw)
+	}
+}
+
+// TestExportProjectNameUnpredictable: nama zip ekspor tidak boleh
+// hanya timestamp per detik (file statis /exports/ bisa diunduh
+// tanpa PIN oleh siapa pun yang bisa mencapai host).
+func TestExportProjectNameUnpredictable(t *testing.T) {
+	app := &App{dir: t.TempDir()}
+	if _, err := app.ensureProject("uji"); err != nil {
+		t.Fatal(err)
+	}
+	out1 := app.toolExportProject("uji")
+	out2 := app.toolExportProject("uji")
+	name1 := strings.TrimSpace(out1[strings.LastIndex(out1, "/exports/")+len("/exports/"):])
+	name2 := strings.TrimSpace(out2[strings.LastIndex(out2, "/exports/")+len("/exports/"):])
+	if name1 == name2 {
+		t.Fatalf("dua ekspor berurutan menghasilkan nama sama %q (dapat ditebak)", name1)
+	}
+	if len(name1) < len("uji-20060102-150405.zip")+8 {
+		t.Fatalf("nama ekspor %q terlalu pendek untuk memuat komponen acak", name1)
+	}
+}
+
+// TestSQLiteStoreFilePerms: data.db memuat semua kunci API/token,
+// jadi izinnya harus 0600, bukan mengikuti umask.
+func TestSQLiteStoreFilePerms(t *testing.T) {
+	dir := t.TempDir()
+	s, err := openSQLiteStore(dir)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer s.db.Close()
+	if err := s.save(defaultData()); err != nil {
+		t.Fatal(err)
+	}
+	for _, name := range []string{"data.db", "data.db-wal", "data.db-shm"} {
+		info, err := os.Stat(filepath.Join(dir, name))
+		if err != nil {
+			continue // -wal/-shm boleh belum ada
+		}
+		if info.Mode().Perm() != 0o600 {
+			t.Fatalf("%s izin = %o, mau 600", name, info.Mode().Perm())
 		}
 	}
 }

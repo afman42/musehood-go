@@ -31,7 +31,10 @@ func (a *App) toolExportProject(arg string) string {
 	if err := os.MkdirAll(a.exportsDir(), 0o755); err != nil {
 		return "Error: gagal membuat folder ekspor."
 	}
-	name := fmt.Sprintf("%s-%s.zip", project, time.Now().Format("20060102-150405"))
+	// Nama memuat uuid: file di /exports/ disajikan tanpa PIN
+	// (capability-URL seperti uploads/images), jadi namanya tidak
+	// boleh dapat ditebak dari timestamp.
+	name := fmt.Sprintf("%s-%s-%s.zip", project, time.Now().Format("20060102-150405"), uuid())
 	outPath := filepath.Join(a.exportsDir(), name)
 	var buf bytes.Buffer
 	writer := zip.NewWriter(&buf)
