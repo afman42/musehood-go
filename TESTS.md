@@ -1,6 +1,6 @@
 # Pengujian Musehood Go
 
-Terakhir dijalankan 4 Desember 2026 dengan Go 1.27.4 (`linux/amd64`), Node.js 24.22.1, dan Chromium lokal melalui Playwright 1.65.1. Pengujian memakai gateway mock di loopback dan direktori data sementara.
+Terakhir dijalankan 5 Desember 2026 dengan Go 1.27.4 (`linux/amd64`), Node.js 24.22.1, dan Chromium lokal melalui Playwright 1.65.1. Pengujian memakai gateway mock di loopback dan direktori data sementara.
 
 ## Cara menjalankan tes
 
@@ -36,6 +36,10 @@ Suite frontend mencakup: unit (158 tes: `frontend/tests/unit/`, helper format/AP
 ## Review gabungan semua skill (5 Des 2026)
 
 Perintah Arman 11:37 WIB: refresh skill, gabungkan semua skill untuk proyek, cek dan review semua file. Laporan lengkap di `docs/review-combined-2026-12-05.md`. Empat reviewer read-only (keamanan, konkurensi/engine, frontend, skrip/config/docs/tes) menghasilkan ±70 temuan terverifikasi; yang nyata diperbaiki dengan tes regresi (gagal dulu → hijau) dalam 12 commit lokal di atas `72dcfee`, tanpa push/rilis/deploy. Tes baru: `review20261205_security_test.go` (oracle PIN/TOTP kosong, gerbang eksekusi tanpa persetujuan, allowlist_shell direct, run_server wajib persetujuan, projectPath tolak `.git`, git baca-saja tolak mutasi, hardening args, restore pertahankan TOTP, nama ekspor acak, izin data.db 0600, sensor kredensial remote), `review20261205_engine_test.go` (job dibatalkan tidak jalan lagi, file antrean dibatalkan terhapus, gateway lambat tidak terpotong timeout klien, keluaran proses dibatasi, jadwal gagal dimajukan, fetch kesehatan gagal tidak menimpa hasil sehat, fallback melewati model mati), `TestWrapPDFTextLongWord`, `TestLoginRateLimitViaTrustedProxy`, `TestMCPAnnotatedToolsApprovalHTTP`, `TestSeatHealthDeadModelBeforeProviderCheck`. Suite penuh pertama menemukan 4 regresi dari perbaikan itu sendiri (job yatim restart ikut terminal + sesi debug lama terbunuh launch gagal) — diperbaiki (`jobTerminal` membedakan batal vs yatim; penggantian sesi debug sesudah handshake berhasil) dan suite diulang hijau: `go test ./...` PASS (456,8 dtk, coverage internal 83,3%, total 83,1%), ratchet OK, `govulncheck` 0, vet/gofmt bersih; frontend check 0 error, unit 158/0, component 66/0, E2E inti 21 PASS, E2E aksi 10 PASS, E2E Panel Git 8 PASS (sekaligus memperbaiki `report.finish()` yang tidak ada di harness). Binary produksi dipulihkan persis (sha256 `1da25960…` = salinan dist), healthz v1.12.22 di VM + VPS.
+
+## Rilis v1.12.23 (5 Des 2026)
+
+Rilis ini menggabungkan ronde 5 fitur pilihan Arman (proxy tepercaya, tes tanpa tidur tetap, ekspor PDF + per topik, kesehatan per model berkala, Panel Git tuntas) dan review gabungan semua skill di atas. Validasi rilis: suite backend hijau (718 tes, coverage 83,3%, ratchet lolos, `govulncheck` 0, vet/gofmt bersih); frontend check 0 error, unit 158/0, component 66/0, E2E inti 21 PASS, E2E aksi 10 PASS, E2E Panel Git 8 PASS. Build multi-arch + verifikasi hash aset ada di catatan rilis GitHub.
 
 ## MCP annotations + slog + rilis v1.12.22 (4 Des 2026)
 
