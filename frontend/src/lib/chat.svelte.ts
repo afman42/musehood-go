@@ -1,4 +1,4 @@
-import { api, apiDelete, errorText, getPageSession, setPageSession } from './api';
+import { api, apiDelete, clearAppCaches, errorText, getPageSession, setPageSession } from './api';
 import type { Attachment, Message, Notice, OllamaModel, PromptChain, RolePreset, Room, RoomDocument, ScheduledMessage, SearchFilters, SearchResult, State } from './types';
 
 export const OUTBOX_KEY = 'musehood-outbox';
@@ -281,6 +281,7 @@ export function createChat(hooks: ChatHooks = {}) {
   // Kunci di header (hanya tampil bila PIN diatur).
   async function logout() {
     await api('/api/logout', {});
+    await clearAppCaches();
     setPageSession('');
     current = undefined;
     stateSignature = '';
@@ -608,6 +609,8 @@ export function createChat(hooks: ChatHooks = {}) {
         resolve(result as T);
       };
       xhr.onerror = () => reject(new Error('Unggahan gagal: koneksi terputus.'));
+      xhr.timeout = 300_000;
+      xhr.ontimeout = () => reject(new Error('Unggahan gagal: batas waktu terlampaui.'));
       xhr.send(body);
     });
   }

@@ -36,6 +36,7 @@
   let eventLogPanel = $state<ReturnType<typeof SettingsEventLog>>();
   let schedulePanel = $state<ReturnType<typeof SettingsSchedule>>();
   let mcpPanel = $state<ReturnType<typeof SettingsMCP>>();
+  let ompPanel = $state<ReturnType<typeof SettingsOmp>>();
   let uploadTarget = '';
   let groupName = $state('');
   let ownerName = $state('');
@@ -146,6 +147,7 @@
       eventLogPanel?.reload();
       schedulePanel?.reload();
       mcpPanel?.reload();
+      ompPanel?.reload();
       saveStatus = '';
       if (!dialog.open) dialog.showModal();
     } catch (error) { notify(errorText(error), true); }
@@ -167,6 +169,11 @@
 
   async function submit(event: SubmitEvent) {
     event.preventDefault();
+    // Enter di input sub-panel (mis. token MCP, URL webhook) tidak
+    // boleh ikut menyimpan seluruh pengaturan: hanya tombol submit
+    // eksplisit yang menyimpan.
+    const submitter = (event as SubmitEvent & { submitter?: HTMLElement | null }).submitter;
+    if (!submitter || submitter.getAttribute('type') !== 'submit') return;
     if (saving) return;
     try { await save(); notify('Pengaturan tersimpan.'); }
     catch (error) { notify(errorText(error), true); }
@@ -234,7 +241,7 @@
     <SettingsEventLog bind:this={eventLogPanel} {current} {refresh} {notify} />
     <SettingsSchedule bind:this={schedulePanel} {current} {notify} />
     <SettingsMCP bind:this={mcpPanel} {notify} />
-    <SettingsOmp {current} {mutate} {notify} />
+    <SettingsOmp bind:this={ompPanel} {current} {mutate} {notify} />
     <SettingsSecurity {current} {notify} {refresh} />
     <SettingsBackup {current} {refresh} {notify} onSync={syncSeats} />
     <section class="settings-section danger-section">

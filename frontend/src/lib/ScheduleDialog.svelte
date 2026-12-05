@@ -1,14 +1,16 @@
 <script lang="ts">
   import { dismissBackdrop, errorText } from './api';
+  import Toast from './Toast.svelte';
   import { t } from './i18n.svelte';
   import type { ScheduledMessage } from './types';
 
-  let { listScheduled, createScheduled, updateScheduled, deleteScheduled, notify, roomId }: {
+  let { listScheduled, createScheduled, updateScheduled, deleteScheduled, notify, notice, roomId }: {
     listScheduled: () => Promise<ScheduledMessage[]>;
     createScheduled: (body: object) => Promise<ScheduledMessage>;
     updateScheduled: (id: string, body: object) => Promise<ScheduledMessage>;
     deleteScheduled: (id: string) => Promise<void>;
     notify: (message: string, error?: boolean) => void;
+    notice?: import('./types').Notice;
     roomId: string;
   } = $props();
 
@@ -87,6 +89,7 @@
 </script>
 
 <dialog bind:this={dialog} id="scheduleDialog" class="mention-dialog schedule-dialog" aria-label="Pesan terjadwal" onclick={(event) => dismissBackdrop(event, dialog)}>
+  <Toast {notice} target="scheduleDialog" />
   <div class="mention-heading">
     <h2>Pesan Terjadwal</h2>
     <button class="icon-button" type="button" aria-label="Tutup" onclick={() => dialog.close()}>✕</button>

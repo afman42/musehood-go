@@ -26,7 +26,7 @@
   import ApprovalBanner from '../../lib/ApprovalBanner.svelte';
   import QuestionBanner from '../../lib/QuestionBanner.svelte';
   import { createChat } from '../../lib/chat.svelte';
-  import { errorText } from '../../lib/api';
+  import { downloadExport, errorText } from '../../lib/api';
   import type { Message, SearchResult, Seat } from '../../lib/types';
   // Komponen berat (panel Pengaturan + dialog) dimuat malas lewat dynamic
   // import agar tidak masuk muatan awal (code splitting). Impor tipe saja
@@ -378,12 +378,21 @@
     await run(() => chat.setMessageTags(message, tags));
   }
 
-  function exportDiscussion(message: Message) {
-    window.open(`/api/export?message=${message.id}&format=html`, '_blank');
+  async function exportDiscussion(message: Message) {
+    try {
+      await downloadExport(`/api/export?message=${message.id}&format=html`);
+    } catch (error) {
+      chat.notify(errorText(error), true);
+    }
   }
 
   async function startDebate(seatA: string, seatB: string, topic: string) {
-    await chat.startDebate(seatA, seatB, topic);
+    try {
+      await chat.startDebate(seatA, seatB, topic);
+    } catch (error) {
+      chat.notify(errorText(error), true);
+      throw error;
+    }
     chat.notify('Debat dimulai.');
   }
 
@@ -568,7 +577,7 @@
   <SeatInfoDialog bind:this={seatInfoDialog} onMention={(seat) => composer?.insertMention(seat.name)} />
 {/if}
 {#if ScheduleDialog}
-  <ScheduleDialog bind:this={scheduleDialog} listScheduled={chat.listScheduled} createScheduled={chat.createScheduled} updateScheduled={chat.updateScheduled} deleteScheduled={chat.deleteScheduled} notify={chat.notify} roomId={current?.activeRoomId ?? ''} />
+  <ScheduleDialog bind:this={scheduleDialog} listScheduled={chat.listScheduled} createScheduled={chat.createScheduled} updateScheduled={chat.updateScheduled} deleteScheduled={chat.deleteScheduled} notify={chat.notify} notice={chat.notice} roomId={current?.activeRoomId ?? ''} />
 {/if}
 {#if RoomDialog}
   <RoomDialog bind:this={roomDialog} seats={current?.seats ?? []} notice={chat.notice} onCreate={createRoom} />

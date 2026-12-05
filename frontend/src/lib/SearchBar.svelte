@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { downloadExport, errorText } from './api';
   import { t } from './i18n.svelte';
   import { emptySearchFilters, type Room, type SearchFilters, type SearchResult, type Seat } from './types';
 
@@ -25,7 +26,7 @@
   }
 
   // Ekspor per topik: parameter yang sama dengan pencarian server.
-  function exportResults(format: string) {
+  async function exportResults(format: string) {
     const params = new URLSearchParams({ format, q: query.trim() });
     if (filters.seat) params.set('seat', filters.seat);
     if (filters.room) params.set('room', filters.room);
@@ -34,7 +35,11 @@
     if (filters.hasImage) params.set('hasImage', '1');
     if (filters.includeArchived) params.set('includeArchived', '1');
     if (filters.tag) params.set('tag', filters.tag);
-    window.open(`/api/export?${params.toString()}`, '_blank');
+    try {
+      await downloadExport(`/api/export?${params.toString()}`);
+    } catch (error) {
+      window.alert(errorText(error));
+    }
   }
 
   let searchInput = $state<HTMLInputElement>();

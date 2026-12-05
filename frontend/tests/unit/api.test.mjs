@@ -39,7 +39,8 @@ test('api: GET tanpa body memakai cache no-store', async () => {
   const out = await api('/api/state');
   assert.deepEqual(out, { ok: true });
   assert.equal(calls[0].route, '/api/state');
-  assert.deepEqual(calls[0].options, { cache: 'no-store' });
+  assert.equal(calls[0].options.cache, 'no-store');
+  assert.ok(calls[0].options.signal instanceof AbortSignal, 'fetch API wajib ber-timeout');
 });
 
 test('api: POST JSON mengirim method, body, dan header', async () => {

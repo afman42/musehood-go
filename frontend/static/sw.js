@@ -5,10 +5,13 @@
 // - Navigasi: network-first, fallback ke shell tersimpan.
 // - /api/state: network-first; salinan terakhir disimpan di Cache Storage
 //   dan dipakai saat offline agar aplikasi tetap menampilkan data terakhir.
-// - API lain: network-first dengan fallback cache bila tersedia.
+// - API lain: TIDAK dicegat sama sekali. Respons API bisa memuat data
+//   sensitif (pengaturan, log peristiwa) dan Cache Storage tidak
+//   dibersihkan saat logout/kunci PIN — hanya /api/state yang boleh
+//   disimpan untuk mode offline.
 // - /api/events (SSE): tidak dicegat sama sekali — aliran tidak pernah
 //   selesai dan tidak boleh masuk Cache Storage.
-const CACHE = 'musehood-v3';
+const CACHE = 'musehood-v4';
 const SHELL = ['/', '/style.css', '/manifest.webmanifest', '/icon-192.png', '/icon-512.png'];
 
 self.addEventListener('install', (event) => {
@@ -69,7 +72,7 @@ self.addEventListener('fetch', (event) => {
     return;
   }
   if (url.pathname.startsWith('/api/')) {
-    event.respondWith(networkFirst(request));
+    // Selain /api/state: biarkan lewat tanpa cache.
     return;
   }
   if (request.mode === 'navigate') {

@@ -1,5 +1,5 @@
 <script lang="ts">
-  import { api, errorText, setPageSession } from './api';
+  import { api, clearAppCaches, errorText, setPageSession } from './api';
   import { t } from './i18n.svelte';
   import type { State } from './types';
 
@@ -101,6 +101,7 @@
     busy = true;
     try {
       await api('/api/logout', {});
+      await clearAppCaches();
       setPageSession('');
       window.location.reload();
     } catch (error) {

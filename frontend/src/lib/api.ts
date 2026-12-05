@@ -23,18 +23,36 @@ export function getPageSession(): string {
   return pageSession;
 }
 
+// clearAppCaches menghapus Cache Storage service worker (termasuk
+// salinan /api/state untuk offline) saat logout/kunci, agar data
+// terakhir tidak tertinggal di perangkat sesudah sesi berakhir.
+export async function clearAppCaches(): Promise<void> {
+  try {
+    if ('caches' in window) {
+      const keys = await caches.keys();
+      await Promise.all(keys.map((key) => caches.delete(key)));
+    }
+  } catch { /* cache opsional */ }
+}
+
 function authHeaders(extra?: Record<string, string>): Record<string, string> | undefined {
   const headers: Record<string, string> = { ...extra };
   if (pageSession) headers['X-Page-Session'] = pageSession;
   return Object.keys(headers).length ? headers : undefined;
 }
 
+// Batas waktu per panggilan API: tanpa ini fetch yang menggantung
+// membiarkan UI menunggu selamanya. Unggahan berkas besar memakai
+// XHR sendiri (uploads.svelte.ts) dengan timeout-nya sendiri.
+const API_TIMEOUT_MS = 60_000;
+
 export async function api<T = unknown>(route: string, body?: object | FormData): Promise<T> {
   const multipart = body instanceof FormData;
   const headers = body === undefined || multipart ? authHeaders() : authHeaders({ 'Content-Type': 'application/json' });
+  const signal = AbortSignal.timeout(API_TIMEOUT_MS);
   const response = await fetch(route, body === undefined
-    ? { cache: 'no-store', ...(headers ? { headers } : {}) }
-    : { method: 'POST', body: multipart ? body : JSON.stringify(body), headers });
+    ? { cache: 'no-store', signal, ...(headers ? { headers } : {}) }
+    : { method: 'POST', body: multipart ? body : JSON.stringify(body), headers, signal });
   let result;
   try { result = await response.json(); }
   catch { throw new Error('Respons server tidak valid.'); }
@@ -48,12 +66,41 @@ export async function api<T = unknown>(route: string, body?: object | FormData):
 
 export async function apiDelete<T = unknown>(route: string): Promise<T> {
   const headers = authHeaders();
-  const response = await fetch(route, { method: 'DELETE', cache: 'no-store', ...(headers ? { headers } : {}) });
+  const response = await fetch(route, { method: 'DELETE', cache: 'no-store', signal: AbortSignal.timeout(API_TIMEOUT_MS), ...(headers ? { headers } : {}) });
   let result;
   try { result = await response.json(); }
   catch { throw new Error('Respons server tidak valid.'); }
   if (!response.ok) throw new Error(result.error || `HTTP ${response.status}`);
   return result as T;
+}
+
+// downloadExport mengunduh hasil /api/export lewat fetch (membawa
+// header sesi halaman) lalu menyimpannya sebagai berkas. window.open
+// tidak bisa membawa header X-Page-Session sehingga ekspor selalu
+// 401 saat PIN aktif.
+export async function downloadExport(route: string): Promise<void> {
+  const headers = authHeaders();
+  const response = await fetch(route, { cache: 'no-store', signal: AbortSignal.timeout(API_TIMEOUT_MS), ...(headers ? { headers } : {}) });
+  if (!response.ok) {
+    let message = `HTTP ${response.status}`;
+    try {
+      const result = await response.json();
+      if (result?.error) message = result.error;
+    } catch { /* badan bukan JSON: pakai status */ }
+    throw new Error(message);
+  }
+  const disposition = response.headers.get('Content-Disposition') || '';
+  const match = disposition.match(/filename="?([^";]+)"?/i);
+  const filename = match ? match[1] : 'musehood-export';
+  const blob = await response.blob();
+  const url = URL.createObjectURL(blob);
+  const anchor = document.createElement('a');
+  anchor.href = url;
+  anchor.download = filename;
+  document.body.appendChild(anchor);
+  anchor.click();
+  anchor.remove();
+  setTimeout(() => URL.revokeObjectURL(url), 10_000);
 }
 
 export function errorText(error: unknown): string {

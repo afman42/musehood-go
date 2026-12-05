@@ -1,5 +1,5 @@
 <script lang="ts">
-  import { api, apiDelete, errorText } from './api';
+  import { api, apiDelete, downloadExport, errorText } from './api';
   import type { Room, RoomDocument, RoomEdit, State } from './types';
 
   let { roomEdits = $bindable([]), current, refresh, notify, onSync }: {
@@ -141,8 +141,10 @@
     } catch (error) { notify(errorText(error), true); }
   }
 
-  function exportMarkdown(roomId: string) {
-    window.open(`/api/export?format=markdown&room=${encodeURIComponent(roomId)}`, '_blank');
+  async function exportMarkdown(roomId: string) {
+    try {
+      await downloadExport(`/api/export?format=markdown&room=${encodeURIComponent(roomId)}`);
+    } catch (error) { notify(errorText(error), true); }
   }
 </script>
 

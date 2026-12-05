@@ -109,7 +109,7 @@
   }
 </script>
 
-<dialog bind:this={dialog} class="mention-dialog git-dialog" aria-label="Panel Git proyek" onclick={(event) => dismissBackdrop(event, dialog)}>
+<dialog bind:this={dialog} id="gitDialog" class="mention-dialog git-dialog" aria-label="Panel Git proyek" onclick={(event) => dismissBackdrop(event, dialog)}>
   <div class="git-panel">
     <header class="git-head">
       <h3>Git proyek</h3>
@@ -163,7 +163,7 @@
   .git-head { display: flex; align-items: center; justify-content: space-between; }
   .git-head h3 { margin: 0; font-size: 15px; }
   .git-label { display: block; font-size: 11px; font-weight: 650; margin-top: 12px; }
-  .git-label select, .git-label input { display: block; width: 100%; height: 38px; margin-top: 5px; border: 1px solid #dfe6da; border-radius: 8px; padding: 8px 10px; font-size: 13px; background: #fff; color: inherit; }
+  .git-label select, .git-label input { display: block; width: 100%; height: 38px; margin-top: 5px; border: 1px solid var(--border, #dfe6da); border-radius: 8px; padding: 8px 10px; font-size: 13px; background: var(--surface, #fff); color: var(--text, inherit); }
   .git-hint { font-size: 11px; color: var(--muted, #6b7a6b); line-height: 1.6; margin: 8px 0 0; }
   .git-files { margin-top: 10px; display: flex; flex-direction: column; gap: 4px; }
   .git-file { display: flex; align-items: center; gap: 8px; font-size: 12px; }
