@@ -315,7 +315,7 @@ func TestE2EAllFeatures(t *testing.T) {
 		if code != 200 || !strings.Contains(string(raw), "Hasil Akhir - Integrasi") || !strings.Contains(string(raw), "Arman") {
 			t.Fatalf("export md = %d %s", code, raw)
 		}
-		f.api("GET", "/api/export?format=pdf", nil, 400)
+		f.api("GET", "/api/export?format=docx", nil, 400)
 	})
 
 	t.Run("keamanan: host, origin, metode, JSON rusak", func(t *testing.T) {

@@ -363,7 +363,7 @@ func TestContractExportDiscussionHeaders(t *testing.T) {
 	check("/api/export?format=html&message="+id, "text/html", "diskusi-musehood.html")
 	check("/api/export?format=json", "application/json", "riwayat-musehood.json")
 	// Format tak dikenal 400 {error}; pesan tak ada 400 {error}.
-	status, raw := rawRequest(t, f, "GET", "/api/export?format=pdf", nil, nil)
+	status, raw := rawRequest(t, f, "GET", "/api/export?format=docx", nil, nil)
 	assertErrorShape(t, status, raw, 400)
 	status, raw = rawRequest(t, f, "GET", "/api/export?format=json&message=00000000-0000-4000-8000-000000000000", nil, nil)
 	assertErrorShape(t, status, raw, 400)
