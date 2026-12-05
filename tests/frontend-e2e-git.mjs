@@ -97,4 +97,4 @@ try {
   await browser.close();
   await app.stop();
 }
-report.finish();
+process.exit(report.summary() > 0 ? 1 : 0);

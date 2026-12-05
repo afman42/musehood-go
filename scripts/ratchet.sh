@@ -42,7 +42,7 @@ if [ "$LINES_ONLY" -eq 0 ] && [ -n "$COVERAGE_FILE" ]; then
   if [ -z "$cov" ] && grep -q "^mode:" "$COVERAGE_FILE"; then
     # Profil mentah -coverprofile tidak punya baris total: hitung
     # sendiri dari blok (statements tercakup / total statements).
-    cov=$(awk 'NR>1 { n=$3; c=$4; tot+=n; if (c>0) cov+=n } END { if (tot>0) printf "%.1f", cov*100/tot }' "$COVERAGE_FILE")
+    cov=$(awk 'NR>1 { n=$2; c=$3; tot+=n; if (c>0) cov+=n } END { if (tot>0) printf "%.1f", cov*100/tot }' "$COVERAGE_FILE")
   fi
   if [ -z "$cov" ]; then
     echo "RATCHET GAGAL: total coverage tidak ditemukan di $COVERAGE_FILE"
