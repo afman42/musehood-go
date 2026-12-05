@@ -74,6 +74,7 @@ type settingsUpdate struct {
 		MemoryEnabled        *bool              `json:"memoryEnabled"`
 		OnDemandTools        *bool              `json:"onDemandTools"`
 		MaxToolRounds        *int               `json:"maxToolRounds"`
+		ModelHealthMinutes   *int               `json:"modelHealthMinutes"`
 		ToolPolicies         *map[string]string `json:"toolPolicies"`
 		ShellRules           *[]shellRule       `json:"shellRules"`
 		CrossVerifyEnabled   *bool              `json:"crossVerifyEnabled"`
@@ -445,6 +446,13 @@ func (a *App) updateSettingsLocked(input settingsUpdate) error {
 				return problem(400, "Putaran tool maksimum harus 0 (bawaan) atau 1–25.")
 			}
 			next.Settings.MaxToolRounds = rounds
+		}
+		if patch.ModelHealthMinutes != nil {
+			minutes := *patch.ModelHealthMinutes
+			if minutes < 0 || minutes > 1440 {
+				return problem(400, "Interval cek kesehatan model harus 0 (mati) sampai 1440 menit.")
+			}
+			next.Settings.ModelHealthMinutes = &minutes
 		}
 		if patch.ToolPolicies != nil {
 			if len(*patch.ToolPolicies) > 200 {

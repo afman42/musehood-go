@@ -83,6 +83,237 @@ func (a *App) healthLoop() {
 	}
 }
 
+// --- Kesehatan per model ---
+//
+// Cek berkala (fetch /models + tes completion kecil) untuk model yang
+// benar-benar dipakai kursi, agar model mati terdeteksi sebelum kursi
+// gagal di tengah pekerjaan. Model yang error ditandai, tidak dihapus
+// dari kursi. Interval diatur lewat Settings.ModelHealthMinutes
+// (nil = 30 menit, 0 = mati).
+
+const (
+	modelHealthDefaultMinutes = 30
+	modelHealthMaxPerProvider = 20
+	modelHealthTestTimeout    = 30 * time.Second
+	modelHealthGap            = 200 * time.Millisecond
+)
+
+// modelHealthInterval mengembalikan interval cek per model dari
+// pengaturan; 0 berarti mati.
+func (a *App) modelHealthInterval() time.Duration {
+	a.mu.Lock()
+	defer a.mu.Unlock()
+	if a.data.Settings.ModelHealthMinutes == nil {
+		return modelHealthDefaultMinutes * time.Minute
+	}
+	minutes := *a.data.Settings.ModelHealthMinutes
+	if minutes <= 0 {
+		return 0
+	}
+	return time.Duration(minutes) * time.Minute
+}
+
+func modelHealthKey(providerID, model string) string {
+	return providerID + "\x00" + model
+}
+
+// modelHealthOf mengembalikan kesehatan terakhir satu model.
+func (a *App) modelHealthOf(providerID, model string) (providerHealth, bool) {
+	a.healthMu.Lock()
+	defer a.healthMu.Unlock()
+	h, ok := a.modelHealth[modelHealthKey(providerID, model)]
+	return h, ok
+}
+
+// seatModelsLocked mengumpulkan model yang dipakai semua kursi,
+// dikelompokkan per ID provider hasil resolusi alias. Pemanggil wajib
+// memegang a.mu.
+func (a *App) seatModelsLocked() map[string][]string {
+	byProvider := map[string]map[string]bool{}
+	add := func(raw string) {
+		raw = strings.TrimSpace(raw)
+		if raw == "" {
+			return
+		}
+		cfg, resolved := a.data.resolveModelProviderLocked(a.data.Settings, raw)
+		providerID := ""
+		for _, p := range a.data.Providers {
+			if p.BaseURL == cfg.BaseURL {
+				providerID = p.ID
+				break
+			}
+		}
+		if providerID == "" {
+			return
+		}
+		set := byProvider[providerID]
+		if set == nil {
+			set = map[string]bool{}
+			byProvider[providerID] = set
+		}
+		set[resolved] = true
+	}
+	for _, s := range a.data.Seats {
+		if s.Model != nil {
+			add(*s.Model)
+		}
+		add(s.FallbackModel)
+		for _, fb := range s.FallbackModels {
+			add(fb)
+		}
+		add(s.ModelChat)
+		add(s.ModelTools)
+		add(s.ModelSummary)
+	}
+	out := map[string][]string{}
+	for id, set := range byProvider {
+		models := make([]string, 0, len(set))
+		for m := range set {
+			models = append(models, m)
+		}
+		slices.Sort(models)
+		out[id] = models
+	}
+	return out
+}
+
+// checkModelHealthOnce menjalankan satu putaran cek per model untuk
+// semua provider aktif: fetch daftar model, lalu tes model yang
+// dipakai kursi satu per satu (serial, berjeda, dibatasi jumlahnya).
+// Model yang dipakai kursi tapi tidak ada di daftar gateway ditandai
+// mati tanpa tes completion.
+func (a *App) checkModelHealthOnce(ctx context.Context) {
+	a.mu.Lock()
+	providers := slices.Clone(a.data.Providers)
+	used := a.seatModelsLocked()
+	baseSettings := a.data.Settings
+	a.mu.Unlock()
+	for _, p := range providers {
+		if p.Disabled {
+			continue
+		}
+		cfg := a.data.providerConfig(baseSettings, p)
+		fetchCtx, cancel := context.WithTimeout(ctx, healthCheckTimeout)
+		fetchCtx = context.WithValue(fetchCtx, healthCheckCtxKey{}, true)
+		available, fetchErr := a.models(fetchCtx, cfg)
+		cancel()
+		availableSet := map[string]bool{}
+		for _, m := range available {
+			availableSet[strings.TrimSpace(m)] = true
+		}
+		// Model yang dipakai kursi dites lebih dulu, lalu model lain
+		// dari daftar gateway (untuk penanda di pemilih model).
+		models := slices.Clone(used[p.ID])
+		for _, m := range available {
+			m = strings.TrimSpace(m)
+			if m != "" && !slices.Contains(models, m) {
+				models = append(models, m)
+			}
+		}
+		if len(models) > modelHealthMaxPerProvider {
+			models = models[:modelHealthMaxPerProvider]
+		}
+		for _, model := range models {
+			h := providerHealth{CheckedAt: now()}
+			switch {
+			case fetchErr != nil:
+				h.Error = publicError(fetchErr)
+			case !availableSet[model]:
+				h.Error = "Model tidak ada di daftar gateway"
+			default:
+				testCtx, cancel := context.WithTimeout(ctx, modelHealthTestTimeout)
+				testCtx = context.WithValue(testCtx, healthCheckCtxKey{}, true)
+				ms, _, err := a.testOneModel(testCtx, cfg, model)
+				cancel()
+				h.OK = err == nil
+				h.LatencyMs = ms
+				if err != nil {
+					h.Error = publicError(err)
+				}
+			}
+			a.healthMu.Lock()
+			if a.modelHealth == nil {
+				a.modelHealth = map[string]providerHealth{}
+			}
+			a.modelHealth[modelHealthKey(p.ID, model)] = h
+			a.healthMu.Unlock()
+			select {
+			case <-ctx.Done():
+				return
+			case <-time.After(modelHealthGap):
+			}
+		}
+	}
+}
+
+// modelHealthLoop menjalankan checkModelHealthOnce berkala sesuai
+// interval pengaturan sampai aplikasi ditutup.
+func (a *App) modelHealthLoop() {
+	first := time.NewTimer(10 * time.Second)
+	defer first.Stop()
+	for {
+		select {
+		case <-a.ctx.Done():
+			return
+		case <-first.C:
+			if a.modelHealthInterval() > 0 {
+				a.checkModelHealthOnce(a.ctx)
+			}
+		default:
+		}
+		interval := a.modelHealthInterval()
+		if interval <= 0 {
+			// Mati: periksa lagi pengaturannya semenit lagi.
+			select {
+			case <-a.ctx.Done():
+				return
+			case <-time.After(time.Minute):
+			}
+			continue
+		}
+		select {
+		case <-a.ctx.Done():
+			return
+		case <-time.After(interval):
+			a.checkModelHealthOnce(a.ctx)
+		}
+	}
+}
+
+// modelKnownDead melaporkan apakah cek berkala terakhir menandai
+// model ini mati pada provider dengan BaseURL cfg. Belum pernah
+// dicek berarti tidak diketahui (false).
+func (a *App) modelKnownDead(cfg settings, model string) bool {
+	a.mu.Lock()
+	providerID := ""
+	for _, p := range a.data.Providers {
+		if p.BaseURL == cfg.BaseURL {
+			providerID = p.ID
+			break
+		}
+	}
+	a.mu.Unlock()
+	if providerID == "" {
+		return false
+	}
+	h, ok := a.modelHealthOf(providerID, model)
+	return ok && !h.OK
+}
+
+// logFallbackUse mencatat pemakaian (atau lewatan) model cadangan ke
+// log proses agar terlihat di audit.
+func (a *App) logFallbackUse(member seat, model string, skipped bool) {
+	summary := "model cadangan " + model + " dipakai untuk kursi " + member.Name
+	if skipped {
+		summary = "model cadangan " + model + " dilewati (diketahui mati) untuk kursi " + member.Name
+	}
+	a.logEvent(eventLogEntry{
+		Kind: "seat", SeatCode: member.Code, SeatName: member.Name,
+		Summary: summary, OK: boolPtr(!skipped),
+		Detail: map[string]any{"model": model, "fallback": true, "skipped": skipped},
+	})
+}
+
 // workerPollFreshFor adalah batas kesegaran poll pekerja antrean Muse:
 // hook pekerja mem-poll tiap ~30 detik, jadi 2 menit memberi ruang longgar.
 const workerPollFreshFor = 2 * time.Minute
@@ -167,6 +398,16 @@ func (a *App) seatHealthLocked(s seat) *providerHealth {
 			h.Error = "Circuit breaker provider terbuka karena kegagalan berurutan"
 		}
 	}
+	// Kesehatan per model menimpa kesehatan provider: provider bisa
+	// menjawab /models sementara model kursi mati.
+	if s.Model != nil {
+		_, resolved := a.data.resolveModelProviderLocked(a.data.Settings, *s.Model)
+		if mh, found := a.modelHealthOf(p.ID, resolved); found && !mh.OK {
+			h.OK = false
+			h.Error = "Model " + resolved + " tidak sehat: " + mh.Error
+			h.CheckedAt = mh.CheckedAt
+		}
+	}
 	return &h
 }
 
@@ -221,6 +462,15 @@ func (a *App) overlayHealth(views []gatewayProviderView) {
 			health := h
 			health.Circuit = a.breakerState(views[i].BaseURL)
 			views[i].Health = &health
+		}
+		prefix := views[i].ID + "\x00"
+		for key, mh := range a.modelHealth {
+			if strings.HasPrefix(key, prefix) {
+				if views[i].ModelHealth == nil {
+					views[i].ModelHealth = map[string]providerHealth{}
+				}
+				views[i].ModelHealth[strings.TrimPrefix(key, prefix)] = mh
+			}
 		}
 	}
 }

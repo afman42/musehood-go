@@ -168,7 +168,16 @@ func (a *App) advanceParallelLocked(j *job) {
 				if err == nil {
 					break
 				}
+				fbModel := ""
+				if fb.member.Model != nil {
+					fbModel = *fb.member.Model
+				}
+				if a.modelKnownDead(fb.cfg, fbModel) {
+					a.logFallbackUse(p.member, fbModel, true)
+					continue
+				}
 				if fbReply, fbErr := a.chatWithTools(ctx, fb.cfg, fb.member, p.history, tools, code, stream, onActivity, onDelta); fbErr == nil {
+					a.logFallbackUse(p.member, fbModel, false)
 					reply, err = fbReply, nil
 				}
 			}

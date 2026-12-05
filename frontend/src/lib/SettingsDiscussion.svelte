@@ -30,6 +30,7 @@
     autoReview = $bindable(false), reviewerSeat = $bindable(''),
     dailySummaryEnabled = $bindable(false), dailySummaryTime = $bindable('21:00'), dailySummaryChannel = $bindable('inbox'),
     maxToolRounds = $bindable(12),
+    modelHealthMinutes = $bindable(30),
     seats,
   }: {
     roundRobin?: boolean;
@@ -62,6 +63,7 @@
     dailySummaryTime?: string;
     dailySummaryChannel?: string;
     maxToolRounds?: number;
+    modelHealthMinutes?: number;
     seats: SeatEdit[];
   } = $props();
 
@@ -81,6 +83,7 @@
   <label class="toggle-row"><span><strong>Fallback demo</strong><small>Simulasi berlabel DEMO jika chat gateway gagal. Tidak berlaku untuk Muse atau gambar.</small></span><input id="demoFallback" type="checkbox" role="switch" bind:checked={demoFallback}></label>
   <label class="toggle-row"><span><strong>Tool untuk kursi gateway</strong><small>Kursi gateway dapat memakai tool saat menjawab: pencarian web, mengambil halaman web, membaca/menulis/mengubah/mengunduh file di folder kerja (sandbox), membuat gambar, menyimpan catatan ke memori kursi, dan waktu sekarang. Menghapus file menunggu persetujuanmu. Kursi meneruskan memakai tool sampai tugas tuntas, hingga batas putaran di bawah.</small></span><input id="toolsEnabled" type="checkbox" role="switch" bind:checked={toolsEnabled}></label>
   {#if toolsEnabled}<label>Putaran tool maksimum per balasan<input id="maxToolRounds" type="number" min="1" max="25" step="1" bind:value={maxToolRounds}></label>
+  <label>Cek kesehatan model berkala (menit, 0 = mati)<input id="modelHealthMinutes" type="number" min="0" max="1440" step="1" bind:value={modelHealthMinutes}></label>
   <p class="field-hint">Berapa kali kursi boleh memakai tool dalam satu balasan (tulis → jalankan → perbaiki → verifikasi). Bawaan 12, rentang 1–25. Bila batas tercapai sebelum tugas tuntas, kursi menyatakannya dengan jujur.</p>{/if}
   <label class="toggle-row"><span><strong>Notifikasi browser</strong><small>Tampilkan notifikasi saat kursi selesai membalas dan tab aplikasi sedang tidak aktif. Izin notifikasi diminta dari browser perangkat ini.</small></span><input id="notifyEnabled" type="checkbox" role="switch" checked={notifyOn} onchange={toggleNotify}></label>
   <label class="toggle-row"><span><strong>Streaming balasan</strong><small>Teks balasan kursi gateway muncul bertahap selagi model menjawab. Bila gateway tidak mendukung streaming, aplikasi otomatis memakai cara biasa.</small></span><input id="streamingEnabled" type="checkbox" role="switch" bind:checked={streamingEnabled}></label>

@@ -796,7 +796,16 @@ func (a *App) advanceLocked(j *job) {
 					if err == nil {
 						break
 					}
+					fbModel := ""
+					if fb.member.Model != nil {
+						fbModel = *fb.member.Model
+					}
+					if a.modelKnownDead(fb.cfg, fbModel) {
+						a.logFallbackUse(member, fbModel, true)
+						continue
+					}
 					if fbReply, fbErr := a.chatWithTools(ctx, fb.cfg, fb.member, history, tools, code, stream, onActivity, onDelta); fbErr == nil {
+						a.logFallbackUse(member, fbModel, false)
 						return fbReply, nil
 					}
 				}

@@ -206,6 +206,9 @@
           <span class="model-status" data-model-status={item.code} data-available={available === undefined ? undefined : String(available)}>
             {!model ? 'Nama model belum diisi.' : available === undefined ? 'Tes Koneksi untuk memeriksa nama model ini.' : available ? '✓ Model tersedia di gateway.' : '⚠ Model tidak ditemukan di daftar gateway.'}
           </span>
+          {#if member?.health && !member.health.ok && member.health.error?.includes('tidak sehat')}
+            <span class="model-status test-fail" data-model-dead={item.code}>✗ {member.health.error} (cek berkala {member.health.checkedAt})</span>
+          {/if}
           <div class="model-test-row">
             <button class="secondary-button" type="button" onclick={() => testModel(item.code)} disabled={!model || testingModel !== null || saving}>{testingModel === item.code ? 'Menguji…' : 'Tes Model'}</button>
             {#if modelTests[item.code]}

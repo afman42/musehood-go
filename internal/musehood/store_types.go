@@ -198,6 +198,9 @@ type settings struct {
 	// backups/ (7 terakhir). Nil berarti AKTIF.
 	AutoBackupEnabled *bool `json:"autoBackupEnabled,omitempty"`
 	EventLogEnabled   *bool `json:"eventLogEnabled,omitempty"` // log proses JSONL di logs/; nil = aktif
+	// ModelHealthMinutes adalah interval cek kesehatan per model
+	// (fetch + tes model yang dipakai kursi). Nil = 30 menit; 0 = mati.
+	ModelHealthMinutes *int `json:"modelHealthMinutes,omitempty"`
 	// DailySummaryTime adalah jam ringkasan harian "HH:MM" Asia/Jakarta; kosong = "21:00".
 	DailySummaryTime string `json:"dailySummaryTime,omitempty"`
 	// DailySummaryChannel adalah saluran ringkasan harian: "inbox"
@@ -371,6 +374,9 @@ type gatewayProviderView struct {
 	PriceOutputPer1M float64         `json:"priceOutputPer1M,omitempty"`
 	DailyLimitUSD    float64         `json:"dailyLimitUsd,omitempty"`
 	Health           *providerHealth `json:"health,omitempty"`
+	// ModelHealth adalah kesehatan per model dari cek berkala
+	// (kunci: nama model). Hanya diisi pada salinan untuk klien.
+	ModelHealth map[string]providerHealth `json:"modelHealth,omitempty"`
 }
 type message struct {
 	ID         string      `json:"id"`
