@@ -110,6 +110,7 @@ rl.on("line", (line) => {
 type evalSession struct {
 	key      string
 	language string
+	workDir  string
 	cmd      *exec.Cmd
 	stdin    io.WriteCloser
 	reader   *bufio.Reader
@@ -166,6 +167,7 @@ func (a *App) startEvalSession(language, key string) (*evalSession, error) {
 	// Kernel berjalan sebagai nobody di sandbox: folder + skrip harus
 	// bisa dibaca user itu (pola yang sama dengan sandbox run_code).
 	if err := os.Chmod(workDir, 0o755); err != nil {
+		_ = os.RemoveAll(workDir)
 		return nil, err
 	}
 	var ext, interpreter, kernel string
@@ -177,6 +179,7 @@ func (a *App) startEvalSession(language, key string) (*evalSession, error) {
 	}
 	name := "kernel." + ext
 	if err := os.WriteFile(filepath.Join(workDir, name), []byte(kernel), 0o644); err != nil {
+		_ = os.RemoveAll(workDir)
 		return nil, err
 	}
 	bwrapArgs := evalBwrapArgs(workDir, interpreter, name)
@@ -202,6 +205,7 @@ func (a *App) startEvalSession(language, key string) (*evalSession, error) {
 		}
 		lastErr = err
 	}
+	_ = os.RemoveAll(workDir)
 	return nil, lastErr
 }
 
@@ -225,7 +229,7 @@ func startEvalProcess(argv []string, workDir, language, key string) (*evalSessio
 		return nil, err
 	}
 	session := &evalSession{
-		key: key, language: language, cmd: cmd, stdin: stdin,
+		key: key, language: language, workDir: workDir, cmd: cmd, stdin: stdin,
 		reader: bufio.NewReader(stdout), stderr: stderrLog,
 		done: make(chan struct{}),
 	}
@@ -256,6 +260,9 @@ func (s *evalSession) stop() {
 		case <-s.done:
 		case <-time.After(2 * time.Second):
 		}
+	}
+	if s.workDir != "" {
+		_ = os.RemoveAll(s.workDir)
 	}
 }
 

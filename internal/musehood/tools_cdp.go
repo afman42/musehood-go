@@ -413,6 +413,10 @@ func (c *cdpClient) call(method string, params map[string]any) (map[string]any, 
 	if err := c.conn.writeText(string(raw)); err != nil {
 		return nil, err
 	}
+	// Batas waktu per panggilan: Chromium yang macet tidak boleh
+	// menggantung tool (dan shutdown) tanpa batas.
+	_ = c.conn.conn.SetReadDeadline(time.Now().Add(cdpCallTimeout))
+	defer func() { _ = c.conn.conn.SetReadDeadline(time.Time{}) }()
 	for {
 		msg, err := c.conn.readMessage()
 		if err != nil {
@@ -437,6 +441,9 @@ func (c *cdpClient) call(method string, params map[string]any) (map[string]any, 
 
 func (c *cdpClient) waitEvent(method string, timeout time.Duration) {
 	deadline := time.Now().Add(timeout)
+	// Bersihkan deadline sesudah menunggu: deadline basi yang
+	// tertinggal memotong pembacaan panggilan berikutnya.
+	defer func() { _ = c.conn.conn.SetReadDeadline(time.Time{}) }()
 	for time.Now().Before(deadline) {
 		_ = c.conn.conn.SetReadDeadline(deadline)
 		msg, err := c.conn.readMessage()
@@ -471,6 +478,10 @@ func wsDial(rawURL string) (*wsConn, error) {
 	if err != nil {
 		return nil, err
 	}
+	// Batas waktu handshake: tanpa deadline, server yang diam
+	// membuat wsDial menggantung selamanya.
+	_ = conn.SetDeadline(time.Now().Add(10 * time.Second))
+	defer func() { _ = conn.SetDeadline(time.Time{}) }()
 	keyBytes := make([]byte, 16)
 	_, _ = rand.Read(keyBytes)
 	key := base64.StdEncoding.EncodeToString(keyBytes)
@@ -550,9 +561,14 @@ func (w *wsConn) writeText(text string) error {
 	for i, b := range payload {
 		masked[i] = b ^ maskKey[i%4]
 	}
+	_ = w.conn.SetWriteDeadline(time.Now().Add(10 * time.Second))
+	defer func() { _ = w.conn.SetWriteDeadline(time.Time{}) }()
 	_, err := w.conn.Write(append(header, masked...))
 	return err
 }
+
+// cdpCallTimeout membatasi satu panggilan CDP (tulis + baca respons).
+const cdpCallTimeout = 60 * time.Second
 
 // readMessage membaca satu pesan utuh (menangani fragmentasi + ping).
 func (w *wsConn) readMessage() (string, error) {

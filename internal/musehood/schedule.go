@@ -405,7 +405,20 @@ func (a *App) runSchedulesLocked() {
 				Summary: "jadwal gagal terkirim: " + truncateRunes(s.Text, 200),
 				Detail:  map[string]any{"scheduleId": s.ID, "error": err.Error()},
 			})
-			kept = append(kept, s) // coba lagi pada tick berikutnya
+			// Jangan coba lagi tiap tick (750 ms): lewati kejadian
+			// ini dan majukan ke jadwal berikutnya, seperti rantai.
+			if nextAt, cerr := computeNextAt(s, nowTime); cerr == nil {
+				s.NextAt = formatScheduleTime(nextAt)
+				changed = true
+			} else if s.Recur == "" && strings.TrimSpace(s.Repeat) == "" {
+				continue // sekali kirim dan gagal: buang
+			} else {
+				// Jadwal berulang tapi NextAt tak bisa dihitung:
+				// tunda sejam agar tidak berputar tiap tick.
+				s.NextAt = formatScheduleTime(nowTime.Add(time.Hour))
+				changed = true
+			}
+			kept = append(kept, s)
 			continue
 		}
 		a.logEvent(eventLogEntry{

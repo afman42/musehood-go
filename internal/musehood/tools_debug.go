@@ -379,11 +379,26 @@ func (a *App) toolDebugLaunch(ctx context.Context, s seat, arg string) string {
 
 	session.mu.Lock()
 	defer session.mu.Unlock()
+	// Kegagalan handshake tidak boleh meninggalkan sesi zombie di
+	// peta (proses delve hidup, sesi tak bisa dipakai): bersihkan.
+	cleanup := func() {
+		debugMu.Lock()
+		if debugSessions[key] == session {
+			delete(debugSessions, key)
+		}
+		debugMu.Unlock()
+		_ = conn.Close()
+		if cmd.Process != nil {
+			_ = cmd.Process.Kill()
+			go func() { _ = cmd.Wait() }()
+		}
+	}
 	seq := session.send("initialize", map[string]any{
 		"adapterID": "go", "pathFormat": "path",
 		"linesStartAt1": true, "columnsStartAt1": true,
 	})
 	if _, err := session.waitResponse(seq, 10*time.Second); err != nil {
+		cleanup()
 		return "Error: inisialisasi DAP gagal: " + err.Error()
 	}
 	launchArgs := map[string]any{
@@ -407,6 +422,7 @@ func (a *App) toolDebugLaunch(ctx context.Context, s seat, arg string) string {
 		_ = conn.SetReadDeadline(deadline)
 		msg, err := session.readMessage()
 		if err != nil {
+			cleanup()
 			return "Error: koneksi DAP berakhir saat launch: " + err.Error()
 		}
 		session.noteMessage(msg)
@@ -429,6 +445,7 @@ func (a *App) toolDebugLaunch(ctx context.Context, s seat, arg string) string {
 			case int(rs) == launchSeq:
 				if success, _ := msg["success"].(bool); !success {
 					detail := strings.TrimSpace(launchOutput.String())
+					cleanup()
 					if detail != "" {
 						return truncateToolResult(fmt.Sprintf("Error: launch gagal: %v\n%s", msg["message"], detail))
 					}
@@ -441,6 +458,7 @@ func (a *App) toolDebugLaunch(ctx context.Context, s seat, arg string) string {
 		}
 	}
 	if !launchDone {
+		cleanup()
 		return "Error: batas waktu menunggu launch DAP."
 	}
 	// stopOnEntry: tunggu berhenti di awal.

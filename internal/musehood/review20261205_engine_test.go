@@ -119,3 +119,56 @@ func TestRunCappedOutputBoundsMemory(t *testing.T) {
 		t.Fatalf("penanda potong hilang: %.80q", text)
 	}
 }
+
+// TestScheduleFailureAdvancesNextAt: jadwal yang gagal terkirim
+// (mis. ruangnya sudah dihapus) tidak boleh dicoba lagi tiap tick —
+// NextAt dimajukan ke kejadian berikutnya.
+func TestScheduleFailureAdvancesNextAt(t *testing.T) {
+	app := &App{dir: t.TempDir(), data: defaultData(), running: map[*job]context.CancelFunc{}, ctx: context.Background()}
+	past := time.Now().Add(-time.Hour)
+	app.data.Scheduled = []scheduledMessage{{
+		ID: uuid(), Text: "halo terjadwal", RoomID: "ruang-hilang",
+		Enabled: true, Recur: "daily", NextAt: formatScheduleTime(past),
+	}}
+	app.mu.Lock()
+	app.runSchedulesLocked()
+	app.mu.Unlock()
+	if len(app.data.Scheduled) != 1 {
+		t.Fatalf("jadwal hilang: %v", app.data.Scheduled)
+	}
+	next, err := parseScheduleTime(app.data.Scheduled[0].NextAt)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !next.After(time.Now().Add(-time.Minute)) {
+		t.Fatalf("NextAt tidak dimajukan sesudah gagal: %v", app.data.Scheduled[0].NextAt)
+	}
+}
+
+// TestModelHealthFetchErrorKeepsPrevious: satu fetch /models yang
+// gagal (gateway sesaat tak terjangkau) tidak boleh menandai semua
+// model mati — hasil cek sebelumnya dipertahankan.
+func TestModelHealthFetchErrorKeepsPrevious(t *testing.T) {
+	stub := fakeModelProvider(t)
+	app := modelHealthApp(t, stub)
+	// Kursi memakai model-baik agar model itu masuk daftar yang dites.
+	app.mu.Lock()
+	baik := "uji/model-baik"
+	for i := range app.data.Seats {
+		if app.data.Seats[i].Code == "M01" {
+			app.data.Seats[i].Model = &baik
+		}
+	}
+	app.mu.Unlock()
+	app.checkModelHealthOnce(context.Background())
+	good, ok := app.modelHealthOf("p-uji", "model-baik")
+	if !ok || !good.OK {
+		t.Fatalf("prasyarat: model-baik harus sehat dulu: %+v ok=%v", good, ok)
+	}
+	stub.Close() // gateway mati: fetch berikutnya gagal
+	app.checkModelHealthOnce(context.Background())
+	after, ok := app.modelHealthOf("p-uji", "model-baik")
+	if !ok || !after.OK {
+		t.Fatalf("fetch gagal menimpa hasil sehat sebelumnya: %+v ok=%v", after, ok)
+	}
+}

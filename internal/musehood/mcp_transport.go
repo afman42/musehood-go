@@ -88,7 +88,7 @@ func (s *mcpSession) call(method string, params any) (json.RawMessage, error) {
 		return nil, err
 	}
 	for {
-		line, err := s.reader.ReadString('\n')
+		line, err := readBoundedLine(s.reader, 16*1024*1024)
 		if trimmed := strings.TrimSpace(line); trimmed != "" {
 			var resp mcpRPCResponse
 			if json.Unmarshal([]byte(trimmed), &resp) == nil && resp.ID != nil && *resp.ID == id {

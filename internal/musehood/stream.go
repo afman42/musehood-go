@@ -88,7 +88,7 @@ func (a *App) gatewayStreamInner(ctx context.Context, target string, body any, h
 	reader := bufio.NewReader(res.Body)
 	var total int64
 	for {
-		line, err := reader.ReadString('\n')
+		line, err := readBoundedLine(reader, gatewayLimit)
 		total += int64(len(line))
 		if total > gatewayLimit {
 			return 0, problem(502, "Respons gateway melebihi 20 MB.")

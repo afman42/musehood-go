@@ -197,6 +197,12 @@ func (a *App) checkModelHealthOnce(ctx context.Context) {
 		fetchCtx = context.WithValue(fetchCtx, healthCheckCtxKey{}, true)
 		available, fetchErr := a.models(fetchCtx, cfg)
 		cancel()
+		if fetchErr != nil {
+			// Fetch daftar model gagal (gateway sesaat tak
+			// terjangkau): pertahankan hasil cek sebelumnya,
+			// jangan tandai semua model mati.
+			continue
+		}
 		availableSet := map[string]bool{}
 		for _, m := range available {
 			availableSet[strings.TrimSpace(m)] = true
@@ -216,8 +222,6 @@ func (a *App) checkModelHealthOnce(ctx context.Context) {
 		for _, model := range models {
 			h := providerHealth{CheckedAt: now()}
 			switch {
-			case fetchErr != nil:
-				h.Error = publicError(fetchErr)
 			case !availableSet[model]:
 				h.Error = "Model tidak ada di daftar gateway"
 			default:
@@ -247,35 +251,27 @@ func (a *App) checkModelHealthOnce(ctx context.Context) {
 }
 
 // modelHealthLoop menjalankan checkModelHealthOnce berkala sesuai
-// interval pengaturan sampai aplikasi ditutup.
+// interval pengaturan sampai aplikasi ditutup. Cek pertama 10 detik
+// sesudah mulai, lalu tiap interval (dibaca ulang tiap putaran).
 func (a *App) modelHealthLoop() {
-	first := time.NewTimer(10 * time.Second)
-	defer first.Stop()
+	select {
+	case <-a.ctx.Done():
+		return
+	case <-time.After(10 * time.Second):
+	}
 	for {
-		select {
-		case <-a.ctx.Done():
-			return
-		case <-first.C:
-			if a.modelHealthInterval() > 0 {
-				a.checkModelHealthOnce(a.ctx)
-			}
-		default:
+		if a.modelHealthInterval() > 0 {
+			a.checkModelHealthOnce(a.ctx)
 		}
 		interval := a.modelHealthInterval()
 		if interval <= 0 {
 			// Mati: periksa lagi pengaturannya semenit lagi.
-			select {
-			case <-a.ctx.Done():
-				return
-			case <-time.After(time.Minute):
-			}
-			continue
+			interval = time.Minute
 		}
 		select {
 		case <-a.ctx.Done():
 			return
 		case <-time.After(interval):
-			a.checkModelHealthOnce(a.ctx)
 		}
 	}
 }

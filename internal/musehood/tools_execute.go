@@ -4,6 +4,7 @@ import (
 	"bufio"
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"io"
 	"os"
@@ -276,19 +277,43 @@ func serveRPCPipes(cmd *exec.Cmd, prefix string, handler func(name, arg string) 
 }
 
 // readRPCLine membaca satu baris (termasuk "\n") dengan batas ukuran;
-// baris yang lebih panjang dipotong.
+// baris yang lebih panjang dipotong. Memakai ReadSlice agar satu
+// baris raksasa tanpa newline tidak dialokasikan utuh di memori.
 func readRPCLine(reader *bufio.Reader) (string, error) {
 	var sb strings.Builder
 	for {
-		chunk, err := reader.ReadString('\n')
+		chunk, err := reader.ReadSlice('\n')
 		if sb.Len() < maxRPCLineBytes {
-			sb.WriteString(chunk)
+			room := maxRPCLineBytes - sb.Len()
+			if len(chunk) > room {
+				chunk = chunk[:room]
+			}
+			sb.Write(chunk)
+		}
+		if errors.Is(err, bufio.ErrBufferFull) {
+			continue
 		}
 		if err != nil {
 			return sb.String(), err
 		}
-		if strings.HasSuffix(chunk, "\n") {
-			return sb.String(), nil
+		return sb.String(), nil
+	}
+}
+
+// readBoundedLine membaca satu baris dengan batas keras: melebihi
+// batas adalah error (bukan potong diam-diam), untuk protokol
+// baris-delimited (MCP stdio, stream gateway).
+func readBoundedLine(reader *bufio.Reader, maxBytes int) (string, error) {
+	var sb strings.Builder
+	for {
+		chunk, err := reader.ReadSlice('\n')
+		if sb.Len()+len(chunk) > maxBytes {
+			return "", fmt.Errorf("baris melebihi batas %d byte", maxBytes)
 		}
+		sb.Write(chunk)
+		if errors.Is(err, bufio.ErrBufferFull) {
+			continue
+		}
+		return sb.String(), err
 	}
 }
