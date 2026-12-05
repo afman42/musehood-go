@@ -22,7 +22,7 @@ func TestDebugLaunchRealProbe(t *testing.T) {
 	ompWriteProjectFile(t, f, "dbg-probe", "go.mod", "module dbgprobe\n\ngo 1.23\n")
 	ompWriteProjectFile(t, f, "dbg-probe", "main.go", "package main\n\nimport \"fmt\"\n\nfunc main() {\n\tfmt.Println(\"halo debug\")\n}\n")
 
-	out := ompRun(t, f, ctx, "debug_launch", "project:dbg-probe\n.")
+	out := ompRunApprove(t, f, ctx, "debug_launch", "project:dbg-probe\n.")
 	t.Logf("debug_launch: %s", out)
 	if strings.Contains(out, "Error") {
 		t.Fatalf("debug_launch gagal: %s", out)

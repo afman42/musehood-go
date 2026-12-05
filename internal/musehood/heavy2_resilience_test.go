@@ -206,7 +206,7 @@ func TestHeavy2DebugStopConcurrent(t *testing.T) {
 	t.Setenv("MUSEHOOD_DLV", script)
 	ompWriteProjectFile(t, f, "debug-berat", "main.go", "package main\n\nfunc main() {}\n")
 
-	if out := ompRun(t, f, ctx, "debug_launch", "project:debug-berat\n."); !strings.Contains(out, "Sesi debug dimulai") {
+	if out := ompRunApprove(t, f, ctx, "debug_launch", "project:debug-berat\n."); !strings.Contains(out, "Sesi debug dimulai") {
 		t.Fatalf("debug_launch = %q", out)
 	}
 	var wg sync.WaitGroup

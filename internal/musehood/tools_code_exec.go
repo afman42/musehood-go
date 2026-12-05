@@ -669,16 +669,17 @@ func (a *App) toolRunServer(ctx context.Context, s seat, arg string) string {
 	if a.port > 0 && port == a.port {
 		return fmt.Sprintf("Error: port %d dipakai Musehood Go sendiri; pakai port lain untuk server proyek.", port)
 	}
+	// Perintah server bebas (sh -c) selalu butuh persetujuan pemilik
+	// di kedua mode (pola yang sama dengan run_shell, termasuk
+	// aturan awalan shell pemilik): di mode cadangan ia berjalan
+	// langsung sebagai user server, dan di mode bwrap ia tetap
+	// membuka jaringan host (--unshare-net dibuang di bawah).
+	if blocked := a.shellApprovalBlocked(ctx, a.settingsSnapshot(), s, command, "Server"); blocked != "" {
+		return blocked
+	}
 	log := &ringLog{}
 	var cmd *exec.Cmd
 	if !a.sandboxAvailable() {
-		// Mode cadangan: perintah server bebas (sh -c) berjalan
-		// langsung sebagai user server → persetujuan pemilik wajib
-		// (pola yang sama dengan run_shell, termasuk aturan awalan
-		// shell pemilik).
-		if blocked := a.shellApprovalBlocked(ctx, a.settingsSnapshot(), s, command, "Server"); blocked != "" {
-			return blocked
-		}
 		cmd = exec.Command("sh", "-c", command)
 		cmd.Dir = dir
 		cmd.Env = projectDirectEnv(dir, []string{fmt.Sprintf("PORT=%d", port), "HOST=127.0.0.1"})
@@ -876,6 +877,17 @@ func (a *App) toolAllowlistShell(ctx context.Context, arg string) string {
 	}
 	if !allowed {
 		return fmt.Sprintf("Error: perintah %q tidak ada di allowlist. Gunakan run_shell (memerlukan persetujuan pemilik) untuk perintah lain.", base)
+	}
+	if !a.sandboxAvailable() {
+		// Mode cadangan: perintah berjalan sebagai user server di
+		// folder proyek, tetapi argumen path tidak terkurung.
+		// Tolak path absolut dan ".." agar allowlist_shell tidak
+		// menjadi pembaca file sembarang di host.
+		for _, a := range argv[1:] {
+			if filepath.IsAbs(a) || a == ".." || strings.HasPrefix(a, "../") || strings.Contains(a, "/../") {
+				return "Error: argumen path absolut atau \"..\" tidak diizinkan di allowlist_shell mode cadangan (tanpa sandbox). Gunakan path relatif di dalam proyek."
+			}
+		}
 	}
 	dir, err := a.ensureProject(project)
 	if err != nil {

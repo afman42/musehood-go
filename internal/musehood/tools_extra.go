@@ -52,6 +52,26 @@ func (a *App) toolGit(ctx context.Context, arg string) string {
 			return "Error: opsi git tersebut tidak diizinkan."
 		}
 	}
+	// Subperintah branch/remote punya bentuk mutasi; tool ini
+	// baca-saja, jadi hanya bentuk daftar/lihat yang diizinkan.
+	switch fields[0] {
+	case "branch":
+		for _, f := range fields[1:] {
+			switch f {
+			case "-a", "-r", "-v", "-vv", "--list", "--show-current":
+			default:
+				return "Error: hanya daftar branch yang diizinkan di tool git baca-saja (tanpa argumen, -a, -r, -v, --show-current)."
+			}
+		}
+	case "remote":
+		if len(fields) > 1 {
+			switch fields[1] {
+			case "-v", "show", "get-url":
+			default:
+				return "Error: hanya remote -v/show/get-url yang diizinkan di tool git baca-saja."
+			}
+		}
+	}
 	dir := projectDir
 	if dir == "" {
 		dir = a.sandboxDir()
@@ -69,7 +89,7 @@ func (a *App) toolGit(ctx context.Context, arg string) string {
 	}
 	runCtx, cancel := context.WithTimeout(ctx, 15*time.Second)
 	defer cancel()
-	cmd := exec.CommandContext(runCtx, "git", append([]string{"-C", dir}, fields...)...)
+	cmd := exec.CommandContext(runCtx, "git", append(append([]string{"-C", dir}, gitHardeningArgs()...), fields...)...)
 	cmd.Env = append(os.Environ(), "HOME="+dir, "GIT_TERMINAL_PROMPT=0", "GIT_CONFIG_NOSYSTEM=1")
 	out, err := cmd.CombinedOutput()
 	if err != nil {

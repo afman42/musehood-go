@@ -89,6 +89,16 @@ func TestHeavyAllBuiltinTools(t *testing.T) {
 		if name == "generate_image" {
 			useSeat = visualSeat
 		}
+		if name == "debug_launch" {
+			// debug_launch kini wajib persetujuan pemilik.
+			done := make(chan string, 1)
+			go func() {
+				out, _ := f.app.runTool(ctx, cfg, useSeat, name, arg, true)
+				done <- out
+			}()
+			ompApproveNext(t, f, "")
+			return <-done
+		}
 		out, _ := f.app.runTool(ctx, cfg, useSeat, name, arg, true)
 		return out
 	}

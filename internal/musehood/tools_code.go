@@ -113,6 +113,14 @@ func (a *App) projectPath(project, rel string) (string, error) {
 	if filepath.IsAbs(rel) || strings.HasPrefix(rel, "/") || strings.HasPrefix(rel, "\\") {
 		return "", fmt.Errorf("path harus relatif terhadap folder proyek")
 	}
+	// Folder .git tidak boleh disentuh tool file: config dan hooks
+	// di sana dieksekusi git sebagai user server pada perintah git
+	// berikutnya.
+	for _, seg := range strings.Split(filepath.ToSlash(rel), "/") {
+		if seg == ".git" {
+			return "", fmt.Errorf("path di dalam folder .git tidak diizinkan")
+		}
+	}
 	dir := a.projectDir(project)
 	full := filepath.Join(dir, rel)
 	if full != dir && !strings.HasPrefix(full, dir+string(os.PathSeparator)) {

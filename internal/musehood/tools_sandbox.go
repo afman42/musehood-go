@@ -88,6 +88,22 @@ func (a *App) requestApproval(ctx context.Context, s seat, kind, language, detai
 	}
 }
 
+// projectExecFallbackBlocked adalah gerbang persetujuan untuk tool
+// eksekusi proyek (run_build/run_tests/run_lint/format_code/
+// allowlist_shell) di mode cadangan: tanpa bubblewrap, perintah
+// proyek berjalan langsung sebagai user server, jadi persetujuan
+// pemilik wajib seperti run_code. Di mode sandbox mengembalikan ""
+// (tidak memblokir). Mengembalikan pesan penolakan bila diblokir.
+func (a *App) projectExecFallbackBlocked(ctx context.Context, s seat, name, arg string) string {
+	if a.sandboxAvailable() {
+		return ""
+	}
+	if !a.requestApproval(ctx, s, "code", name, arg) {
+		return fmt.Sprintf("Perintah TIDAK dijalankan: sandbox bubblewrap tidak tersedia di server ini sehingga eksekusi proyek memerlukan persetujuan pemilik, dan pemilik menolak atau tidak menyetujui dalam %d detik.", int(approvalTimeout.Seconds()))
+	}
+	return ""
+}
+
 func (a *App) pendingApprovals() []approval {
 	a.approvalMu.Lock()
 	defer a.approvalMu.Unlock()

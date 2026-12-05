@@ -38,6 +38,16 @@ func ompRoomCtx() context.Context {
 	return context.WithValue(context.Background(), toolRunInfoKey{}, toolRunInfo{RoomID: defaultRoomID})
 }
 
+// ompRunApprove menjalankan tool yang meminta persetujuan pemilik
+// (mis. debug_launch) dan menyetujuinya secara otomatis.
+func ompRunApprove(t *testing.T, f fixture, ctx context.Context, name, arg string) string {
+	t.Helper()
+	done := make(chan string, 1)
+	go func() { done <- ompRun(t, f, ctx, name, arg) }()
+	ompApproveNext(t, f, "")
+	return <-done
+}
+
 // ompApproveNext menunggu persetujuan berikutnya lalu menyetujuinya.
 func ompApproveNext(t *testing.T, f fixture, kind string) {
 	t.Helper()
@@ -317,7 +327,7 @@ func TestOmpDebugFakeDAP(t *testing.T) {
 	t.Setenv("MUSEHOOD_DLV", script)
 	ompWriteProjectFile(t, f, "debug-uji", "main.go", "package main\n\nfunc main() {}\n")
 
-	out := ompRun(t, f, ctx, "debug_launch", "project:debug-uji\n.")
+	out := ompRunApprove(t, f, ctx, "debug_launch", "project:debug-uji\n.")
 	if !strings.Contains(out, "Sesi debug dimulai") {
 		t.Fatalf("debug_launch = %q", out)
 	}

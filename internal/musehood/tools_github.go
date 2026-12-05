@@ -372,29 +372,29 @@ func (a *App) toolGitHubPush(ctx context.Context, cfg settings, s seat, arg stri
 	if err != nil {
 		return "Error: " + err.Error()
 	}
-	remoteCmd := exec.CommandContext(ctx, "git", "-C", dir, "remote", "get-url", "origin")
+	remoteCmd := exec.CommandContext(ctx, "git", append(append([]string{"-C", dir}, gitHardeningArgs()...), "remote", "get-url", "origin")...)
 	remoteOut, err := remoteCmd.Output()
 	if err != nil {
 		return "Error: proyek tidak punya remote git \"origin\"; tambahkan dulu (git remote add origin <url>)."
 	}
 	remote := strings.TrimSpace(string(remoteOut))
 	if !strings.Contains(remote, "github.com") {
-		return "Error: remote origin bukan GitHub (" + remote + "); github_push hanya untuk remote GitHub."
+		return "Error: remote origin bukan GitHub (" + redactRemoteURL(remote) + "); github_push hanya untuk remote GitHub."
 	}
-	branchCmd := exec.CommandContext(ctx, "git", "-C", dir, "branch", "--show-current")
+	branchCmd := exec.CommandContext(ctx, "git", append(append([]string{"-C", dir}, gitHardeningArgs()...), "branch", "--show-current")...)
 	branchOut, _ := branchCmd.Output()
 	branch := strings.TrimSpace(string(branchOut))
 	if branch == "" {
 		branch = "HEAD"
 	}
-	detail := fmt.Sprintf("github_push proyek %s branch %s ke %s", project, branch, remote)
+	detail := fmt.Sprintf("github_push proyek %s branch %s ke %s", project, branch, redactRemoteURL(remote))
 	if !a.requestApproval(ctx, s, "git", "", detail) {
 		return fmt.Sprintf("Push TIDAK dilakukan: pemilik menolak atau tidak menyetujui dalam %d detik.", int(approvalTimeout.Seconds()))
 	}
 	basic := base64.StdEncoding.EncodeToString([]byte("x-access-token:" + cfg.GitHubToken))
 	pushCtx, cancel := context.WithTimeout(ctx, 120*time.Second)
 	defer cancel()
-	pushCmd := exec.CommandContext(pushCtx, "git", "-C", dir, "push", "origin", "HEAD")
+	pushCmd := exec.CommandContext(pushCtx, "git", append(append([]string{"-C", dir}, gitHardeningArgs()...), "push", "origin", "HEAD")...)
 	pushCmd.Env = append(os.Environ(),
 		"GIT_CONFIG_COUNT=1",
 		"GIT_CONFIG_KEY_0=http.https://github.com/.extraheader",

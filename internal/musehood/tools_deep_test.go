@@ -81,7 +81,7 @@ func TestDeepDebugConditionalBreakpoint(t *testing.T) {
 	t.Setenv("MUSEHOOD_DLV", script)
 	ompWriteProjectFile(t, f, "debug-bersyarat", "main.go", "package main\n\nfunc main() {}\n")
 
-	out := ompRun(t, f, ctx, "debug_launch", "project:debug-bersyarat\n.")
+	out := ompRunApprove(t, f, ctx, "debug_launch", "project:debug-bersyarat\n.")
 	if !strings.Contains(out, "Sesi debug dimulai") {
 		t.Fatalf("debug_launch = %q", out)
 	}

@@ -832,6 +832,9 @@ func (a *App) runToolInner(ctx context.Context, cfg settings, s seat, name, arg 
 		if !code {
 			return "Error: tool coding dimatikan di Pengaturan.", ""
 		}
+		if blocked := a.projectExecFallbackBlocked(ctx, s, name, arg); blocked != "" {
+			return blocked, ""
+		}
 		switch name {
 		case "run_build":
 			return a.withSandboxNote(a.toolRunBuild(ctx, arg)), ""
@@ -853,6 +856,9 @@ func (a *App) runToolInner(ctx context.Context, cfg settings, s seat, name, arg 
 	case "allowlist_shell":
 		if !code {
 			return "Error: tool coding dimatikan di Pengaturan.", ""
+		}
+		if blocked := a.projectExecFallbackBlocked(ctx, s, name, arg); blocked != "" {
+			return blocked, ""
 		}
 		return a.withSandboxNote(a.toolAllowlistShell(ctx, arg)), ""
 	case "git_commit":
@@ -906,7 +912,7 @@ func (a *App) runToolInner(ctx context.Context, cfg settings, s seat, name, arg 
 		if !code {
 			return "Error: tool coding dimatikan di Pengaturan.", ""
 		}
-		return a.toolDebugLaunch(ctx, arg), ""
+		return a.toolDebugLaunch(ctx, s, arg), ""
 	case "debug_breakpoint":
 		if !code {
 			return "Error: tool coding dimatikan di Pengaturan.", ""

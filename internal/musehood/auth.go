@@ -376,11 +376,14 @@ func (a *App) login(w http.ResponseWriter, r *http.Request) (int, json.RawMessag
 		return 0, nil, problem(401, "PIN salah.")
 	}
 	// Faktor kedua: bila TOTP aktif, PIN benar saja tidak cukup.
-	// Kode kosong bukan tebakan salah (tidak dihitung kegagalan);
-	// kode salah dihitung seperti PIN salah.
+	// Kode kosong dihitung kegagalan seperti kode salah: pesan
+	// "Kode TOTP diperlukan" hanya muncul sesudah PIN benar, jadi
+	// tanpa hitungan kegagalan pesan itu menjadi oracle untuk
+	// menebak PIN tanpa batas.
 	totpCounter := uint64(0)
 	if totpSecret != "" {
 		if strings.TrimSpace(body.TOTP) == "" {
+			a.recordLoginFailure(ip)
 			a.mu.Lock()
 			a.appendLoginLogLocked(ip, false)
 			a.mu.Unlock()

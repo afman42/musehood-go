@@ -168,7 +168,7 @@ func (a *App) gitStatus(ctx context.Context, project string) (int, json.RawMessa
 	if remoteErr != nil {
 		remote = ""
 	}
-	return 200, mustJSON(map[string]any{"project": project, "branch": a.gitBranch(ctx, dir), "files": files, "remote": strings.TrimSpace(remote)}), nil
+	return 200, mustJSON(map[string]any{"project": project, "branch": a.gitBranch(ctx, dir), "files": files, "remote": redactRemoteURL(strings.TrimSpace(remote))}), nil
 }
 
 func validGitFilePath(file string) bool {
@@ -315,13 +315,13 @@ func (a *App) gitPushUI(ctx context.Context, project string) (int, json.RawMessa
 	if branch == "" {
 		branch = "HEAD"
 	}
-	detail := fmt.Sprintf("git push dari panel Git proyek %s branch %s ke %s", project, branch, remote)
+	detail := fmt.Sprintf("git push dari panel Git proyek %s branch %s ke %s", project, branch, redactRemoteURL(remote))
 	if !a.requestApproval(ctx, seat{Code: "OWNER", Name: "Pemilik"}, "git", "", detail) {
 		return 0, nil, problem(403, fmt.Sprintf("Push TIDAK dilakukan: pemilik menolak atau tidak menyetujui dalam %d detik.", int(approvalTimeout.Seconds())))
 	}
 	pushCtx, cancel := context.WithTimeout(ctx, 120*time.Second)
 	defer cancel()
-	pushCmd := exec.CommandContext(pushCtx, "git", "-C", dir, "push", "origin", "HEAD")
+	pushCmd := exec.CommandContext(pushCtx, "git", append(append([]string{"-C", dir}, gitHardeningArgs()...), "push", "origin", "HEAD")...)
 	env := append(os.Environ(), "GIT_TERMINAL_PROMPT=0")
 	if isGitHubHTTPS {
 		basic := base64.StdEncoding.EncodeToString([]byte("x-access-token:" + token))

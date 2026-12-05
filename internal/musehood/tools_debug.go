@@ -296,7 +296,7 @@ func debugSessionFor(ctx context.Context) *debugSession {
 
 // --- Tool ---
 
-func (a *App) toolDebugLaunch(ctx context.Context, arg string) string {
+func (a *App) toolDebugLaunch(ctx context.Context, s seat, arg string) string {
 	dlv := findDelve()
 	if dlv == "" {
 		return debugMissingError
@@ -319,8 +319,14 @@ func (a *App) toolDebugLaunch(ctx context.Context, arg string) string {
 	if !filepath.IsAbs(programPath) {
 		programPath = filepath.Join(dir, program)
 	}
-	if !strings.HasPrefix(programPath, dir) {
+	if !withinDir(dir, programPath) {
 		return "Error: program harus di dalam folder proyek."
+	}
+	// Delve selalu berjalan langsung sebagai user server (tidak
+	// pernah di dalam bwrap) dan menjalankan program target, jadi
+	// persetujuan pemilik wajib di kedua mode.
+	if !a.requestApproval(ctx, s, "code", "debug", arg) {
+		return fmt.Sprintf("Program TIDAK dijalankan: debug_launch menjalankan program sebagai user server dan pemilik menolak atau tidak menyetujui dalam %d detik.", int(approvalTimeout.Seconds()))
 	}
 	info := toolRunInfoFrom(ctx)
 	key := info.RoomID

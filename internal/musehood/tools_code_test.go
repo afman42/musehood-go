@@ -219,7 +219,7 @@ func TestProjectBuildTestLintFormat(t *testing.T) {
 func TestProjectRunServer(t *testing.T) {
 	app := codeApp(t)
 	runProjectTool(t, app, "create_project", "webdemo\nweb")
-	out := runProjectTool(t, app, "run_server", "project:webdemo\npython3 -m http.server 4155")
+	out := runProjectToolApprove(t, app, "run_server", "project:webdemo\npython3 -m http.server 4155")
 	if !strings.Contains(out, "berjalan") {
 		t.Fatalf("run_server start = %q", out)
 	}
@@ -276,7 +276,7 @@ HTTPServer(("127.0.0.1", int(os.environ["PORT"])), H).serve_forever()
 	if err := os.WriteFile(filepath.Join(app.projectDir("apitest"), "server.py"), []byte(serverPy), 0o644); err != nil {
 		t.Fatal(err)
 	}
-	out = runProjectTool(t, app, "run_server", "project:apitest\npython3 server.py")
+	out = runProjectToolApprove(t, app, "run_server", "project:apitest\npython3 server.py")
 	if !strings.Contains(out, "berjalan") {
 		t.Fatalf("run_server start = %q", out)
 	}

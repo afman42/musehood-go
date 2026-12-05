@@ -108,7 +108,7 @@ var skillGitClone = func(ctx context.Context, rawURL, dir string) error {
 	}
 	ctx, cancel := context.WithTimeout(ctx, 120*time.Second)
 	defer cancel()
-	cmd := exec.CommandContext(ctx, "git", "clone", "--depth", "1", rawURL, dir)
+	cmd := exec.CommandContext(ctx, "git", append(append([]string{}, gitHardeningArgs()...), "clone", "--depth", "1", rawURL, dir)...)
 	cmd.Env = append(os.Environ(), "GIT_TERMINAL_PROMPT=0")
 	if err := cmd.Run(); err != nil {
 		return problem(502, "git clone repo skill gagal.")

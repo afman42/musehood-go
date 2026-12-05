@@ -125,7 +125,7 @@ type commitWorkflowInput struct {
 func proposeCommitGroups(ctx context.Context, dir string) ([]commitGroup, error) {
 	runCtx, cancel := context.WithTimeout(ctx, 30*time.Second)
 	defer cancel()
-	cmd := exec.CommandContext(runCtx, "git", "-C", dir, "status", "--porcelain")
+	cmd := exec.CommandContext(runCtx, "git", append(append([]string{"-C", dir}, gitHardeningArgs()...), "status", "--porcelain")...)
 	cmd.Env = append(os.Environ(), "GIT_TERMINAL_PROMPT=0")
 	out, err := cmd.CombinedOutput()
 	if err != nil {
@@ -179,11 +179,11 @@ func executeCommitGroups(ctx context.Context, dir string, groups []commitGroup) 
 		if len(group.Files) == 0 || strings.TrimSpace(group.Message) == "" {
 			continue
 		}
-		addArgs := append([]string{"-C", dir, "add", "--"}, group.Files...)
+		addArgs := append(append(append([]string{"-C", dir}, gitHardeningArgs()...), "add", "--"), group.Files...)
 		if out, err := exec.CommandContext(ctx, "git", addArgs...).CombinedOutput(); err != nil {
 			return done, fmt.Errorf("git add gagal: %s", strings.TrimSpace(string(out)))
 		}
-		commitArgs := []string{"-C", dir, "-c", "user.name=Musehood Go", "-c", "user.email=musehood@localhost", "commit", "-m", group.Message}
+		commitArgs := append(append([]string{"-C", dir, "-c", "user.name=Musehood Go", "-c", "user.email=musehood@localhost"}, gitHardeningArgs()...), "commit", "-m", group.Message)
 		if out, err := exec.CommandContext(ctx, "git", commitArgs...).CombinedOutput(); err != nil {
 			return done, fmt.Errorf("git commit gagal: %s", strings.TrimSpace(string(out)))
 		}
@@ -233,7 +233,7 @@ func (a *App) runAutoresearch(ctx context.Context, input autoresearchInput) (any
 	}
 	branch := "autoresearch/" + time.Now().Format("20060102-150405")
 	branchNote := ""
-	if out, err := exec.CommandContext(ctx, "git", "-C", dir, "checkout", "-b", branch).CombinedOutput(); err != nil {
+	if out, err := exec.CommandContext(ctx, "git", append(append([]string{"-C", dir}, gitHardeningArgs()...), "checkout", "-b", branch)...).CombinedOutput(); err != nil {
 		branchNote = "branch tidak dibuat: " + strings.TrimSpace(string(out))
 		branch = ""
 	}
