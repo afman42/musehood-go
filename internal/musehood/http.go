@@ -60,6 +60,11 @@ type App struct {
 	// X-Forwarded-For/Proto-nya dipercaya (lihat Options).
 	trustedProxies  []*net.IPNet
 	client          *http.Client
+	// gatewayClient adalah klien untuk panggilan gateway/model dan
+	// unduhan besar: tanpa Timeout total klien (batasnya konteks
+	// per panggilan), agar balasan model lambat/stream >60 detik
+	// tidak terpotong di tengah.
+	gatewayClient *http.Client
 	ctx             context.Context
 	stop            context.CancelFunc
 	wg              sync.WaitGroup
@@ -228,15 +233,12 @@ func New(opts Options) (*App, error) {
 		// kolam idle per host lebih besar: kursi paralel memanggil
 		// gateway yang sama bersamaan, bawaan 2 memicu handshake TLS
 		// berulang.
-		client: &http.Client{Timeout: 60 * time.Second, Transport: gatewayTransport(), CheckRedirect: func(req *http.Request, via []*http.Request) error {
-			if len(via) >= 10 || !validHTTPURL(req.URL) {
-				return http.ErrUseLastResponse
-			}
-			if req.URL.Host != via[0].URL.Host || req.URL.Scheme != via[0].URL.Scheme {
-				req.Header.Del("Authorization")
-			}
-			return nil
-		}},
+		client: &http.Client{Timeout: 60 * time.Second, Transport: gatewayTransport(), CheckRedirect: gatewayRedirectPolicy},
+		// Timeout klien Go mencakup membaca body, jadi klien 60 detik
+		// di atas memotong stream/balasan model yang lambat. Klien
+		// gateway tidak memakai Timeout total; batasnya konteks
+		// pemanggil (pembatalan job, deadline per panggilan).
+		gatewayClient: &http.Client{Transport: gatewayTransport(), CheckRedirect: gatewayRedirectPolicy},
 	}
 	a.initEventLog(opts.Version)
 	a.trustedProxies = parseTrustedProxies(opts.TrustedProxies)
@@ -349,12 +351,38 @@ func (a *App) Close() {
 	a.stopAllProjectServers()
 	a.wg.Wait()
 	a.client.CloseIdleConnections()
+	a.gwClient().CloseIdleConnections()
 	a.shutdownEventLog()
 }
 
 // gatewayTransport mengklon transport bawaan (proxy dari env, timeout
 // dial/TLS yang sama) dan menaikkan kolam koneksi idle per host untuk
 // panggilan gateway kursi yang paralel.
+// gwClient mengembalikan klien untuk panggilan gateway/model.
+// App yang dibangun manual di tes mungkin tidak mengisi
+// gatewayClient; jatuh ke client biasa agar tidak panic.
+func (a *App) gwClient() *http.Client {
+	if a.gatewayClient != nil {
+		return a.gatewayClient
+	}
+	if a.client != nil {
+		return a.client
+	}
+	return http.DefaultClient
+}
+
+// gatewayRedirectPolicy membatasi redirect dan membuang header
+// Authorization saat host/skema berubah.
+func gatewayRedirectPolicy(req *http.Request, via []*http.Request) error {
+	if len(via) >= 10 || !validHTTPURL(req.URL) {
+		return http.ErrUseLastResponse
+	}
+	if req.URL.Host != via[0].URL.Host || req.URL.Scheme != via[0].URL.Scheme {
+		req.Header.Del("Authorization")
+	}
+	return nil
+}
+
 func gatewayTransport() *http.Transport {
 	transport := http.DefaultTransport.(*http.Transport).Clone()
 	transport.MaxIdleConnsPerHost = 10

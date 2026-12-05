@@ -23,9 +23,23 @@ func gitHardeningArgs() []string {
 		"-c", "core.hooksPath=" + os.DevNull,
 		"-c", "core.fsmonitor=",
 		"-c", "core.pager=cat",
-		"-c", "diff.external=",
 		"-c", "protocol.ext.allow=never",
 	}
+}
+
+// gitNoExtDiffArgs menyisipkan --no-ext-diff/--no-textconv untuk
+// subperintah yang bisa menjalankan program diff/textconv dari
+// config atau .gitattributes repo (diff.external= kosong justru
+// membuat git gagal "external diff died").
+func gitNoExtDiffArgs(args []string) []string {
+	if len(args) == 0 {
+		return args
+	}
+	switch args[0] {
+	case "diff", "log", "show":
+		return append([]string{args[0], "--no-ext-diff", "--no-textconv"}, args[1:]...)
+	}
+	return args
 }
 
 // redactRemoteURL membuang userinfo (user:token@) dari URL remote
@@ -47,10 +61,10 @@ func (a *App) runProjectGit(ctx context.Context, dir string, args ...string) (st
 	runCtx, cancel := context.WithTimeout(ctx, 30*time.Second)
 	defer cancel()
 	full := append([]string{"-C", dir, "-c", "user.name=musehood-go", "-c", "user.email=musehood@local", "-c", "safe.directory=" + dir}, gitHardeningArgs()...)
-	full = append(full, args...)
+	full = append(full, gitNoExtDiffArgs(args)...)
 	cmd := exec.CommandContext(runCtx, "git", full...)
 	cmd.Env = append(os.Environ(), "HOME="+dir, "GIT_TERMINAL_PROMPT=0", "GIT_CONFIG_NOSYSTEM=1")
-	out, err := cmd.CombinedOutput()
+	out, err := runCappedOutput(cmd)
 	return string(out), err
 }
 

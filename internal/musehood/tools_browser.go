@@ -247,7 +247,7 @@ func (a *App) toolBrowserScreenshot(ctx context.Context, arg string) (string, st
 	args := append(chromiumBaseArgs(), "--screenshot="+shotPath, raw)
 	cmd := exec.CommandContext(runCtx, chrome, args...)
 	cmd.Env = os.Environ()
-	out, err := cmd.CombinedOutput()
+	out, err := runCappedOutput(cmd)
 	if err != nil {
 		return truncateToolResult("Error: screenshot browser gagal: " + strings.TrimSpace(string(out))), ""
 	}

@@ -239,7 +239,7 @@ func (a *App) executeCodeDirectTimeout(ctx context.Context, dir, name, interpret
 	if stdin != "" {
 		cmd.Stdin = strings.NewReader(stdin)
 	}
-	out, err := cmd.CombinedOutput()
+	out, err := runCappedOutput(cmd)
 	if err != nil && systemdRunUnavailable(out) {
 		// systemd-run tidak tersedia: jalankan langsung.
 		cmd = exec.CommandContext(runCtx, argv[0], argv[1:]...)
@@ -248,7 +248,7 @@ func (a *App) executeCodeDirectTimeout(ctx context.Context, dir, name, interpret
 		if stdin != "" {
 			cmd.Stdin = strings.NewReader(stdin)
 		}
-		out, err = cmd.CombinedOutput()
+		out, err = runCappedOutput(cmd)
 	}
 	return formatCodeOutput(out, err, runCtx.Err() == context.DeadlineExceeded, a.sandboxNote())
 }
@@ -317,14 +317,14 @@ func (a *App) executeCodeStdinOpts(ctx context.Context, interpreter, ext, code, 
 	if stdin != "" {
 		cmd.Stdin = strings.NewReader(stdin)
 	}
-	out, err := cmd.CombinedOutput()
+	out, err := runCappedOutput(cmd)
 	if err != nil && systemdRunUnavailable(out) {
 		// systemd-run tidak tersedia di lingkungan ini: jalankan bwrap langsung.
 		cmd = exec.CommandContext(runCtx, "bwrap", bwrapArgs...)
 		if stdin != "" {
 			cmd.Stdin = strings.NewReader(stdin)
 		}
-		out, err = cmd.CombinedOutput()
+		out, err = runCappedOutput(cmd)
 	}
 	return formatCodeOutput(out, err, runCtx.Err() == context.DeadlineExceeded, "")
 }

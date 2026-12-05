@@ -371,6 +371,17 @@ func (a *App) cancelJobLocked(j *job, note string) {
 	if j.CompletedAt == "" {
 		j.CompletedAt = now()
 	}
+	// Hapus file antrean langkah job ini agar pekerja Muse tidak
+	// tetap memproses pekerjaan yang sudah dibatalkan.
+	queueIDs := map[string]bool{}
+	for _, s := range j.Steps {
+		if s.QueueID != "" {
+			queueIDs[s.QueueID] = true
+		}
+	}
+	if len(queueIDs) > 0 {
+		_ = a.cancelQueueIDsLocked(queueIDs)
+	}
 	for i := range j.Steps {
 		if j.Steps[i].Status != "completed" {
 			j.Steps[i].Status = "error"

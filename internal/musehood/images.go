@@ -82,7 +82,7 @@ func (a *App) resolveImage(ctx context.Context, value string) (string, error) {
 	if err != nil {
 		return "", problem(400, "URL gambar tidak valid.")
 	}
-	res, err := a.client.Do(req)
+	res, err := a.gwClient().Do(req)
 	if err != nil {
 		return "", problem(502, "Gagal mengambil gambar: "+err.Error())
 	}

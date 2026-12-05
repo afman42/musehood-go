@@ -89,9 +89,9 @@ func (a *App) toolGit(ctx context.Context, arg string) string {
 	}
 	runCtx, cancel := context.WithTimeout(ctx, 15*time.Second)
 	defer cancel()
-	cmd := exec.CommandContext(runCtx, "git", append(append([]string{"-C", dir}, gitHardeningArgs()...), fields...)...)
+	cmd := exec.CommandContext(runCtx, "git", append(append([]string{"-C", dir}, gitHardeningArgs()...), gitNoExtDiffArgs(fields)...)...)
 	cmd.Env = append(os.Environ(), "HOME="+dir, "GIT_TERMINAL_PROMPT=0", "GIT_CONFIG_NOSYSTEM=1")
-	out, err := cmd.CombinedOutput()
+	out, err := runCappedOutput(cmd)
 	if err != nil {
 		return truncateToolResult("Error: git " + fields[0] + " gagal: " + strings.TrimSpace(string(out)))
 	}

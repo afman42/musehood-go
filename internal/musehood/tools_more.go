@@ -457,7 +457,7 @@ func youtubeViaYtDlp(ctx context.Context, videoID string) (string, string) {
 		"--no-abort-on-error",
 		"--no-warnings", "-o", filepath.Join(dir, "cap.%(ext)s"),
 		"--", youtubeBaseURL+"/watch?v="+videoID)
-	out, runErr := cmd.CombinedOutput()
+	out, runErr := runCappedOutput(cmd)
 	files, _ := filepath.Glob(filepath.Join(dir, "cap.*.srv1"))
 	// Prioritaskan trek Indonesia bila tersedia.
 	for _, f := range files {

@@ -83,7 +83,7 @@ func runGovulncheck(ctx context.Context, bin, dir string) string {
 	cmd := exec.CommandContext(runCtx, bin, "./...")
 	cmd.Dir = dir
 	cmd.Env = append(os.Environ(), "CGO_ENABLED=0", "GOFLAGS=-mod=mod", "GOTOOLCHAIN=local")
-	out, err := cmd.CombinedOutput()
+	out, err := runCappedOutput(cmd)
 	text := strings.TrimSpace(string(out))
 	if err != nil {
 		if text == "" {
@@ -114,7 +114,7 @@ func runNpmAudit(ctx context.Context, dir string) string {
 	cmd := exec.CommandContext(runCtx, npm, "audit", "--json")
 	cmd.Dir = dir
 	cmd.Env = append(os.Environ(), "npm_config_cache=/tmp/.npm-audit-cache")
-	out, _ := cmd.CombinedOutput()
+	out, _ := runCappedOutputLimit(cmd, 4<<20)
 	var report struct {
 		Metadata struct {
 			Vulnerabilities struct {

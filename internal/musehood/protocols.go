@@ -96,7 +96,7 @@ func (a *App) gatewayDo(ctx context.Context, verb, target string, body any, head
 		if payload != nil {
 			req.Header.Set("Content-Type", "application/json")
 		}
-		res, err := a.client.Do(req)
+		res, err := a.gwClient().Do(req)
 		if err != nil {
 			return gatewayAttempt{err: problem(502, "Koneksi gateway gagal: "+err.Error())}
 		}

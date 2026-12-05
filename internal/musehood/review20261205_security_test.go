@@ -150,7 +150,7 @@ func TestGitReadOnlyRejectsMutations(t *testing.T) {
 // config repo yang bisa ditulis model.
 func TestGitHardeningArgs(t *testing.T) {
 	joined := strings.Join(gitHardeningArgs(), " ")
-	for _, want := range []string{"core.hooksPath=", "core.fsmonitor=", "protocol.ext.allow=never", "diff.external="} {
+	for _, want := range []string{"core.hooksPath=", "core.fsmonitor=", "protocol.ext.allow=never"} {
 		if !strings.Contains(joined, want) {
 			t.Fatalf("gitHardeningArgs tidak memuat %q: %s", want, joined)
 		}

@@ -610,7 +610,9 @@ func (a *App) checkWaitingLocked(s *step, m *message) {
 // Advance synchronous steps while holding the mutex. The active-run map keeps a
 // job from starting a second network operation while its current one is in flight.
 func (a *App) advanceLocked(j *job) {
-	if a.closed || a.running[j] != nil || j.Status == "completed" {
+	// Status "error" adalah terminal (dibatalkan pemilik atau yatim
+	// sesudah restart): tick tidak boleh menjalankannya lagi.
+	if a.closed || a.running[j] != nil || j.Status == "completed" || j.Status == "error" {
 		return
 	}
 	// Node may have saved the final step before persisting the job's completion.

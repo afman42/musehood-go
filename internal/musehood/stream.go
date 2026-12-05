@@ -72,7 +72,7 @@ func (a *App) gatewayStreamInner(ctx context.Context, target string, body any, h
 		req.Header.Set(key, value)
 	}
 	req.Header.Set("Content-Type", "application/json")
-	res, err := a.client.Do(req)
+	res, err := a.gwClient().Do(req)
 	if err != nil {
 		return 0, problem(502, "Koneksi gateway gagal: "+err.Error())
 	}

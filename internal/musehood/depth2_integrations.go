@@ -421,7 +421,9 @@ func (a *App) updateApply(ctx context.Context) (map[string]any, error) {
 		return nil, err
 	}
 	req.Header.Set("User-Agent", "musehood-go")
-	resp, err := a.client.Do(req)
+	// Unduhan binary belasan MB: pakai klien tanpa Timeout total
+	// agar koneksi lambat tidak gagal di 60 detik.
+	resp, err := a.gwClient().Do(req)
 	if err != nil {
 		tmp.Close()
 		return nil, err

@@ -183,7 +183,7 @@ func (a *App) summarizeRoomLocked(roomID string) (*job, error) {
 		return nil, problem(500, "Ruang bawaan tidak tersedia.")
 	}
 	for _, j := range a.data.Jobs {
-		if j.RoomID == r.ID && j.Kind == "roomsum" && j.Status != "completed" {
+		if j.RoomID == r.ID && j.Kind == "roomsum" && j.Status != "completed" && j.Status != "error" {
 			return nil, problem(409, "Ringkasan ruang ini sedang dibuat.")
 		}
 	}

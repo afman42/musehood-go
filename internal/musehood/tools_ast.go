@@ -72,7 +72,7 @@ func (a *App) runAstGrep(ctx context.Context, projectDir string, args []string) 
 	cmd := exec.CommandContext(runCtx, bin, append([]string{"run", "--threads", "2"}, args...)...)
 	cmd.Dir = projectDir
 	cmd.Env = []string{"PATH=" + os.Getenv("PATH"), "HOME=/tmp", "NO_COLOR=1"}
-	out, err := cmd.CombinedOutput()
+	out, err := runCappedOutput(cmd)
 	if err != nil {
 		if exitErr, ok := err.(*exec.ExitError); ok && exitErr.ExitCode() == 1 && len(out) == 0 {
 			return "", nil // tidak ada kecocokan

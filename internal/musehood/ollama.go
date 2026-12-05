@@ -54,7 +54,7 @@ func (a *App) detectOllama(ctx context.Context, baseURL string) ([]ollamaModel, 
 	if err != nil {
 		return nil, problem(400, "Base URL Ollama tidak valid.")
 	}
-	resp, err := a.client.Do(req)
+	resp, err := a.gwClient().Do(req)
 	if err != nil {
 		return nil, problem(502, "Tidak dapat menghubungi Ollama di "+baseURL+". Pastikan Ollama berjalan.")
 	}

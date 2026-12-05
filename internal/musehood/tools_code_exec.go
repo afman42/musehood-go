@@ -96,10 +96,10 @@ func (a *App) execInProject(ctx context.Context, projectDir string, argv []strin
 	defer cancel()
 	scopeArgs := append([]string{"--quiet", "--scope", "-p", "MemoryMax=1G", "-p", "TasksMax=256", "-p", "CPUQuota=100%", "bwrap"}, bwrapArgs...)
 	cmd := exec.CommandContext(runCtx, "systemd-run", scopeArgs...)
-	out, err := cmd.CombinedOutput()
+	out, err := runCappedOutput(cmd)
 	if err != nil && systemdRunUnavailable(out) {
 		cmd = exec.CommandContext(runCtx, "bwrap", bwrapArgs...)
-		out, err = cmd.CombinedOutput()
+		out, err = runCappedOutput(cmd)
 	}
 	return string(out), err
 }
@@ -116,12 +116,12 @@ func (a *App) execInProjectDirect(ctx context.Context, projectDir string, argv [
 	cmd := exec.CommandContext(runCtx, "systemd-run", scopeArgs...)
 	cmd.Dir = projectDir
 	cmd.Env = projectDirectEnv(projectDir, extraEnv)
-	out, err := cmd.CombinedOutput()
+	out, err := runCappedOutput(cmd)
 	if err != nil && systemdRunUnavailable(out) {
 		cmd = exec.CommandContext(runCtx, fullArgv[0], fullArgv[1:]...)
 		cmd.Dir = projectDir
 		cmd.Env = projectDirectEnv(projectDir, extraEnv)
-		out, err = cmd.CombinedOutput()
+		out, err = runCappedOutput(cmd)
 	}
 	return string(out), err
 }
