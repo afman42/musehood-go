@@ -18,7 +18,9 @@ EnvironmentFile=-/home/hatch/muse-secrets/proxy.env
 # timpa dengan nilai bersih (localhost saja yang perlu bypass proxy).
 Environment=NO_PROXY=localhost,127.0.0.1
 Environment=no_proxy=localhost,127.0.0.1
-ExecStart=/home/hatch/workspace/musehood-go/musehood-go
+# Binary produksi berversi; jangan arahkan ke ./musehood-go atau
+# dist/dev/musehood-go karena build dev menimpa path itu.
+ExecStart=/home/hatch/workspace/musehood-go/musehood-go-v1.12.23
 Restart=always
 RestartSec=3
 
