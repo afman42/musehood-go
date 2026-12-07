@@ -43,6 +43,7 @@
   // (scrollTo/querySelector di callback & handler), tidak pernah di
   // $effect/$derived/template — peringatan non_reactive_update dari
   // svelte-check untuk baris ini adalah false positive yang terverifikasi.
+  // svelte-ignore non_reactive_update
   let messages: HTMLElement;
   let settingsPanel = $state<ReturnType<typeof SettingsType>>();
   let mentionDialog = $state<ReturnType<typeof MentionDialogType>>();
