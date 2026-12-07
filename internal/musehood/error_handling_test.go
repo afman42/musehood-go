@@ -41,7 +41,6 @@ func TestMessageActionsPreserveStateWhenSaveFails(t *testing.T) {
 			if tc.lastTaskMessage {
 				d.Messages = []*message{msg}
 			}
-			d.Task = &activeTask{JobID: "task", Title: "keep task"}
 			a := &App{dir: dir, data: d, hosts: map[string]bool{"localhost": true}}
 			if err := a.saveLocked(); err != nil {
 				t.Fatal(err)

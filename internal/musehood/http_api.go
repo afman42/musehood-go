@@ -25,7 +25,7 @@ func (a *App) api(w http.ResponseWriter, r *http.Request) (int, json.RawMessage,
 			return 0, nil, problem(405, "Metode tidak diizinkan untuk endpoint ini.")
 		}
 		want = r.Method
-	case "/api/settings", "/api/message", "/api/test-connection", "/api/test-model", "/api/progress", "/api/clear", "/api/upload-avatar", "/api/upload-image", "/api/upload-file", "/api/seats", "/api/vote", "/api/login", "/api/logout", "/api/lock", "/api/pin", "/api/totp/setup", "/api/totp/enable", "/api/totp/disable", "/api/debate", "/api/skills/install", "/api/update/apply", "/api/external-token/regenerate", "/api/external/message", "/api/abtest", "/api/ollama/detect", "/api/ollama/add", "/api/review", "/api/commit-workflow", "/api/autoresearch", "/api/git/stage", "/api/git/commit", "/api/git/push", "/api/debug/launch", "/api/debug/breakpoint", "/api/debug/breakpoint/remove", "/api/debug/breakpoint/toggle", "/api/debug/step", "/api/debug/evaluate", "/api/debug/watch", "/api/debug/watch/remove", "/api/debug/stop":
+	case "/api/settings", "/api/message", "/api/test-connection", "/api/test-model", "/api/clear", "/api/upload-avatar", "/api/upload-image", "/api/upload-file", "/api/seats", "/api/vote", "/api/login", "/api/logout", "/api/lock", "/api/pin", "/api/totp/setup", "/api/totp/enable", "/api/totp/disable", "/api/debate", "/api/skills/install", "/api/update/apply", "/api/external-token/regenerate", "/api/external/message", "/api/abtest", "/api/ollama/detect", "/api/ollama/add", "/api/review", "/api/commit-workflow", "/api/autoresearch", "/api/git/stage", "/api/git/commit", "/api/git/push", "/api/debug/launch", "/api/debug/breakpoint", "/api/debug/breakpoint/remove", "/api/debug/breakpoint/toggle", "/api/debug/step", "/api/debug/evaluate", "/api/debug/watch", "/api/debug/watch/remove", "/api/debug/stop":
 		want = http.MethodPost
 	default:
 		if strings.HasPrefix(path, "/api/queue/muse/") && !strings.Contains(strings.TrimPrefix(path, "/api/queue/muse/"), "/") {
@@ -606,14 +606,6 @@ func (a *App) api(w http.ResponseWriter, r *http.Request) (int, json.RawMessage,
 				return a.jobResponseLocked(j), nil
 			}
 			j, err := a.submitLocked(body.Text, body.ReplyTo, body.ImageURL, body.Attachment, body.RoomID, body.Author, false)
-			if err != nil {
-				return nil, err
-			}
-			return a.jobResponseLocked(j), nil
-		})
-	case "/api/progress":
-		return a.respondLocked(202, func() (any, error) {
-			j, err := a.progressLocked()
 			if err != nil {
 				return nil, err
 			}

@@ -207,7 +207,7 @@ func TestHeavyEndpointMethodSweep(t *testing.T) {
 		{"/api/scheduled", "DELETE"}, {"/api/backup", "POST"}, {"/api/export", "POST"},
 		{"/api/login", "GET"}, {"/api/logout", "GET"}, {"/api/pin", "GET"},
 		{"/api/debate", "GET"}, {"/api/abtest", "GET"}, {"/api/vote", "GET"},
-		{"/api/clear", "GET"}, {"/api/progress", "GET"}, {"/api/queue/muse", "DELETE"},
+		{"/api/clear", "GET"}, {"/api/queue/muse", "DELETE"},
 		{"/api/update/check", "POST"}, {"/api/update/apply", "GET"},
 		{"/api/ollama/detect", "GET"}, {"/api/ollama/add", "GET"},
 		{"/api/external/message", "GET"}, {"/api/external-token/regenerate", "GET"},

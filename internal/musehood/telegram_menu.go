@@ -260,7 +260,6 @@ func telegramHelpText() string {
 		escapeMarkdownV2("• Kirim foto/file — diteruskan sebagai lampiran ke kursi"),
 		escapeMarkdownV2("• Biaya (/biaya), Jadwal (/jadwal), Skill (/skill), Git (/git), Mode Senyap (/senyap)"),
 		escapeMarkdownV2("• Sebut @NamaKursi di pesan untuk menargetkan kursi tertentu"),
-		escapeMarkdownV2("• Awali \"Tugas:\" untuk pipeline tugas, \"Gambar:\" untuk gambar"),
 	}
 	return strings.Join(lines, "\n")
 }
@@ -412,7 +411,6 @@ func (a *App) telegramMessageLocked(msg *models.Message) func() {
 	}
 	submitText := text
 	if code := a.data.TelegramPrefsByChat[chatID].Seat; code != "" &&
-		!strings.Contains(submitText, "@") && !taskPrefix.MatchString(submitText) && !imagePrefix.MatchString(submitText) &&
 		a.data.findSeat(code) != nil {
 		submitText = "@" + code + " " + submitText
 	}

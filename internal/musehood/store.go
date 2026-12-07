@@ -176,13 +176,10 @@ func (d *data) recoverOrphanedWork() {
 			}
 		}
 	}
-	if d.Task != nil && (d.Task.Status == "processing" || d.Task.Status == "waiting") {
-		d.Task = nil
-	}
 }
 
 // migrateRooms memastikan selalu ada minimal satu ruang dan semua pesan,
-// pekerjaan, serta tugas aktif punya RoomID yang valid. Data lama (sebelum
+// pekerjaan punya RoomID yang valid. Data lama (sebelum
 // fitur multi-ruang) dipindah ke ruang bawaan "Utama". Dijalankan setiap
 // kali data dimuat; hasilnya menetap saat data berikutnya disimpan.
 func (d *data) migrateRooms() {
@@ -230,9 +227,6 @@ func (d *data) migrateRooms() {
 		if d.findRoom(j.RoomID) == nil {
 			j.RoomID = d.Rooms[0].ID
 		}
-	}
-	if d.Task != nil && d.findRoom(d.Task.RoomID) == nil {
-		d.Task.RoomID = d.Rooms[0].ID
 	}
 	if d.Presets == nil {
 		d.Presets = []seatPreset{}

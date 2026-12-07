@@ -311,9 +311,6 @@ func (a *App) deleteRoomLocked(id string) (any, error) {
 	a.data.Rooms = rooms
 	a.data.Messages = messages
 	a.data.Jobs = jobs
-	if a.data.Task != nil && a.data.Task.RoomID == id {
-		a.data.Task = nil
-	}
 	if a.data.ActiveRoomID == id {
 		a.data.ActiveRoomID = rooms[0].ID
 	}

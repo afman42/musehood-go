@@ -23,11 +23,11 @@ func TestRestartResumesPendingSummary(t *testing.T) {
 		}
 		io.WriteString(w, "hasil tahap gateway")
 	})
-	f.api("POST", "/api/message", object{"text": "Tugas: Lanjutkan setelah restart"}, 202)
-	request := f.pending("summary")
+	f.api("POST", "/api/message", object{"text": "@Muse Lanjutkan setelah restart"}, 202)
+	request := f.pending("chat")
 	id := request["id"].(string)
-	if got := calls.Load(); got != 5 {
-		t.Fatalf("wanted 5 gateway steps before Muse, got %d", got)
+	if got := calls.Load(); got != 0 {
+		t.Fatalf("wanted 0 gateway steps before Muse, got %d", got)
 	}
 	f.server.Close()
 	f.app.Close()
@@ -39,14 +39,14 @@ func TestRestartResumesPendingSummary(t *testing.T) {
 	server := httptest.NewServer(app)
 	t.Cleanup(server.Close)
 	f.server = server
-	if q := f.pending("summary"); q["id"] != id {
+	if q := f.pending("chat"); q["id"] != id {
 		t.Fatalf("wanted the same file queue request, got %v", q)
 	}
 	response := filepath.Join(f.dir, "queue", "responses", id+".json")
-	if err := os.WriteFile(response, []byte(`{"text":"Ringkasan setelah restart"}`), 0600); err != nil {
+	if err := os.WriteFile(response, []byte(`{"text":"Balasan setelah restart"}`), 0600); err != nil {
 		t.Fatal(err)
 	}
-	if m := f.finish(7)[6]; m["text"] != "Ringkasan setelah restart" || calls.Load() != 5 {
+	if m := f.finish(2)[1]; m["text"] != "Balasan setelah restart" || calls.Load() != 0 {
 		t.Fatal(m, calls.Load())
 	}
 }

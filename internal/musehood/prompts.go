@@ -75,7 +75,6 @@ type contextMessage struct {
 type chatContext struct {
 	Group    string           `json:"group"`
 	Owner    string           `json:"owner"`
-	TaskInfo *activeTask      `json:"activeTask"`
 	Messages []contextMessage `json:"messages"`
 	Task     string           `json:"task"`
 }
@@ -140,7 +139,7 @@ func contextFor(d data, j *job) chatContext {
 	if roomSummary != "" {
 		history = append([]contextMessage{{Name: "Ringkasan", Role: "Ringkasan diskusi sebelumnya", Text: roomSummary}}, history...)
 	}
-	return chatContext{d.Group.Name, d.Owner.Name, d.Task, history, j.Prompt}
+	return chatContext{d.Group.Name, d.Owner.Name, history, j.Prompt}
 }
 
 type gatewayMessage struct {

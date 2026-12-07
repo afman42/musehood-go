@@ -18,15 +18,11 @@ type seatMentionPattern struct {
 	re   *regexp.Regexp
 }
 
-var taskPrefix = regexp.MustCompile(`(?i)^tugas\s*:\s*`)
-var imagePrefix = regexp.MustCompile(`(?i)^gambar\s*:\s*`)
-var jobPrefix = regexp.MustCompile(`(?i)^(gambar|tugas)\s*:\s*`)
-
 const finalLabel = "Hasil Akhir - Integrasi"
 const voteLabel = "Voting Jawaban Terbaik"
 
-// integratorSeat adalah kursi yang menutup pipeline "Tugas:" dan menjawab
-// "Tanya Progres". Bawaan "MUSE"; dapat diganti lewat Pengaturan.
+// integratorSeat adalah kursi integrator untuk ringkasan dan tinjauan.
+// Bawaan "MUSE"; dapat diganti lewat Pengaturan.
 func (a *App) integratorSeat() string {
 	if code := a.data.Settings.IntegratorSeat; code != "" && a.data.findSeat(code) != nil {
 		return code
@@ -53,24 +49,6 @@ func (a *App) summarySeatLocked() string {
 }
 
 func (a *App) routeLocked(text string, r *room) (string, []step) {
-	if taskPrefix.MatchString(text) {
-		pipeline := []step{{Seat: "M10", Kind: "chat"}, {Seat: "M01", Kind: "chat"}, {Seat: "M04", Kind: "chat"}, {Seat: "M03", Kind: "image"}, {Seat: "M02", Kind: "chat"}, {Seat: a.integratorSeat(), Kind: "summary"}}
-		steps := []step{}
-		for _, s := range pipeline {
-			// Kursi integrator selalu menutup pipeline; tahap lain hanya
-			// berjalan bila kursinya peserta ruang ini.
-			if s.Kind == "summary" || a.data.roomHasSeat(r, s.Seat) {
-				steps = append(steps, s)
-			}
-		}
-		return "task", steps
-	}
-	if imagePrefix.MatchString(text) {
-		if a.data.roomHasSeat(r, "M03") {
-			return "image", []step{{Seat: "M03", Kind: "image"}}
-		}
-		return "image", []step{{Seat: a.integratorSeat(), Kind: "chat"}}
-	}
 	mentioned := []step{}
 	stalePatterns := len(a.mentionPatterns) != len(a.data.Seats)
 	if !stalePatterns {
@@ -160,9 +138,6 @@ func (a *App) submitLocked(text, replyTo, imageURL string, att *attachment, room
 	previous := a.data
 	a.data.Jobs = append(a.data.Jobs, j)
 	a.data.Messages = append(a.data.Messages, &message{ID: uuid(), CreatedAt: now(), AuthorType: "owner", Author: authorName, JobID: j.ID, Text: text, Status: "completed", ReplyTo: replyTo, ImageURL: imageURL, Attachment: att, RoomID: r.ID, BranchID: r.activeBranch()})
-	if kind == "task" {
-		a.data.Task = &activeTask{JobID: j.ID, Title: taskPrefix.ReplaceAllString(text, ""), CurrentStep: ptr(steps[0].Seat), Status: "processing", CreatedAt: now(), RoomID: r.ID}
-	}
 	if err := a.saveLocked(); err != nil {
 		a.data = previous
 		return nil, err
@@ -180,17 +155,6 @@ func (a *App) submitLocked(text, replyTo, imageURL string, att *attachment, room
 	})
 	a.advanceLocked(j)
 	return j, nil
-}
-func (a *App) progressLocked() (*job, error) {
-	task := a.data.Task
-	if task == nil || (a.data.activeRoom() != nil && task.RoomID != a.data.activeRoom().ID) {
-		return nil, problem(409, "Belum ada tugas aktif. Kirim pesan berawalan Tugas: terlebih dahulu.")
-	}
-	last := "belum ada"
-	if task.LastCompleted != nil {
-		last = *task.LastCompleted
-	}
-	return a.submitLocked(fmt.Sprintf("Tanya Progres: %s. Langkah terakhir selesai: %s. Status: %s.", task.Title, last, task.Status), "", "", nil, task.RoomID, "", true)
 }
 func (a *App) saveJobLocked() {
 	if err := a.saveLocked(); err != nil {
@@ -393,13 +357,6 @@ func (a *App) finishStepLocked(j *job, s *step, m *message) {
 	m.StatusText = ""
 	j.Index++
 	j.Status = "processing"
-	if task := a.data.Task; task != nil && task.JobID == j.ID {
-		task.LastCompleted = ptr(s.Seat)
-		task.CurrentStep = nil
-		if j.Index < len(j.Steps) {
-			task.CurrentStep = ptr(j.Steps[j.Index].Seat)
-		}
-	}
 	if j.Index == len(j.Steps) {
 		a.completeJobLocked(j)
 	} else {
@@ -414,11 +371,6 @@ func (a *App) completeJobLocked(j *job) {
 		if strings.HasPrefix(key, j.ID+"|") {
 			delete(a.budgetNoted, key)
 		}
-	}
-	if task := a.data.Task; task != nil && task.JobID == j.ID {
-		task.Status = "completed"
-		task.CurrentStep = nil
-		task.CompletedAt = j.CompletedAt
 	}
 	if j.Kind == "vote" {
 		a.tallyVotesLocked(j)
@@ -736,7 +688,7 @@ func (a *App) advanceLocked(j *job) {
 				a.finishStepLocked(j, s, m)
 				continue
 			}
-			subject := jobPrefix.ReplaceAllString(j.Prompt, "")
+			subject := j.Prompt
 			raw, _ := json.Marshal(contextFor(a.data, j))
 			prompt := a.redactLocked(a.systemPrompt(member, a.data) + "\nPermintaan gambar: " + subject + "\nKonteks tugas: " + string(raw))
 			a.runLocked(j, s, member, m, false, func(ctx context.Context) (workerReply, error) {
@@ -993,9 +945,6 @@ func (a *App) clearLocked(roomID string) error {
 	}
 	a.data.Messages = keptMessages
 	a.data.Jobs = keptJobs
-	if a.data.Task != nil && a.data.Task.RoomID == r.ID {
-		a.data.Task = nil
-	}
 	if err := a.saveLocked(); err != nil {
 		a.data = previous
 		return err

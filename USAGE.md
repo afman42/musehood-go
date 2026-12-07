@@ -15,8 +15,7 @@ Kamu tidak perlu memanggil tool satu per satu. Alurnya selalu sama:
 Pola percakapan lain yang berguna:
 
 - **Chat biasa** mengikuti urutan kursi saat **Diskusi Bergilir** aktif; saat mati, pesan menuju kursi integrator saja (bawaan Muse, bisa diganti di Pengaturan).
-- `Tugas: …` menjalankan pipeline Opus → Plamo → Deepseek → Argon (gambar) → GLM → integrator dengan label **Hasil Akhir - Integrasi**. **Tanya Progres** menanyakan status tugas ke integrator.
-- `Gambar: …` membuat gambar lewat gateway gambar.
+- **Buat Gambar** di composer menyebut kursi visual (@M03) dan memintanya membuat gambar lewat tool `generate_image`.
 - **Perintah /slash** di composer: `/ringkas`, `/terjemah`, `/kode`, `/gambar`, `/bantu`.
 - Balasan kursi dirender sebagai Markdown (termasuk syntax highlighting blok kode), di-streaming bertahap, dan dapat diberi rating 👍/👎, disematkan (pin), diedit, atau dijalankan ulang (regenerate ↻).
 

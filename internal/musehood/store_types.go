@@ -119,8 +119,8 @@ type settings struct {
 	ReviewLevel      string `json:"reviewLevel"`
 	DemoFallback     bool   `json:"demoFallback"`
 	DarkMode         bool   `json:"darkMode"`
-	// IntegratorSeat adalah kode kursi yang menutup pipeline "Tugas:"
-	// (Hasil Akhir - Integrasi) dan menjawab "Tanya Progres". Kosong = "MUSE".
+	// IntegratorSeat adalah kode kursi yang integrator untuk ringkasan dan tinjauan
+	// untuk ringkasan dan tinjauan. Kosong = "MUSE".
 	IntegratorSeat string `json:"integratorSeat,omitempty"`
 	// ImageProviderID + ImageModel adalah provider/model khusus pembuatan
 	// gambar (tool generate_image). Kosong = pakai provider kursi, lalu
@@ -515,16 +515,6 @@ type job struct {
 	// tidak disimpan: dipakai untuk memvalidasi sitasi balasan.
 	docSources []scoredChunk
 }
-type activeTask struct {
-	JobID         string  `json:"jobId"`
-	Title         string  `json:"title"`
-	LastCompleted *string `json:"lastCompleted"`
-	CurrentStep   *string `json:"currentStep"`
-	Status        string  `json:"status"`
-	CreatedAt     string  `json:"createdAt"`
-	CompletedAt   string  `json:"completedAt,omitempty"`
-	RoomID        string  `json:"roomId,omitempty"`
-}
 
 // room adalah satu ruang grup terpisah dengan riwayat pesan dan susunan
 // kursi sendiri. SeatCodes kosong berarti semua kursi ikut di ruang ini.
@@ -674,7 +664,6 @@ type data struct {
 	Providers  []gatewayProvider `json:"providers"`
 	Messages   []*message        `json:"messages"`
 	Jobs       []*job            `json:"jobs"`
-	Task       *activeTask       `json:"activeTask"`
 	Connection *connection       `json:"connection"`
 	// Rooms adalah daftar ruang grup; ActiveRoomID adalah ruang yang sedang
 	// ditampilkan. Data lama tanpa ruang dimigrasi ke satu ruang bawaan.

@@ -88,7 +88,6 @@ func TestExportConcurrentMessageUpdates(t *testing.T) {
 			ID: uuid(), CreatedAt: now(), AuthorType: "owner", Status: "completed", Text: "initial", RoomID: defaultRoomID,
 		})
 	}
-	a.data.Task = &activeTask{JobID: uuid(), Title: "concurrent export", Status: "processing"}
 	a.mu.Unlock()
 
 	stop, done, started := make(chan struct{}), make(chan struct{}), make(chan struct{})
@@ -111,7 +110,6 @@ func TestExportConcurrentMessageUpdates(t *testing.T) {
 				m.EditedAt = now()
 				m.Reactions = []reaction{{Emoji: "👍", Count: 1, ByOwner: true}}
 			}
-			a.data.Task.Status = text
 			a.mu.Unlock()
 			runtime.Gosched()
 		}

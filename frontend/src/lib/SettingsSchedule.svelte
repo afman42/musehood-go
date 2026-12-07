@@ -127,7 +127,7 @@
   {:else}
     <p class="hint">Belum ada pesan terjadwal.</p>
   {/if}
-  <label>Teks pesan<textarea aria-label="Teks pesan terjadwal" rows="2" maxlength="20000" placeholder="Tulis pesan, @kursi, atau Tugas: …" bind:value={text}></textarea></label>
+  <label>Teks pesan<textarea aria-label="Teks pesan terjadwal" rows="2" maxlength="20000" placeholder="Tulis pesan atau @kursi …" bind:value={text}></textarea></label>
   <label>Ruang<select bind:value={roomId}>{#each rooms as room (room.id)}<option value={room.id}>{room.name}</option>{/each}</select></label>
   <label>Pengulangan<select bind:value={mode}>
     <option value="once">Sekali kirim</option>

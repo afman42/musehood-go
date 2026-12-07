@@ -97,9 +97,6 @@ func (a *App) stateLocked() any {
 			}
 		}
 		d.Messages = filtered
-		if d.Task != nil && d.Task.RoomID != active.ID {
-			d.Task = nil
-		}
 	}
 	key := []rune(d.Settings.APIKey)
 	masked := ""

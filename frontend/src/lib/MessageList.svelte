@@ -83,8 +83,6 @@
       <h2>Satu ruang.<br>Tujuh sudut pandang.</h2>
       <p>{current.owner.name} bersama tujuh kursi AI. Bagikan ide, selesaikan tugas, dan temukan jawaban dari beragam peran.</p>
       <div class="suggestions">
-        <button type="button" onclick={() => onSuggest('Tugas: ')}>Mulai sebuah tugas</button>
-        <button type="button" onclick={() => onSuggest('Gambar: ')}>Buat sebuah gambar</button>
         <button type="button" onclick={() => onSuggest(`@${current?.seats[0]?.name ?? 'Muse'} `)}>Sapa {current.seats[0]?.name ?? 'Muse'}</button>
       </div>
       <p class="empty-note">Muse terhubung melalui antrean pekerja lokal.</p>

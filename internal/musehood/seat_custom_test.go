@@ -59,16 +59,15 @@ func TestSettingsPatchKeepsProviderName(t *testing.T) {
 	}
 }
 
-// Kursi integrator dapat diganti: langkah terakhir pipeline "Tugas:" mengikuti
-// pengaturan, kode tidak dikenal ditolak, dan menghapus kursi integrator
+// Kursi integrator dapat diganti lewat pengaturan, kode tidak dikenal
+// ditolak, dan menghapus kursi integrator custom mengembalikannya ke MUSE.
 // custom mengembalikannya ke MUSE.
 func TestIntegratorSeat(t *testing.T) {
 	f := setup(t, nil)
 	lastStep := func() string {
 		f.app.mu.Lock()
 		defer f.app.mu.Unlock()
-		_, steps := f.app.routeLocked("Tugas: buat rencana", f.app.data.activeRoom())
-		return steps[len(steps)-1].Seat
+		return f.app.integratorSeat()
 	}
 	if got := lastStep(); got != "MUSE" {
 		t.Fatalf("integrator bawaan harus MUSE, got %s", got)

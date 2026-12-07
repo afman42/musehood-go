@@ -14,7 +14,7 @@ Bagian dari dokumentasi [Musehood Go](../README.md): kursi AI, provider gateway,
 | M04 | Deepseek | Penasihat |
 | M05 | Fable | Analis Data |
 
-Semua kursi — termasuk MUSE — dapat diubah dari Pengaturan: nama, peran, **prompt kustom peran** (editor system prompt per kursi), provider ("muse" untuk antrean pekerja atau "gateway"), model, **rantai fallback bertingkat** (satu model fallback utama + sampai 5 model cadangan yang dicoba berurutan bila model utama gagal), **tool yang dinonaktifkan** untuk kursi itu (allowlist per kursi), memori per kursi, skill aktif, dan avatar. Pengaturan `integratorSeat` memilih kursi yang menutup pipeline "Tugas:" dan menjawab Tanya Progres (bawaan MUSE).
+Semua kursi — termasuk MUSE — dapat diubah dari Pengaturan: nama, peran, **prompt kustom peran** (editor system prompt per kursi), provider ("muse" untuk antrean pekerja atau "gateway"), model, **rantai fallback bertingkat** (satu model fallback utama + sampai 5 model cadangan yang dicoba berurutan bila model utama gagal), **tool yang dinonaktifkan** untuk kursi itu (allowlist per kursi), memori per kursi, skill aktif, dan avatar. Pengaturan `integratorSeat` memilih kursi integrator untuk ringkasan dan tinjauan (bawaan MUSE).
 
 Selain tujuh kursi bawaan, pemilik dapat menambah kursi AI sendiri dari Pengaturan (bagian "Tambah kursi"): isi nama, peran, dan nama model gateway. Kursi custom mendapat kode otomatis `C01`, `C02`, … dan langsung muncul di daftar kursi, bisa di-mention (`@Nama`), ikut Diskusi Bergilir, serta bisa diganti avatar dan modelnya seperti kursi lain. Kursi custom dapat dihapus dari Pengaturan (kursi bawaan tidak dapat dihapus, dan kursi yang sedang dipakai tugas berjalan tidak dapat dihapus sampai tugas selesai).
 

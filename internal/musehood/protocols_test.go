@@ -257,36 +257,6 @@ func TestResponsesProtocol(t *testing.T) {
 	}
 }
 
-func TestImageFallsBackToMuseQueueForNonOpenAI(t *testing.T) {
-	var imageCalled bool
-	f := setupProto(t, "anthropic", "sse", func(w http.ResponseWriter, r *http.Request) {
-		if r.Header.Get("x-api-key") != secret {
-			http.Error(w, "auth anthropic asli", 401)
-			return
-		}
-		if r.Method == "POST" && r.URL.Path == "/v1/messages" {
-			w.Write([]byte(`{"content":[{"type":"text","text":"chat saja"}]}`))
-			return
-		}
-		if strings.Contains(r.URL.Path, "images") {
-			imageCalled = true
-		}
-		http.NotFound(w, r)
-	})
-	f.api("POST", "/api/settings", object{"settings": object{"roundRobin": false}}, 200)
-	f.api("POST", "/api/message", object{"text": "Gambar: bunga"}, 202)
-	q := f.pending("image")
-	// Jalur cadangan antrean file Muse: kursi visual M03 menerima antrean,
-	// tanpa memanggil endpoint gambar gateway yang tidak ada.
-	if q["seat"] != "M03" {
-		t.Fatal(q)
-	}
-	if imageCalled {
-		t.Fatal("endpoint gambar gateway jangan dipanggil untuk protokol anthropic")
-	}
-	f.api("GET", "/api/state", nil, 200)
-}
-
 func TestProtocolValidation(t *testing.T) {
 	f := setupProto(t, "openai", "sse", func(w http.ResponseWriter, r *http.Request) {
 		if r.Header.Get("Authorization") != "Bearer "+secret {

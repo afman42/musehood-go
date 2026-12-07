@@ -6,8 +6,7 @@ Bagian dari dokumentasi [Musehood Go](../README.md): fitur percakapan dan ruang,
 
 - Chat biasa mengikuti urutan tabel saat **Diskusi Bergilir** aktif, atau menuju kursi integrator saja saat toggle mati.
 - Sebut kursi dengan `@Opus` atau kode seperti `@M10`. Beberapa mention akan ditangani sesuai urutan kursi. Gunakan **@ Kursi** atau tekan avatar untuk menyisipkan mention. Mention di dalam bubble pesan tampil sebagai tombol — tekan untuk membuka modal **Info kursi** (avatar, peran, provider/model, status hadir, skill aktif, memori) lengkap dengan tombol **Mention @Nama** untuk langsung menyebut kursi itu.
-- `Tugas: …` menjalankan M10 → M01 → M04 → M03 (gambar) → M02 → integrator dengan label **Hasil Akhir - Integrasi**. **Tanya Progres** mengirim judul, tahap terakhir, dan status tugas ke integrator.
-- `Gambar: …` memakai gateway gambar. Jika gagal, Argon menampilkan error asli dan menunggu gambar dari pekerja Muse.
+- **Buat gambar**: tombol **Buat Gambar** di composer menyebut kursi visual (@M03) dan memintanya membuat gambar lewat tool `generate_image`.
 - **Markdown di bubble**: teks pesan dirender sebagai Markdown sintaks dasar lengkap (paragraf, heading ATX + setext, **bold**, *italic*, ~~coret~~, `kode` termasuk backtick ganda, blok kode fence + indentasi, blockquote, daftar berurut/tak berurut bersarang + checkbox, tabel GFM, tautan termasuk autolink URL polos, gambar, garis horizontal) oleh parser aman di frontend — HTML mentah tidak pernah diteruskan, dan mention di dalam teks tetap bisa ditekan. Blok kode ber-bahasa diberi **syntax highlighting** (@speed-highlight/core, 34 bahasa) yang dimuat malas per bahasa dan warnanya mengikuti tema terang/gelap aplikasi.
 - **Status kirim & progres unggah**: selama pesan dikirim, tombol kirim menampilkan "Mengirim… N dtk" dengan penghitung detik berjalan. Unggahan gambar/file menampilkan bar progres + persen, dan lampiran yang selesai diunggah ditandai "✓ siap dikirim" sebelum pesan dikirim.
 - **Voting jawaban terbaik**: tombol Vote meminta kursi gateway yang menjawab diskusi terakhir memilih jawaban terbaik; pemenang ditandai dan integrator menerbitkan ringkasan hasil voting.
@@ -15,7 +14,7 @@ Bagian dari dokumentasi [Musehood Go](../README.md): fitur percakapan dan ruang,
 - **Pesan terjadwal**: tombol ⏰ **Jadwalkan** di composer mengirim pesan sekali pada waktu tertentu, atau berulang harian/mingguan/tiap N menit/tiap N jam/pola cron (zona waktu mengikuti browser). Jadwal dikelola dari dialog yang sama atau dari bagian **Pesan Terjadwal** di Pengaturan. Jadwal tersimpan di server, tetap jalan sesudah restart, dan tidak terkirim dobel.
 - **Draft otomatis**: teks composer yang belum terkirim tersimpan per ruang di browser dan pulih saat kembali ke ruang itu.
 - **Notifikasi browser**: bila diaktifkan di Pengaturan (saklar, bawaan mati), banner + bunyi muncul saat kursi selesai membalas, kursi error, atau persetujuan menunggu — hanya bila tab aplikasi sedang tidak dilihat. Nada bunyi beda tiap kejadian (selesai naik, error turun, persetujuan dua ketuk). Pilihan disimpan di localStorage perangkat ini, bukan di settings server, karena izin Notification bersifat per-browser.
-- **Bersihkan chat** menghapus riwayat, status tugas, dan antrean aktif setelah konfirmasi. Pengaturan tetap tersimpan.
+- **Bersihkan chat** menghapus riwayat dan antrean aktif setelah konfirmasi. Pengaturan tetap tersimpan.
 
 ## Ruang, pencarian, dan ekspor
 

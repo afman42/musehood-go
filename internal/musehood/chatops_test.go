@@ -7,8 +7,6 @@ import (
 	"io"
 	"mime/multipart"
 	"net/http"
-	"os"
-	"path/filepath"
 	"strings"
 	"testing"
 	"time"
@@ -119,36 +117,6 @@ func TestEditDeleteReplyReact(t *testing.T) {
 	typingMsg := messages(typing)[len(messages(typing))-1]
 	f.api("POST", "/api/message/"+idOf(typingMsg)+"/delete", nil, 409)
 	f.api("POST", "/api/message/"+idOf(typingMsg)+"/edit", object{"text": "x"}, 403)
-}
-
-func TestDeleteAllMessagesClearsActiveTask(t *testing.T) {
-	f := setup(t, nil)
-	f.api("POST", "/api/message", object{"text": "Tugas: uji hapus"}, 202)
-	q := f.pending("summary")
-	respFile := filepath.Join(f.dir, "queue", "responses", q["id"].(string)+".json")
-	if err := os.WriteFile(respFile, []byte(`{"text":"Ringkasan tugas"}`), 0600); err != nil {
-		t.Fatal(err)
-	}
-	ms := f.finish(7)
-	if ms[6]["label"] != "Hasil Akhir - Integrasi" {
-		t.Fatal(ms[6])
-	}
-	if s := f.state(); s["activeTask"] == nil {
-		t.Fatal("activeTask harus ada")
-	}
-	// Ekspor Markdown memuat label akhir, nama, dan penanda gambar.
-	status, md, headers := f.raw("GET", "/api/export?format=md", nil, "")
-	if status != 200 || !strings.Contains(string(md), "Hasil Akhir - Integrasi") || !strings.Contains(string(md), "**Arman**") || !strings.Contains(string(md), "[gambar:") {
-		t.Fatalf("export md %d: %s", status, md)
-	}
-	if headers.Get("Content-Disposition") == "" {
-		t.Fatal("Content-Disposition wajib ada")
-	}
-	for _, m := range ms {
-		f.api("POST", "/api/message/"+idOf(m)+"/delete", nil, 200)
-	}
-	s := f.wait(func(s object) bool { return s["activeTask"] == nil && len(messages(s)) == 0 })
-	_ = s
 }
 
 func TestExportChat(t *testing.T) {

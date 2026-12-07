@@ -95,7 +95,7 @@
     <button class="icon-button" type="button" aria-label="Tutup" onclick={() => dialog.close()}>✕</button>
   </div>
   <p class="section-hint">Pesan dikirim sebagai pesanmu di ruang aktif pada waktu yang dipilih (zona waktu perangkatmu), lalu kursi menjawab seperti biasa.</p>
-  <label>Teks pesan<textarea aria-label="Teks pesan terjadwal" rows="2" maxlength="20000" placeholder="Tulis pesan, @kursi, atau Tugas: …" bind:value={text}></textarea></label>
+  <label>Teks pesan<textarea aria-label="Teks pesan terjadwal" rows="2" maxlength="20000" placeholder="Tulis pesan atau @kursi …" bind:value={text}></textarea></label>
   <label>Pengulangan
     <select aria-label="Jenis pengulangan" bind:value={mode}>
       <option value="once">{t('scheduleOnce')}</option>

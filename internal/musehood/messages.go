@@ -243,9 +243,6 @@ func (a *App) truncateAndRerunLocked(msg *message) (*job, error) {
 	}
 	a.data.Messages = keptMessages
 	a.data.Jobs = keptJobs
-	if a.data.Task != nil && removedJobs[a.data.Task.JobID] {
-		a.data.Task = nil
-	}
 	r := a.data.findRoom(roomID)
 	if r == nil {
 		a.data = previous
@@ -259,9 +256,6 @@ func (a *App) truncateAndRerunLocked(msg *message) (*job, error) {
 	a.data.Jobs = append(a.data.Jobs, j)
 	oldJobID := msg.JobID
 	msg.JobID = j.ID
-	if kind == "task" {
-		a.data.Task = &activeTask{JobID: j.ID, Title: taskPrefix.ReplaceAllString(msg.Text, ""), CurrentStep: ptr(steps[0].Seat), Status: "processing", CreatedAt: now(), RoomID: roomID}
-	}
 	if err := a.saveLocked(); err != nil {
 		a.data = previous
 		msg.JobID = oldJobID
@@ -566,7 +560,7 @@ func (a *App) deleteMessageLocked(id string) error {
 	if msg.Status == "typing" || msg.Status == "waiting" {
 		return problem(409, "Pesan sedang diproses dan belum bisa dihapus.")
 	}
-	previousMessages, previousTask := a.data.Messages, a.data.Task
+	previousMessages := a.data.Messages
 	kept := make([]*message, 0, len(a.data.Messages))
 	for _, m := range a.data.Messages {
 		if m.ID != id {
@@ -574,21 +568,8 @@ func (a *App) deleteMessageLocked(id string) error {
 		}
 	}
 	a.data.Messages = kept
-	// Bersihkan status tugas aktif bila tidak ada pesan tugas tersisa.
-	if a.data.Task != nil {
-		remaining := false
-		for _, m := range a.data.Messages {
-			if m.JobID == a.data.Task.JobID {
-				remaining = true
-				break
-			}
-		}
-		if !remaining {
-			a.data.Task = nil
-		}
-	}
 	if err := a.saveLocked(); err != nil {
-		a.data.Messages, a.data.Task = previousMessages, previousTask
+		a.data.Messages = previousMessages
 		return err
 	}
 	return nil

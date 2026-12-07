@@ -306,11 +306,13 @@
     }
   }
 
-  async function progress() {
-    asking = true;
-    forceScroll = true;
-    await run(() => chat.progress());
-    asking = false;
+  // Tombol "Buat Gambar": arahkan permintaan ke kursi visual (M03) lewat
+  // @mention; kursi itu memakai tool generate_image bila perlu.
+  function imagePromptText(text: string): string {
+    const visual = current?.seats.find((s) => s.code === 'M03') ?? current?.seats[0];
+    const name = visual?.name ?? 'Muse';
+    if (new RegExp(`^@${name}\\s*`, 'i').test(text)) return text;
+    return `@${name} Buat gambar: ${text}`;
   }
 
   async function startVote() {
@@ -575,9 +577,9 @@
     templates={current?.templates ?? []} bind:selectedTemplate
     participants={current?.rooms.find((room) => room.id === current.activeRoomId)?.participants ?? []}
     ownerName={current?.owner.name ?? ''} bind:author
-    onSend={send} onProgress={progress} onVote={startVote}
+    onSend={send} onVote={startVote}
     onOpenMention={() => { if (current) void openMention(); }}
-    onImagePrompt={() => composer?.setText(/^Gambar\s*:/i.test(draft.text) ? draft.text : `Gambar: ${draft.text}`)}
+    onImagePrompt={() => composer?.setText(imagePromptText(draft.text))}
     onUploadImage={() => imageInput.click()} onUploadFile={() => fileInput.click()}
     onCancelReply={() => replyTo = undefined} onCancelImage={() => uploads.pendingImage = ''} onCancelFile={() => uploads.pendingFile = null}
     onSchedule={() => void openSchedule()}

@@ -9,8 +9,6 @@ import (
 	"encoding/base64"
 	"mime/multipart"
 	"net/http"
-	"os"
-	"path/filepath"
 	"strings"
 	"testing"
 )
@@ -204,52 +202,20 @@ func TestE2EAllFeatures(t *testing.T) {
 		f.api("POST", "/api/settings", object{"settings": object{"roundRobin": true}}, 200)
 	})
 
-	t.Run("pipeline Tugas enam tahap + progres", func(t *testing.T) {
-		f.api("POST", "/api/message", object{"text": "Tugas: Buat rencana piknik"}, 202)
-		q := f.pending("summary")
-		respFile := filepath.Join(f.dir, "queue", "responses", q["id"].(string)+".json")
-		if err := os.WriteFile(respFile, []byte(`{"text":"Hasil piknik"}`), 0600); err != nil {
-			t.Fatal(err)
-		}
-		m := f.finish(19)
-		for i, code := range []string{"M10", "M01", "M04", "M03", "M02", "MUSE"} {
-			if m[13+i]["seat"] != code {
-				t.Fatal(m)
-			}
-		}
-		if m[18]["label"] != "Hasil Akhir - Integrasi" || m[18]["text"] != "Hasil piknik" {
-			t.Fatal(m[18])
-		}
-		f.checkImage(m[16]["imageUrl"])
-		f.api("POST", "/api/progress", object{}, 202)
-		pq := f.pending("progress")
-		f.api("POST", "/api/queue/muse/"+pq["id"].(string), object{"text": "Selesai semua"}, 200)
-		m = f.finish(21)
-		if m[20]["text"] != "Selesai semua" {
-			t.Fatal(m)
-		}
-	})
-
-	t.Run("Gambar: menghasilkan gambar asli", func(t *testing.T) {
-		f.api("POST", "/api/message", object{"text": "Gambar: kucing di taman"}, 202)
-		m := f.finish(23)
-		f.checkImage(m[22]["imageUrl"])
-	})
-
 	t.Run("operasi pesan: edit, hapus, balas, reaksi", func(t *testing.T) {
 		f.api("POST", "/api/settings", object{"settings": object{"roundRobin": false}}, 200)
 		f.api("POST", "/api/message", object{"text": "pesan untuk diedit"}, 202)
 		q := f.pending("chat")
 		f.api("POST", "/api/queue/muse/"+q["id"].(string), object{"text": "balasan kursi"}, 200)
-		m := f.finish(25)
-		ownerID := m[23]["id"].(string)
+		m := f.finish(14)
+		ownerID := m[12]["id"].(string)
 		// Edit menjalankan ulang diskusi (fitur 13): balasan lama hilang,
 		// pekerjaan baru menunggu antrean Muse.
 		f.api("POST", "/api/message/"+ownerID+"/edit", object{"text": "sudah diedit"}, 202)
 		q = f.pending("chat")
 		f.api("POST", "/api/queue/muse/"+q["id"].(string), object{"text": "balasan kursi"}, 200)
-		m = f.finish(25)
-		seatID := m[24]["id"].(string)
+		m = f.finish(14)
+		seatID := m[13]["id"].(string)
 		f.api("POST", "/api/message/"+seatID+"/edit", object{"text": "tidak boleh"}, 403)
 		f.api("POST", "/api/message/"+ownerID+"/edit", object{"text": "  "}, 400)
 		f.api("POST", "/api/message/"+ownerID+"/react", object{"emoji": "👍"}, 200)
@@ -257,9 +223,9 @@ func TestE2EAllFeatures(t *testing.T) {
 		f.api("POST", "/api/message", object{"text": "balasan", "replyTo": ownerID}, 202)
 		q = f.pending("chat")
 		f.api("POST", "/api/queue/muse/"+q["id"].(string), object{"text": "balasan kedua"}, 200)
-		m = f.finish(27)
-		if m[25]["replyTo"] != ownerID {
-			t.Fatal(m[25])
+		m = f.finish(16)
+		if m[14]["replyTo"] != ownerID {
+			t.Fatal(m[14])
 		}
 		f.api("POST", "/api/message", object{"text": "balas hantu", "replyTo": "tidak-ada"}, 400)
 		f.api("POST", "/api/message/"+ownerID+"/delete", object{}, 200)
@@ -312,7 +278,7 @@ func TestE2EAllFeatures(t *testing.T) {
 			t.Fatalf("export json = %d", code)
 		}
 		code, raw, _ = f.raw("GET", "/api/export?format=md", nil, "")
-		if code != 200 || !strings.Contains(string(raw), "Hasil Akhir - Integrasi") || !strings.Contains(string(raw), "Arman") {
+		if code != 200 || !strings.Contains(string(raw), "Arman") {
 			t.Fatalf("export md = %d %s", code, raw)
 		}
 		f.api("GET", "/api/export?format=docx", nil, 400)

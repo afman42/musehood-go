@@ -567,7 +567,6 @@ func (a *App) telegramRunAttachment(plan *telegramAttachmentPlan) {
 	a.mu.Lock()
 	submitText := text
 	if plan.seatCode != "" && !strings.Contains(submitText, "@") &&
-		!taskPrefix.MatchString(submitText) && !imagePrefix.MatchString(submitText) &&
 		a.data.findSeat(plan.seatCode) != nil {
 		submitText = "@" + plan.seatCode + " " + submitText
 	}

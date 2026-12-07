@@ -76,7 +76,7 @@
   <label>Level Review<select id="reviewLevel" bind:value={reviewLevel}>{#each levels as level (level)}<option value={level}>{level}</option>{/each}</select></label>
   <p class="field-hint">Mengatur ketajaman pemeriksaan kursi Peninjau.</p>
   <label>Kursi integrator<select id="integratorSeat" bind:value={integratorSeat}>{#each seats as item (item.code)}<option value={item.code}>{item.name} ({item.code})</option>{/each}</select></label>
-  <p class="field-hint">Kursi yang menutup pipeline "Tugas:" (Hasil Akhir - Integrasi) dan menjawab "Tanya Progres". Bawaan: Muse (MUSE).</p>
+  <p class="field-hint">Kursi integrator untuk ringkasan dan tinjauan. Bawaan: Muse (MUSE).</p>
   <label>Provider gambar<select id="imageProviderId" bind:value={imageProviderId}><option value="">Sama dengan kursi (bawaan)</option>{#each providers as item (item.id)}<option value={item.id}>{item.name}{item.alias ? ` (${item.alias})` : ''}</option>{/each}</select></label>
   <label>Model gambar<input id="imageModel" bind:value={imageModel} placeholder="mis. gpt-image-1"></label>
   <p class="field-hint">Provider dan model khusus tool generate_image. Kosongkan untuk memakai provider kursi; bila provider tidak punya endpoint gambar, aplikasi memakai layanan gambar gratis Pollinations.</p>

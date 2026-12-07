@@ -16,7 +16,6 @@ func TestOrphanRecovery(t *testing.T) {
 		&message{ID: "m-ok", AuthorType: "seat", Seat: "M01", Status: "completed", Text: "selesai"},
 	)
 	d.Jobs = append(d.Jobs, &job{ID: "j-1", Status: "processing", Steps: []step{{Seat: "M01", Kind: "chat"}}})
-	d.Task = &activeTask{JobID: "j-1", Status: "processing"}
 
 	raw, err := json.Marshal(d)
 	if err != nil {
@@ -41,8 +40,5 @@ func TestOrphanRecovery(t *testing.T) {
 	}
 	if len(loaded.Jobs) != 1 || loaded.Jobs[0].Status != "error" || loaded.Jobs[0].CompletedAt == "" {
 		t.Fatalf("job tidak dipulihkan: %#v", loaded.Jobs)
-	}
-	if loaded.Task != nil {
-		t.Fatalf("activeTask yatim tidak dibersihkan: %#v", loaded.Task)
 	}
 }

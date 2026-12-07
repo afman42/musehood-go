@@ -473,10 +473,6 @@ export function createChat(hooks: ChatHooks = {}) {
     await refresh();
   }
 
-  async function progress() {
-    await mutate('/api/progress', {});
-  }
-
   async function startVote() {
     await api('/api/vote', { roomId: current?.activeRoomId ?? '' });
     notify('Voting dimulai — kursi gateway sedang menilai jawaban terakhir.');
@@ -776,7 +772,6 @@ export function createChat(hooks: ChatHooks = {}) {
     startPolling,
     sendMessage,
     summarizeRoom,
-    progress,
     startVote,
     activateRoom,
     createRoom,
