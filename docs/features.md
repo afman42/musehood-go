@@ -361,11 +361,45 @@ Rilis v1.12.8 merangkum pekerjaan sesudah v1.12.7: tindak lanjut review 1 Des 20
 - **Perbaikan lampiran PIN**: unggahan file/gambar lewat XHR kini memasang header `X-Page-Session`; sebelumnya lampiran ditolak 401 "PIN diperlukan" walau chat biasa jalan.
 - **Launch-checks 1 Des 2026** (lihat `docs/launch-checks.md`): batas belanja harian per provider, TOTP faktor kedua di atas PIN, endpoint publik `GET /healthz`, backup otomatis harian ke `backups/`, heading Markdown semantik `<h1>`–`<h6>`.
 
+### v1.12.24 (7 Des 2026)
+
+Lima nomor dari daftar 39 ide, atas perintah Arman 7 Des 2026
+(laporan di `docs/features-8-24-33-39-34-2026-12-07.md`, catatan
+rilis di `docs/release-v1.12.24-2026-12-07.md`): **(39) target
+sentuh pesan minimal 28px di mobile** — CSS saja; **(8) log proses**
+— cari teks, filter level, ekspor JSONL/CSV, halaman; **(24)
+notifikasi desktop** — banner Notification API + bunyi WebAudio
+(tanpa file suara) saat kursi selesai, kursi error, atau persetujuan
+menunggu, hanya bila tab tidak sedang dilihat; saklar di Pengaturan
+minta izin sekali, bawaan mati, pilihan tersimpan lokal per perangkat
+(lihat butir Notifikasi browser di atas). Pemicu ikut `refresh()`
+yang sudah digerakkan SSE `/api/events` + polling fallback; tidak
+ada polling baru. **(33) RAG diperdalam** — potongan berlabel
+`[nama#nomor]`, balasan menyimpan sumber terverifikasi sebagai chip
+yang bisa diklik, penampil potongan + cari potongan berskor (lihat
+butir Lampiran dokumen di atas). **(34) Panel Debug di UI** —
+breakpoint, launch, step, variabel, dan watch (lihat baris `debug_*`
+di tabel tool di atas).
+
+Audit pemakaian fitur 6 Des 2026 (laporan di
+`docs/feature-usage-audit-2026-12-06.md`) ditindaklanjuti 7 Des
+2026: **11 fitur tak terpakai dihapus** — ruang multi-pengguna, uji
+A/B model, deteksi Ollama lokal, mode debat dan voting, autoresearch,
+tool git/git_branch/git_stash/git_commit, tool worktree, template
+diskusi, rantai prompt, perintah /slash, awalan `Tugas:`/`Gambar:`
+beserta pipeline-nya. Tool bawaan 119 → **112**. **Binary produksi
+dipisah dari build dev**: build dev dan tes menulis
+`dist/dev/musehood-go`; binary produksi adalah salinan berversi
+`musehood-go-v<versi>` di root repo dan `ExecStart` service menunjuk
+ke sana; `restore-units.sh` memeriksa `version` di `/healthz` dan
+alarm bila bukan `EXPECTED_VERSION`.
+
 ### v1.12.23 (5 Des 2026)
 
 Lima nomor dari daftar ide dikerjakan berurutan (laporan di `docs/features-round-2026-12-04.md`): **(10) proxy tepercaya** — header `X-Forwarded-For`/`X-Forwarded-Proto` hanya dipercaya bila `RemoteAddr` ada di daftar proxy tepercaya (flag `-trusted-proxies` atau env `TRUSTED_PROXIES`; bawaan hanya loopback), dipakai untuk rate-limit login, audit, dan flag Secure cookie. **(11) tes tanpa tidur tetap** — 61 titik `time.Sleep` di tes Go menjadi 20 lewat helper `waitFor`; sisanya memang menguji waktu dan diberi komentar alasan; suite lebih cepat. **(9) ekspor PDF + per topik** (lihat bagian Ekspor di atas). **(3) kesehatan per model berkala** — fetch + tes model tiap interval (`modelHealthMinutes`, bawaan 30 menit, 0 = mati; maks 20 model per provider, serial berjeda); model mati menimpa titik kesehatan kursi, tampil di editor kursi, dan dilewati fallback kursi (pemakaian model cadangan dicatat ke log proses); model error ditandai, tidak dihapus dari kursi. **(1) Panel Git tuntas** — push dari panel (`POST /api/git/push`, persetujuan pemilik; remote GitHub HTTPS memakai token Pengaturan yang sama dengan `github_push`, token kosong memberi pesan jelas) dan E2E khusus panel (status → diff → stage → commit → log → push ke bare lokal); panel dibuka dengan `show()` agar banner persetujuan tetap bisa diklik.
 
-Sesudah v1.12.23, lima nomor dari daftar 39 ide dikerjakan lokal atas perintah Arman 7 Des 2026 (belum rilis, produksi tidak disentuh; laporan di `docs/features-8-24-33-39-34-2026-12-07.md`): **(39) target sentuh pesan minimal 28px di mobile** — CSS saja; **(8) log proses** — cari teks, filter level, ekspor JSONL/CSV, halaman; **(24) notifikasi desktop** — banner Notification API + bunyi WebAudio (tanpa file suara) saat kursi selesai, kursi error, atau persetujuan menunggu, hanya bila tab tidak sedang dilihat; saklar di Pengaturan minta izin sekali, bawaan mati, pilihan tersimpan lokal per perangkat (lihat butir Notifikasi browser di atas). Pemicu ikut `refresh()` yang sudah digerakkan SSE `/api/events` + polling fallback; tidak ada polling baru. **(33) RAG diperdalam** — potongan berlabel `[nama#nomor]`, balasan menyimpan sumber terverifikasi sebagai chip yang bisa diklik, penampil potongan + cari potongan berskor (lihat butir Lampiran dokumen di atas). **(34) Panel Debug di UI** — breakpoint, launch, step, variabel, dan watch (lihat baris `debug_*` di tabel tool di atas).
+Lima nomor dari daftar 39 ide yang dikerjakan sesudah v1.12.23 kini
+rilis di v1.12.24 — lihat bagian di atas.
 
 Review gabungan semua skill (5 Des 2026; laporan di `docs/review-combined-2026-12-05.md`) menutup temuan keamanan dan konkurensi: oracle PIN lewat TOTP kosong ditutup; eksekusi proyek, `debug_launch`, dan `run_server` kini wajib persetujuan pemilik di semua mode; semua pemanggilan git diperkeras (hooks/fsmonitor/ext-diff mati, tool git baca-saja dibatasi, kredensial remote disensor dari semua keluaran); nama berkas ekspor acak; restore mempertahankan TOTP; `data.db` berizin 0600. Di engine, job yang dibatalkan tidak jalan lagi, klien gateway tidak lagi memakai timeout total yang memotong balasan lambat, dan keluaran proses dibatasi 1 MB. Di frontend, ekspor memakai fetch berheader sesi (sebelumnya ditolak 401 saat PIN aktif) dan service worker tidak lagi meng-cache `/api/*`. Skrip rilis kini menulis `SHA256SUMS.txt`, menggagalkan platform wajib yang gagal dibangun, dan `install.sh` memverifikasi hash aset. Suite backend hijau (718 tes, coverage 83,3%, ratchet lolos, `govulncheck` 0); frontend unit 158, component 66, E2E inti 21 + aksi 10 + Panel Git 8 PASS.
 
