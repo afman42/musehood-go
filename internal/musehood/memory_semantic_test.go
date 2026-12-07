@@ -179,3 +179,145 @@ func BenchmarkSemanticSearch500(b *testing.B) {
 		}
 	}
 }
+
+// Tes regresi Fix 7: memory_edit dan GET /api/memories harus
+// menghormati scope kursi — memori pribadi kursi lain tidak boleh
+// diubah, dihapus, atau diringkas oleh kursi ini.
+
+func TestMemoryEditEnforcesSeatScope(t *testing.T) {
+	f := setup(t, nil)
+	ctx := ompRoomCtx()
+	// M01 menyimpan satu pribadi + satu bersama; M02 satu pribadi.
+	if out := ompRun(t, f, ctx, "memory_retain", "pribadi: rahasia M01\nuji"); !strings.Contains(out, "pribadi") {
+		t.Fatalf("retain pribadi M01 = %q", out)
+	}
+	if out := ompRun(t, f, ctx, "memory_retain", "fakta bersama\nuji"); !strings.Contains(out, "tersimpan") {
+		t.Fatalf("retain bersama = %q", out)
+	}
+	f.app.mu.Lock()
+	cfg := f.app.data.Settings
+	f.app.mu.Unlock()
+	other := seat{Code: "M02", Name: "GLM"}
+	if out, _ := f.app.runTool(ctx, cfg, other, "memory_retain", "pribadi: rahasia M02\nuji", true); !strings.Contains(out, "pribadi") {
+		t.Fatalf("retain pribadi M02 = %q", out)
+	}
+	findMem := func(seatCode, scope string) durableMemory {
+		f.app.mu.Lock()
+		defer f.app.mu.Unlock()
+		for _, m := range f.app.data.Memories {
+			if m.SeatCode == seatCode && m.Scope == scope {
+				return m
+			}
+		}
+		t.Fatalf("memori %s/%s tidak ditemukan: %+v", seatCode, scope, f.app.data.Memories)
+		return durableMemory{}
+	}
+	m01private := findMem("M01", "seat")
+	shared := findMem("M01", "")
+	m02private := findMem("M02", "seat")
+
+	// M02 tidak boleh menghapus atau mengubah memori pribadi M01.
+	if out, _ := f.app.runTool(ctx, cfg, other, "memory_edit", "delete "+m01private.ID, true); !strings.Contains(out, "tidak ditemukan") {
+		t.Fatalf("delete memori kursi lain harus ditolak, dapat %q", out)
+	}
+	if out, _ := f.app.runTool(ctx, cfg, other, "memory_edit", "update "+m01private.ID+"\nteks curian", true); !strings.Contains(out, "tidak ditemukan") {
+		t.Fatalf("update memori kursi lain harus ditolak, dapat %q", out)
+	}
+	if got := findMem("M01", "seat"); got.Text != m01private.Text {
+		t.Fatalf("memori pribadi M01 berubah: %q", got.Text)
+	}
+	// Memori bersama terlihat semua kursi, jadi boleh diubah M02.
+	if out, _ := f.app.runTool(ctx, cfg, other, "memory_edit", "update "+shared.ID+"\nfakta bersama diubah M02", true); !strings.Contains(out, "diperbarui") {
+		t.Fatalf("update memori bersama harus boleh, dapat %q", out)
+	}
+	// M02 boleh menghapus memorinya sendiri.
+	if out, _ := f.app.runTool(ctx, cfg, other, "memory_edit", "delete "+m02private.ID, true); !strings.Contains(out, "dihapus") {
+		t.Fatalf("delete memori sendiri harus boleh, dapat %q", out)
+	}
+	f.app.mu.Lock()
+	defer f.app.mu.Unlock()
+	for _, m := range f.app.data.Memories {
+		if m.ID == m02private.ID {
+			t.Fatal("memori M02 harus sudah terhapus")
+		}
+	}
+}
+
+func TestMemoryEditSummarizeRespectsSeatScope(t *testing.T) {
+	oldKeep, oldGroup := memoryKeepRecent, memorySummaryMinGroup
+	memoryKeepRecent, memorySummaryMinGroup = 2, 2
+	defer func() { memoryKeepRecent, memorySummaryMinGroup = oldKeep, oldGroup }()
+
+	f := setup(t, nil)
+	ctx := ompRoomCtx()
+	f.app.mu.Lock()
+	for i := 0; i < 4; i++ {
+		f.app.data.Memories = append(f.app.data.Memories,
+			durableMemory{ID: fmt.Sprintf("m01-%d", i), Text: fmt.Sprintf("Catatan lama M01 nomor %d tentang proyek. Detail tambahan.", i), Tags: []string{"uji"}, SeatCode: "M01", Scope: "seat", CreatedAt: "2026-01-01T00:00:00.000Z"},
+			durableMemory{ID: fmt.Sprintf("m02-%d", i), Text: fmt.Sprintf("Catatan lama M02 nomor %d tentang proyek. Detail tambahan.", i), Tags: []string{"uji"}, SeatCode: "M02", Scope: "seat", CreatedAt: "2026-01-01T00:00:00.000Z"},
+		)
+	}
+	f.app.data.Memories = append(f.app.data.Memories,
+		durableMemory{ID: "segar-1", Text: "fakta segar satu", Tags: []string{"uji"}, CreatedAt: "2026-12-08T00:00:00.000Z"},
+		durableMemory{ID: "segar-2", Text: "fakta segar dua", Tags: []string{"uji"}, CreatedAt: "2026-12-08T00:00:00.000Z"},
+	)
+	f.app.mu.Unlock()
+	// Ringkas sebagai M01: hanya kelompok M01 yang boleh diringkas.
+	out := ompRun(t, f, ctx, "memory_edit", "summarize")
+	if !strings.Contains(out, "diringkas") {
+		t.Fatalf("memory_edit summarize = %q", out)
+	}
+	f.app.mu.Lock()
+	defer f.app.mu.Unlock()
+	m02left, m01summary := 0, 0
+	for _, m := range f.app.data.Memories {
+		if m.SeatCode == "M02" && m.Scope == "seat" {
+			m02left++
+			if !strings.HasPrefix(m.ID, "m02-") {
+				t.Fatalf("memori M02 harus utuh, dapat %+v", m)
+			}
+		}
+		for _, tag := range m.Tags {
+			if tag == "ringkasan" && m.SeatCode == "M01" {
+				m01summary++
+			}
+			if tag == "ringkasan" && m.SeatCode == "M02" {
+				t.Fatalf("ringkasan M02 tidak boleh dibuat kursi lain: %+v", m)
+			}
+		}
+	}
+	if m02left != 4 {
+		t.Fatalf("memori lama M02 harus utuh 4, tersisa %d", m02left)
+	}
+	if m01summary != 1 {
+		t.Fatalf("ringkasan M01 harus 1, dapat %d", m01summary)
+	}
+}
+
+func TestAPIMemoriesSeatFilter(t *testing.T) {
+	f := setup(t, nil)
+	f.app.mu.Lock()
+	f.app.data.Memories = []durableMemory{
+		{ID: "a", Text: "rahasia M01", SeatCode: "M01", Scope: "seat"},
+		{ID: "b", Text: "rahasia M02", SeatCode: "M02", Scope: "seat"},
+		{ID: "c", Text: "fakta bersama", SeatCode: "M01", Scope: ""},
+	}
+	f.app.mu.Unlock()
+	// Tanpa param: pemilik melihat semua (perilaku lama).
+	all := f.api("GET", "/api/memories", nil, 200)
+	if mems, ok := all["memories"].([]any); !ok || len(mems) != 3 {
+		t.Fatalf("tanpa seat harus 3 memori, dapat %v", all["memories"])
+	}
+	// Dengan ?seat=M02: hanya bersama + milik M02.
+	out := f.api("GET", "/api/memories?seat=M02", nil, 200)
+	mems, ok := out["memories"].([]any)
+	if !ok || len(mems) != 2 {
+		t.Fatalf("?seat=M02 harus 2 memori, dapat %v", out["memories"])
+	}
+	for _, item := range mems {
+		m := item.(map[string]any)
+		if m["id"] == "a" {
+			t.Fatalf("memori pribadi M01 bocor ke ?seat=M02: %v", mems)
+		}
+	}
+}

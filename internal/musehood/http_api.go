@@ -282,10 +282,22 @@ func (a *App) api(w http.ResponseWriter, r *http.Request) (int, json.RawMessage,
 			return map[string]any{"committed": done}, nil
 		})
 	case "/api/memories":
+		// ?seat=<kode> membatasi ke memori yang terlihat kursi itu
+		// (Fix 7); tanpa param, pemilik melihat semua seperti lama.
+		seatCode := strings.TrimSpace(r.URL.Query().Get("seat"))
 		return a.respondLocked(200, func() (any, error) {
 			memories := a.data.Memories
 			if memories == nil {
 				memories = []durableMemory{}
+			}
+			if seatCode != "" {
+				visible := []durableMemory{}
+				for _, m := range memories {
+					if memoryVisible(m, seatCode) {
+						visible = append(visible, m)
+					}
+				}
+				memories = visible
 			}
 			return map[string]any{"memories": memories}, nil
 		})

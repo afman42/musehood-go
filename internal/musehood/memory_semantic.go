@@ -280,17 +280,26 @@ func firstSentenceExcerpt(text string, maxRunes int) string {
 // tag+scope. Memori segar tidak pernah disentuh. Mengembalikan
 // jumlah memori asli yang diringkas. Pemanggil memegang a.mu.
 func (a *App) summarizeMemoriesLocked() int {
-	return a.summarizeMemoriesLockedAt(memorySummarizeThreshold)
+	return a.summarizeMemoriesLockedAt(memorySummarizeThreshold, nil)
 }
 
 // summarizeMemoriesLockedForce sama seperti summarizeMemoriesLocked
 // tetapi tanpa ambang jumlah (perintah manual memory_edit summarize);
 // batas memoryKeepRecent tetap dihormati.
 func (a *App) summarizeMemoriesLockedForce() int {
-	return a.summarizeMemoriesLockedAt(0)
+	return a.summarizeMemoriesLockedAt(0, nil)
 }
 
-func (a *App) summarizeMemoriesLockedAt(threshold int) int {
+// summarizeMemoriesLockedForceForSeat sama seperti
+// summarizeMemoriesLockedForce tetapi hanya merangkum memori yang
+// terlihat kursi itu (Fix 7); memori kursi lain tidak disentuh.
+func (a *App) summarizeMemoriesLockedForceForSeat(seatCode string) int {
+	return a.summarizeMemoriesLockedAt(0, func(m durableMemory) bool {
+		return memoryVisible(m, seatCode)
+	})
+}
+
+func (a *App) summarizeMemoriesLockedAt(threshold int, keep func(durableMemory) bool) int {
 	if len(a.data.Memories) <= threshold {
 		return 0
 	}
@@ -303,6 +312,9 @@ func (a *App) summarizeMemoriesLockedAt(threshold int) int {
 	groups := map[string][]durableMemory{}
 	var order []string
 	for _, m := range old {
+		if keep != nil && !keep(m) {
+			continue // bukan untuk kursi ini (Fix 7)
+		}
 		if slices.Contains(m.Tags, "ringkasan") {
 			continue // ringkasan lama dibiarkan apa adanya
 		}

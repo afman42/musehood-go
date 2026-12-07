@@ -173,7 +173,7 @@ func (a *App) toolMemoryReflect(cfg settings, s seat, arg string) string {
 	return truncateToolResult("Memori terkait untuk kamu sintesis:\n" + formatMemories(hits))
 }
 
-func (a *App) toolMemoryEdit(cfg settings, arg string) string {
+func (a *App) toolMemoryEdit(cfg settings, s seat, arg string) string {
 	if !cfg.memoryOn() {
 		return memoryDisabledError()
 	}
@@ -184,7 +184,7 @@ func (a *App) toolMemoryEdit(cfg settings, arg string) string {
 	previous := a.data.clone()
 	switch command {
 	case "summarize":
-		n := a.summarizeMemoriesLockedForce()
+		n := a.summarizeMemoriesLockedForceForSeat(s.Code)
 		if n == 0 {
 			return "Tidak ada memori lama yang cukup untuk diringkas (memori segar tidak disentuh)."
 		}
@@ -196,6 +196,11 @@ func (a *App) toolMemoryEdit(cfg settings, arg string) string {
 	case "delete":
 		for i := range a.data.Memories {
 			if a.data.Memories[i].ID == rest {
+				// Memori kursi lain tidak ada bagi kursi ini (Fix 7):
+				// jawab "tidak ditemukan", jangan bocorkan keberadaannya.
+				if !memoryVisible(a.data.Memories[i], s.Code) {
+					break
+				}
 				a.data.Memories = append(a.data.Memories[:i], a.data.Memories[i+1:]...)
 				if err := a.saveLocked(); err != nil {
 					a.data = previous
@@ -214,6 +219,9 @@ func (a *App) toolMemoryEdit(cfg settings, arg string) string {
 		}
 		for i := range a.data.Memories {
 			if a.data.Memories[i].ID == id {
+				if !memoryVisible(a.data.Memories[i], s.Code) {
+					break
+				}
 				a.data.Memories[i].Text = a.redactLocked(text)
 				if err := a.saveLocked(); err != nil {
 					a.data = previous

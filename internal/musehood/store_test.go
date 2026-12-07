@@ -295,13 +295,13 @@ func TestMemoryToolsRollbackOnSaveError(t *testing.T) {
 	if len(app.data.Memories) != 1 || app.data.Memories[0].Text != "fakta A" {
 		t.Fatalf("retain gagal harus memutar balik: %+v", app.data.Memories)
 	}
-	if out := app.toolMemoryEdit(cfg, "update mem1\nteks baru"); !strings.Contains(out, "gagal menyimpan") {
+	if out := app.toolMemoryEdit(cfg, s, "update mem1\nteks baru"); !strings.Contains(out, "gagal menyimpan") {
 		t.Fatalf("edit update harus gagal menyimpan, dapat %q", out)
 	}
 	if app.data.Memories[0].Text != "fakta A" {
 		t.Fatalf("edit update gagal harus memutar balik, dapat %q", app.data.Memories[0].Text)
 	}
-	if out := app.toolMemoryEdit(cfg, "delete mem1"); !strings.Contains(out, "gagal menyimpan") {
+	if out := app.toolMemoryEdit(cfg, s, "delete mem1"); !strings.Contains(out, "gagal menyimpan") {
 		t.Fatalf("edit delete harus gagal menyimpan, dapat %q", out)
 	}
 	if len(app.data.Memories) != 1 {

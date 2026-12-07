@@ -988,7 +988,7 @@ func (a *App) runToolInner(ctx context.Context, cfg settings, s seat, name, arg 
 	case "memory_reflect":
 		return a.toolMemoryReflect(cfg, s, arg), ""
 	case "memory_edit":
-		return a.toolMemoryEdit(cfg, arg), ""
+		return a.toolMemoryEdit(cfg, s, arg), ""
 	case "learn":
 		return a.toolLearn(cfg, s, arg), ""
 	case "skill":
