@@ -33,7 +33,6 @@ export function prefetchDialogs() {
   void import('./MentionDialog.svelte').catch(() => {});
   void import('./SeatInfoDialog.svelte').catch(() => {});
   void import('./ScheduleDialog.svelte').catch(() => {});
-  void import('./ABTestDialog.svelte').catch(() => {});
   void import('./ShortcutHelpDialog.svelte').catch(() => {});
   void import('./RoomDialog.svelte').catch(() => {});
   void import('./DocumentChunksDialog.svelte').catch(() => {});

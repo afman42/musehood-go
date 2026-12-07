@@ -229,7 +229,6 @@ Selain fitur inti di atas, aplikasi punya lapisan pendalaman (semua dapat diatur
 ### Pendalaman fitur gelombang 3 (v1.9.0)
 
 - **Preset peran kursi**: 6 preset peran siap pakai (`seat.RolePreset`, `GET /api/roles`) yang mengisi peran + prompt kursi sekali klik.
-- **Uji A/B model**: satu prompt dijalankan ke dua model/kursi berdampingan (`POST /api/abtest`), pemilik memilih pemenang (`/pick`); hasil tercatat di statistik.
 - **Koreksi otomatis balasan**: bila diaktifkan (`settings.AutoReview` + `settings.ReviewerSeat`), balasan kursi ditinjau kursi peninjau sebelum tampil; teks asli tersimpan (`message.OriginalText`).
 - **Lampiran dokumen (RAG)**: unggah dokumen per ruang (multipart, maks 5 MB; PDF diekstrak via `pdftotext` bila tersedia), dipecah menjadi chunk 1200/200 karakter, dan 3 chunk paling relevan disisipkan ke prompt kursi. Tiap potongan berlabel `[nama-dokumen#nomor]` agar kursi bisa menyitasi sumbernya; balasan menyimpan sumber yang terverifikasi (sitasi tertulis yang cocok dengan potongan yang disisipkan, atau kutipan kata per kata) sebagai chip yang bisa diklik untuk melihat potongannya. API: `POST/GET/DELETE /api/rooms/{id}/documents`, `GET /api/rooms/{id}/documents/{docId}` (detail potongan), `GET /api/rooms/{id}/documents/search?q=` (potongan berskor).
 - **Ringkasan harian terjadwal**: ringkasan ruang dikirim tiap hari pada jam yang diatur (`DailySummaryEnabled/Time/Channel`, zona WIB) ke inbox aplikasi, webhook, atau Telegram.

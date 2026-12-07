@@ -80,7 +80,6 @@ Backend memeriksa file setiap 750 ms. Selama menunggu, chat menampilkan indikato
 | POST | `/api/message/{id}/rate` | Beri rating 👍/👎 pada balasan kursi |
 | POST/GET/DELETE | `/api/rooms/{id}/documents` | Unggah/daftar/hapus dokumen RAG per ruang (multipart, maks 5 MB) |
 | GET | `/api/roles` | Daftar preset peran kursi |
-| POST | `/api/abtest` (+ `/pick`) | Uji A/B dua model/kursi; pilih pemenang |
 | GET/POST | `/api/ollama/detect` / `/api/ollama/add` | Deteksi server Ollama lokal/LAN; tambahkan sebagai provider |
 | GET | `/api/export?message=…` | Ekspor satu diskusi (format: html/json/md/pdf; tanpa `message` = ekspor per topik/ruang dengan filter pencarian) |
 | POST | `/api/git/push` | Push HEAD proyek ke origin dari panel Git (persetujuan pemilik) |

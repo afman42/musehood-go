@@ -33,7 +33,6 @@
     onTags,
     onExport,
     onRate,
-    onPickAB,
   }: {
     container?: HTMLElement;
     current: State | undefined;
@@ -63,7 +62,6 @@
     onTags: (message: Message, tags: string[]) => void;
     onExport: (message: Message) => void;
     onRate: (message: Message, clicked: number) => void;
-    onPickAB: (message: Message) => void;
   } = $props();
 
   const day = new Intl.DateTimeFormat('id-ID');
@@ -122,23 +120,15 @@
         onTags={(tags) => onTags(message, tags)}
         onExport={() => onExport(message)}
         onRate={(clicked) => onRate(message, clicked)}
-        onPickAB={() => onPickAB(message)}
       />
     {/snippet}
     {#each current.messages as message, index (message.id)}
       {@const date = new Date(message.createdAt)}
       {@const prev = current.messages[index - 1]}
-      {@const next = current.messages[index + 1]}
       {#if index === 0 || day.format(date) !== day.format(new Date(current.messages[index - 1].createdAt))}
         <div class="date-divider"><span>{day.format(date) === day.format(new Date()) ? 'Hari ini' : fullDay.format(date)}</span></div>
       {/if}
-      {#if message.abLabel === 'B' && prev?.abGroup && prev.abGroup === message.abGroup}
-        <!-- sudah dirender berdampingan dengan model A -->
-      {:else if message.abLabel === 'A' && next?.abGroup === message.abGroup && next.abLabel === 'B'}
-        <div class="ab-pair">{@render bubble(message)}{@render bubble(next)}</div>
-      {:else}
-        {@render bubble(message)}
-      {/if}
+      {@render bubble(message)}
     {/each}
     {#each localMessages as local (local.id)}
       <article class="message local-message" data-message-id={local.id}>

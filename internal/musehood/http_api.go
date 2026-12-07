@@ -25,7 +25,7 @@ func (a *App) api(w http.ResponseWriter, r *http.Request) (int, json.RawMessage,
 			return 0, nil, problem(405, "Metode tidak diizinkan untuk endpoint ini.")
 		}
 		want = r.Method
-	case "/api/settings", "/api/message", "/api/test-connection", "/api/test-model", "/api/clear", "/api/upload-avatar", "/api/upload-image", "/api/upload-file", "/api/seats", "/api/login", "/api/logout", "/api/lock", "/api/pin", "/api/totp/setup", "/api/totp/enable", "/api/totp/disable", "/api/skills/install", "/api/update/apply", "/api/external-token/regenerate", "/api/external/message", "/api/abtest", "/api/ollama/detect", "/api/ollama/add", "/api/review", "/api/commit-workflow", "/api/autoresearch", "/api/git/stage", "/api/git/commit", "/api/git/push", "/api/debug/launch", "/api/debug/breakpoint", "/api/debug/breakpoint/remove", "/api/debug/breakpoint/toggle", "/api/debug/step", "/api/debug/evaluate", "/api/debug/watch", "/api/debug/watch/remove", "/api/debug/stop":
+	case "/api/settings", "/api/message", "/api/test-connection", "/api/test-model", "/api/clear", "/api/upload-avatar", "/api/upload-image", "/api/upload-file", "/api/seats", "/api/login", "/api/logout", "/api/lock", "/api/pin", "/api/totp/setup", "/api/totp/enable", "/api/totp/disable", "/api/skills/install", "/api/update/apply", "/api/external-token/regenerate", "/api/external/message", "/api/ollama/detect", "/api/ollama/add", "/api/review", "/api/commit-workflow", "/api/autoresearch", "/api/git/stage", "/api/git/commit", "/api/git/push", "/api/debug/launch", "/api/debug/breakpoint", "/api/debug/breakpoint/remove", "/api/debug/breakpoint/toggle", "/api/debug/step", "/api/debug/evaluate", "/api/debug/watch", "/api/debug/watch/remove", "/api/debug/stop":
 		want = http.MethodPost
 	default:
 		if strings.HasPrefix(path, "/api/queue/muse/") && !strings.Contains(strings.TrimPrefix(path, "/api/queue/muse/"), "/") {
@@ -96,14 +96,6 @@ func (a *App) api(w http.ResponseWriter, r *http.Request) (int, json.RawMessage,
 			} else if len(parts) == 2 && parts[1] == "health" && r.Method == http.MethodPost {
 				want = http.MethodPost
 			} else if len(parts) == 2 && parts[1] == "latency-test" && r.Method == http.MethodPost {
-				want = http.MethodPost
-			} else {
-				return 0, nil, problem(404, "Endpoint API tidak ditemukan.")
-			}
-		} else if strings.HasPrefix(path, "/api/abtest/") {
-			rest := strings.TrimPrefix(path, "/api/abtest/")
-			parts := strings.Split(rest, "/")
-			if len(parts) == 2 && parts[1] == "pick" && r.Method == http.MethodPost {
 				want = http.MethodPost
 			} else {
 				return 0, nil, problem(404, "Endpoint API tidak ditemukan.")
@@ -195,23 +187,6 @@ func (a *App) api(w http.ResponseWriter, r *http.Request) (int, json.RawMessage,
 	case "/api/roles":
 		return a.respondLocked(200, func() (any, error) {
 			return map[string]any{"roles": builtinRoles}, nil
-		})
-	case "/api/abtest":
-		var body struct {
-			Text   string `json:"text"`
-			ModelA string `json:"modelA"`
-			ModelB string `json:"modelB"`
-			RoomID string `json:"roomId"`
-		}
-		if err := readObject(w, r, &body); err != nil {
-			return 0, nil, err
-		}
-		return a.respondLocked(202, func() (any, error) {
-			group, ids, err := a.startABTestLocked(body.Text, body.ModelA, body.ModelB, body.RoomID)
-			if err != nil {
-				return nil, err
-			}
-			return map[string]any{"group": group, "messages": ids}, nil
 		})
 	case "/api/ollama/detect":
 		var body struct {
@@ -542,19 +517,6 @@ func (a *App) api(w http.ResponseWriter, r *http.Request) (int, json.RawMessage,
 			return created, nil
 		})
 	default:
-		if strings.HasPrefix(path, "/api/abtest/") {
-			rest := strings.TrimPrefix(path, "/api/abtest/")
-			parts := strings.Split(rest, "/")
-			if len(parts) == 2 && parts[1] == "pick" {
-				var body struct {
-					MessageID string `json:"messageId"`
-				}
-				if err := readObject(w, r, &body); err != nil {
-					return 0, nil, err
-				}
-				return a.respondLocked(200, func() (any, error) { return a.pickABWinnerLocked(parts[0], body.MessageID) })
-			}
-		}
 		if strings.HasPrefix(path, "/api/scheduled/") {
 			id := strings.TrimPrefix(path, "/api/scheduled/")
 			if r.Method == http.MethodDelete {

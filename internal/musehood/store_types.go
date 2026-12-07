@@ -424,12 +424,6 @@ type message struct {
 	// Model adalah nama model yang menghasilkan balasan ini (diisi untuk
 	// balasan gateway dan uji A/B, fitur 23).
 	Model string `json:"model,omitempty"`
-	// ABGroup/ABLabel/ABWinner menandai pasangan uji A/B model
-	// (fitur 23): dua pesan berbagi ABGroup, label "A"/"B", dan pemenang
-	// pilihan pemilik.
-	ABGroup  string `json:"abGroup,omitempty"`
-	ABLabel  string `json:"abLabel,omitempty"`
-	ABWinner bool   `json:"abWinner,omitempty"`
 	// OriginalText menyimpan teks asli balasan sebelum koreksi otomatis
 	// kursi peninjau (fitur 25); hanya diisi bila koreksi mengubah teks.
 	OriginalText string `json:"originalText,omitempty"`

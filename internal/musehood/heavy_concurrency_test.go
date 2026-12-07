@@ -274,22 +274,6 @@ func TestHeavyDocumentsCap(t *testing.T) {
 	}
 }
 
-func TestHeavyABTestTwoSides(t *testing.T) {
-	f := setup(t, nil)
-	// A/B dua sisi bersamaan: keduanya completed.
-	out := f.api("POST", "/api/abtest", object{"text": "pilih", "modelA": "plain", "modelB": "sse"}, 202)
-	group := out["group"].(string)
-	f.wait(func(s object) bool {
-		done := 0
-		for _, m := range messages(s) {
-			if m["abGroup"] == group && m["status"] == "completed" {
-				done++
-			}
-		}
-		return done == 2
-	})
-}
-
 func TestHeavyLongMessageAndUnicode(t *testing.T) {
 	f := setup(t, nil)
 	long := "@Plamo " + strings.Repeat("kata ", 3998) + "akhir" // total tepat 20.000 karakter

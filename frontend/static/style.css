@@ -465,14 +465,8 @@ html.dark .settings-form fieldset input:not([type=checkbox]),html.dark .settings
 .offline-banner{background:#fdf3d8;color:#7a5b00;border:1px solid #e8d48a;border-radius:10px;padding:8px 12px;margin:8px 12px 0;font-size:12px}
 html.dark .offline-banner{background:#3a3317;color:#f0d98a;border-color:#6b5f2a}
 html.dark .slash-hints{background:#26332b;border-color:#3a4a3f}
-.ab-pair{display:grid;grid-template-columns:1fr 1fr;gap:10px;align-items:start}
-@media (max-width:720px){.ab-pair{grid-template-columns:1fr}}
-.ab-pair .message{min-width:0}
-.ab-label{display:inline-block;padding:1px 8px;border-radius:999px;font-size:11px;font-weight:600;background:#e8e4ff;color:#4b3bb8}
-html.dark .ab-label{background:#2c2650;color:#c4bbff}
 .chain-label{display:inline-block;padding:1px 8px;border-radius:999px;font-size:11px;font-weight:600;background:#e3f5e9;color:#146c2e}
 html.dark .chain-label{background:#12351f;color:#7ee2a0}
-.ab-pick{margin-left:8px;padding:2px 10px;font-size:12px}
 .rating-bar{display:flex;gap:6px;align-items:center;margin-top:6px}
 .rating-button{background:none;border:1px solid transparent;border-radius:999px;padding:2px 8px;min-height:28px;cursor:pointer;font-size:13px;opacity:.55}@media(hover:hover) and (pointer:fine){.rating-button:hover{opacity:1}}
 .rating-button.active{opacity:1;border-color:var(--border,#d7dde5);background:rgba(124,92,255,.12)}

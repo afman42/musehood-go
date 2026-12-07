@@ -668,17 +668,6 @@ export function createChat(hooks: ChatHooks = {}) {
     await optimistic(`/api/message/${message.id}/rate`, { rating }, () => patchMessageLocal(message.id, { rating }));
   }
 
-  async function startABTest(text: string, modelA: string, modelB: string) {
-    await mutate('/api/abtest', { text, modelA, modelB, roomId: current?.activeRoomId ?? '' });
-  }
-
-  async function pickABWinner(group: string, messageId: string) {
-    await optimistic(`/api/abtest/${group}/pick`, { messageId }, () => {
-      if (!current) return;
-      current = { ...current, messages: current.messages.map(m => m.abGroup === group ? { ...m, abWinner: m.id === messageId } : m) };
-    });
-  }
-
   async function listDocuments(roomId: string): Promise<RoomDocument[]> {
     const out = await api<{ documents: RoomDocument[] }>(`/api/rooms/${roomId}/documents`);
     return out.documents ?? [];
@@ -764,8 +753,6 @@ export function createChat(hooks: ChatHooks = {}) {
     decideApproval,
     answerQuestion,
     rateMessage,
-    startABTest,
-    pickABWinner,
     listDocuments,
     uploadDocument,
     deleteDocument,

@@ -35,7 +35,6 @@
   import type MentionDialogType from '../../lib/MentionDialog.svelte';
   import type SeatInfoDialogType from '../../lib/SeatInfoDialog.svelte';
   import type ScheduleDialogType from '../../lib/ScheduleDialog.svelte';
-  import type ABTestDialogType from '../../lib/ABTestDialog.svelte';
   import type ShortcutHelpDialogType from '../../lib/ShortcutHelpDialog.svelte';
   import type RoomDialogType from '../../lib/RoomDialog.svelte';
   import type DocumentChunksDialogType from '../../lib/DocumentChunksDialog.svelte';
@@ -49,7 +48,6 @@
   let mentionDialog = $state<ReturnType<typeof MentionDialogType>>();
   let seatInfoDialog = $state<ReturnType<typeof SeatInfoDialogType>>();
   let scheduleDialog = $state<ReturnType<typeof ScheduleDialogType>>();
-  let abDialog = $state<ReturnType<typeof ABTestDialogType>>();
   let shortcutHelp = $state<ReturnType<typeof ShortcutHelpDialogType>>();
   let roomDialog = $state<ReturnType<typeof RoomDialogType>>();
   let docChunksDialog = $state<ReturnType<typeof DocumentChunksDialogType>>();
@@ -61,7 +59,6 @@
   let MentionDialog = $state.raw<typeof MentionDialogType | undefined>(undefined);
   let SeatInfoDialog = $state.raw<typeof SeatInfoDialogType | undefined>(undefined);
   let ScheduleDialog = $state.raw<typeof ScheduleDialogType | undefined>(undefined);
-  let ABTestDialog = $state.raw<typeof ABTestDialogType | undefined>(undefined);
   let ShortcutHelpDialog = $state.raw<typeof ShortcutHelpDialogType | undefined>(undefined);
   let RoomDialog = $state.raw<typeof RoomDialogType | undefined>(undefined);
   let DocumentChunksDialog = $state.raw<typeof DocumentChunksDialogType | undefined>(undefined);
@@ -94,12 +91,6 @@
     await openLazyDialog(dialogLoading, 'Jadwal',
       async () => { ScheduleDialog ??= (await import('../../lib/ScheduleDialog.svelte')).default; },
       () => { scheduleDialog?.open(draft.text); });
-  }
-
-  async function openABTest() {
-    await openLazyDialog(dialogLoading, 'Uji A/B',
-      async () => { ABTestDialog ??= (await import('../../lib/ABTestDialog.svelte')).default; },
-      () => { abDialog?.open(); });
   }
 
   async function openShortcutHelp() {
@@ -373,25 +364,8 @@
     }
   }
 
-  async function startABTest(question: string, modelA: string, modelB: string) {
-    try {
-      forceScroll = true;
-      await chat.startABTest(question, modelA, modelB);
-      chat.notify('Uji A/B dimulai — dua jawaban sedang dibuat.');
-    } catch (error) {
-      chat.notify(errorText(error), true);
-      throw error;
-    }
-  }
-
   async function rateMessage(message: Message, clicked: number) {
     await run(() => chat.rateMessage(message, nextRating(message.rating ?? 0, clicked)));
-  }
-
-  async function pickAB(message: Message) {
-    const group = message.abGroup;
-    if (!group) return;
-    await run(() => chat.pickABWinner(group, message.id));
   }
 
   async function toggleReact(message: Message, emoji: string) {
@@ -518,8 +492,7 @@
     onBranch={branchMessage}
     onTags={setTags}
     onExport={exportDiscussion}
-    onRate={rateMessage}
-    onPickAB={pickAB} />
+    onRate={rateMessage} />
   {#if current?.pendingApprovals?.length}
     <ApprovalBanner approvals={current.pendingApprovals} onDecide={(id, approved) => chat.decideApproval(id, approved).catch(e => chat.notify(errorText(e), true))} />
   {/if}
@@ -534,8 +507,7 @@
     onImagePrompt={() => composer?.setText(imagePromptText(draft.text))}
     onUploadImage={() => imageInput.click()} onUploadFile={() => fileInput.click()}
     onCancelReply={() => replyTo = undefined} onCancelImage={() => uploads.pendingImage = ''} onCancelFile={() => uploads.pendingFile = null}
-    onSchedule={() => void openSchedule()}
-    onABTest={() => void openABTest()} />
+    onSchedule={() => void openSchedule()} />
 </main>
 {/if}
 
@@ -555,9 +527,6 @@
 {/if}
 {#if RoomDialog}
   <RoomDialog bind:this={roomDialog} seats={current?.seats ?? []} notice={chat.notice} onCreate={createRoom} />
-{/if}
-{#if ABTestDialog}
-  <ABTestDialog bind:this={abDialog} current={chat.current} notice={chat.notice} onStart={startABTest} />
 {/if}
 {#if ShortcutHelpDialog}
   <ShortcutHelpDialog bind:this={shortcutHelp} />
