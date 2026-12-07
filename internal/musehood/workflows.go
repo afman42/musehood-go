@@ -6,15 +6,12 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
-	"regexp"
 	"slices"
-	"strconv"
 	"strings"
 	"time"
 )
 
-// --- Workflow (fitur omp 12): review, commit workflow, goal/plan/vibe,
-// autoresearch ---
+// --- Workflow (fitur omp 12): review, commit workflow, goal/plan/vibe
 //
 // Batas jujur: review memakai alur diskusi ruang biasa (kursi meninjau
 // diff, integrator merangkum); commit workflow mengusulkan grup commit
@@ -23,8 +20,7 @@ import (
 // persisten ke system prompt; plan mode ditegakkan di dispatch tool;
 // vibe mode adalah flag + instruksi direktur untuk kursi integrator
 // (memakai spawn_subagent/hub yang sudah ada — bukan runtime pekerja
-// persisten baru); autoresearch menjalankan skrip benchmark N iterasi
-// di sandbox pada branch autoresearch/* tanpa reset destruktif.
+// persisten baru).
 
 // roomModePrompt menyusun tambahan system prompt untuk goal/plan/vibe.
 func roomModePrompt(r *room, s seat, cfg settings) string {
@@ -192,92 +188,8 @@ func executeCommitGroups(ctx context.Context, dir string, groups []commitGroup) 
 	return done, nil
 }
 
-// --- Autoresearch ---
-
-type autoresearchInput struct {
-	Project    string `json:"project"`
-	Script     string `json:"script"`
-	Iterations int    `json:"iterations"`
-}
-
-type autoresearchResult struct {
-	Iteration int     `json:"iteration"`
-	OK        bool    `json:"ok"`
-	Duration  float64 `json:"durationSec"`
-	Metric    string  `json:"metric,omitempty"`
-	Output    string  `json:"output"`
-}
-
-var autoresearchNumber = regexp.MustCompile(`-?\d+(\.\d+)?`)
-
-// runAutoresearch menjalankan skrip benchmark di sandbox proyek pada
-// branch autoresearch/* dan melaporkan tiap iterasi + yang terbaik
-// (metrik = angka terakhir di keluaran; tanpa angka: sukses tercepat).
-// Tidak ada reset destruktif otomatis.
-func (a *App) runAutoresearch(ctx context.Context, input autoresearchInput) (any, error) {
-	project := strings.TrimSpace(input.Project)
-	script := strings.TrimSpace(input.Script)
-	if project == "" || script == "" {
-		return nil, problem(400, "Isi project dan script.")
-	}
-	iterations := input.Iterations
-	if iterations < 1 {
-		iterations = 3
-	}
-	if iterations > 10 {
-		iterations = 10
-	}
-	dir, err := a.ensureProject(project)
-	if err != nil {
-		return nil, problem(400, err.Error())
-	}
-	branch := "autoresearch/" + time.Now().Format("20060102-150405")
-	branchNote := ""
-	if out, err := exec.CommandContext(ctx, "git", append(append([]string{"-C", dir}, gitHardeningArgs()...), "checkout", "-b", branch)...).CombinedOutput(); err != nil {
-		branchNote = "branch tidak dibuat: " + strings.TrimSpace(string(out))
-		branch = ""
-	}
-	results := make([]autoresearchResult, 0, iterations)
-	for i := 1; i <= iterations; i++ {
-		start := time.Now()
-		out, runErr := a.execInProject(ctx, dir, []string{"sh", "-c", script}, 120, nil)
-		duration := time.Since(start).Seconds()
-		metric := ""
-		if numbers := autoresearchNumber.FindAllString(out, -1); len(numbers) > 0 {
-			metric = numbers[len(numbers)-1]
-		}
-		results = append(results, autoresearchResult{
-			Iteration: i, OK: runErr == nil, Duration: duration,
-			Metric: metric, Output: tailLines(strings.TrimSpace(out), 10),
-		})
-	}
-	best := -1
-	bestMetric := 0.0
-	for i, res := range results {
-		if !res.OK {
-			continue
-		}
-		if res.Metric != "" {
-			if value, err := strconv.ParseFloat(res.Metric, 64); err == nil {
-				if best < 0 || value > bestMetric {
-					best, bestMetric = i, value
-				}
-				continue
-			}
-		}
-		if best < 0 || res.Duration < results[best].Duration {
-			best = i
-		}
-	}
-	return map[string]any{
-		"branch": branch, "branchNote": branchNote,
-		"results": results, "bestIteration": best + 1,
-		"note": "Tanpa reset destruktif: branch dan perubahan dibiarkan apa adanya untuk ditinjau pemilik.",
-	}, nil
-}
-
 // ensureProjectGitignore memastikan folder cache sandbox tidak ikut
-// status git (dipakai autoresearch/commit workflow).
+// status git (dipakai commit workflow).
 func ensureProjectGitignore(dir string) {
 	path := filepath.Join(dir, ".gitignore")
 	existing, _ := os.ReadFile(path)

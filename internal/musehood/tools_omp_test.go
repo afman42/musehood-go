@@ -678,13 +678,6 @@ func TestOmpWorkflows(t *testing.T) {
 		t.Fatalf("commit-workflow approve = %v", resp)
 	}
 
-	// Autoresearch: 2 iterasi skrip sederhana.
-	resp = f.api("POST", "/api/autoresearch", map[string]any{"project": "wf-uji", "script": "echo 5", "iterations": 2}, 200)
-	results, _ := resp["results"].([]any)
-	if len(results) != 2 {
-		t.Fatalf("autoresearch results = %v", resp)
-	}
-
 	// Review: membuat pekerjaan di ruang.
 	resp = f.api("POST", "/api/review", map[string]any{"project": "wf-uji", "roomId": defaultRoomID}, 202)
 	if resp["jobId"] == nil {

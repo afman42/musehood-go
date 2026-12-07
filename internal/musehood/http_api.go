@@ -25,7 +25,7 @@ func (a *App) api(w http.ResponseWriter, r *http.Request) (int, json.RawMessage,
 			return 0, nil, problem(405, "Metode tidak diizinkan untuk endpoint ini.")
 		}
 		want = r.Method
-	case "/api/settings", "/api/message", "/api/test-connection", "/api/test-model", "/api/clear", "/api/upload-avatar", "/api/upload-image", "/api/upload-file", "/api/seats", "/api/login", "/api/logout", "/api/lock", "/api/pin", "/api/totp/setup", "/api/totp/enable", "/api/totp/disable", "/api/skills/install", "/api/update/apply", "/api/external-token/regenerate", "/api/external/message", "/api/review", "/api/commit-workflow", "/api/autoresearch", "/api/git/stage", "/api/git/commit", "/api/git/push", "/api/debug/launch", "/api/debug/breakpoint", "/api/debug/breakpoint/remove", "/api/debug/breakpoint/toggle", "/api/debug/step", "/api/debug/evaluate", "/api/debug/watch", "/api/debug/watch/remove", "/api/debug/stop":
+	case "/api/settings", "/api/message", "/api/test-connection", "/api/test-model", "/api/clear", "/api/upload-avatar", "/api/upload-image", "/api/upload-file", "/api/seats", "/api/login", "/api/logout", "/api/lock", "/api/pin", "/api/totp/setup", "/api/totp/enable", "/api/totp/disable", "/api/skills/install", "/api/update/apply", "/api/external-token/regenerate", "/api/external/message", "/api/review", "/api/commit-workflow", "/api/git/stage", "/api/git/commit", "/api/git/push", "/api/debug/launch", "/api/debug/breakpoint", "/api/debug/breakpoint/remove", "/api/debug/breakpoint/toggle", "/api/debug/step", "/api/debug/evaluate", "/api/debug/watch", "/api/debug/watch/remove", "/api/debug/stop":
 		want = http.MethodPost
 	default:
 		if strings.HasPrefix(path, "/api/queue/muse/") && !strings.Contains(strings.TrimPrefix(path, "/api/queue/muse/"), "/") {
@@ -281,16 +281,6 @@ func (a *App) api(w http.ResponseWriter, r *http.Request) (int, json.RawMessage,
 		return a.respondLocked(200, func() (any, error) {
 			return map[string]any{"committed": done}, nil
 		})
-	case "/api/autoresearch":
-		var input autoresearchInput
-		if err := readObject(w, r, &input); err != nil {
-			return 0, nil, err
-		}
-		result, err := a.runAutoresearch(r.Context(), input)
-		if err != nil {
-			return 0, nil, err
-		}
-		return a.respondLocked(200, func() (any, error) { return result, nil })
 	case "/api/memories":
 		return a.respondLocked(200, func() (any, error) {
 			memories := a.data.Memories

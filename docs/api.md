@@ -98,7 +98,6 @@ Backend memeriksa file setiap 750 ms. Selama menunggu, chat menampilkan indikato
 | GET/DELETE | `/api/memories` + `/api/memories/{id}` | Daftar/hapus memori durable bersama |
 | POST | `/api/review` | `{project}` — buat job tinjauan diff proyek; hasil tampil sebagai pesan kursi |
 | POST | `/api/commit-workflow` | `{project}` — usulkan grup commit konvensional; kirim ulang dengan `approve:true` untuk commit |
-| POST | `/api/autoresearch` | `{project, script, iterations}` — benchmark sandbox N iterasi (maks 10) di branch `autoresearch/*`, metrik tercatat per iterasi |
 | POST | `/api/rooms/{id}/checkpoint` + `/rewind` | `{label}` — tandai titik di ruang; `{checkpointId}` — potong pesan sesudah checkpoint |
 | POST/DELETE | `/api/rooms/{id}/todos` (+ `/{todoId}/status`) | Kelola todo ruang: buat `{text}`; ubah status `{status}`; hapus todo |
 | GET | `/exports/<nama>.zip` | Unduh hasil `export_project` |

@@ -301,17 +301,12 @@ Rantai: `todo_add` → `checkpoint` → `spawn_subagent` → `hub_message` → `
 2. Panggil `POST /api/commit-workflow` dengan `{"project":"latihan"}` — aplikasi mengusulkan grup commit konvensional per scope.
 3. Bila usulannya cocok, kirim ulang dengan `{"project":"latihan","approve":true}` untuk menjalankan commit. Push tetap terpisah: minta kursi memakai `github_push` (berpersetujuan).
 
-**(e) Autoresearch**
-
-Panggil `POST /api/autoresearch` dengan `{"project":"latihan","script":"bench.sh","iterations":5}` — skrip benchmark dijalankan di sandbox proyek 5 iterasi (maks 10) pada branch `autoresearch/*`; metrik tiap iterasi = angka terakhir di output, tercatat dan dilaporkan. Tidak ada reset destruktif otomatis dan kode tidak diubah otomatis.
-
 ## 7. Workflow API
 
 | Metode | Endpoint | Payload | Keterangan |
 | --- | --- | --- | --- |
 | POST | `/api/review` | `{"project":"<nama>"}` | Buat job tinjauan diff proyek; hasil tampil sebagai pesan kursi di ruang aktif |
 | POST | `/api/commit-workflow` | `{"project":"<nama>"}` lalu `{"project":"<nama>","approve":true}` | Usulkan grup commit konvensional; kirim ulang dengan `approve:true` untuk commit (push terpisah via `github_push`) |
-| POST | `/api/autoresearch` | `{"project":"<nama>","script":"<skrip>","iterations":<1-10>}` | Benchmark sandbox N iterasi di branch `autoresearch/*`, metrik tercatat per iterasi |
 | POST | `/api/rooms/{id}` | `{"goal":"…"}` / `{"planMode":true}` / `{"vibeMode":true}` | Atur goal/plan/vibe mode ruang (juga tersedia di panel kerja ruang) |
 | POST | `/api/rooms/{id}/checkpoint` + `/rewind` | `{"label":"…"}` / `{"checkpointId":"…"}` | Buat checkpoint; potong pesan sesudah checkpoint |
 | POST | `/api/rooms/{id}/todos` (+ `/{todoId}/status`, DELETE `/{todoId}`) | `{"text":"…"}` / `{"status":"done"}` | Kelola todo ruang dari pemilik |
@@ -328,7 +323,6 @@ Panggil `POST /api/autoresearch` dengan `{"project":"latihan","script":"bench.sh
 - **Browser**: `browser_snapshot` adalah teks DOM ringkas (judul + teks terlihat), bukan pohon aksesibilitas penuh. Tidak ada Lighthouse. Tool browser butuh Chromium terpasang (dicari dari env `MUSEHOOD_CHROMIUM`/`CHROME_BIN`, PATH, lalu cache Playwright). Bila egress hanya lewat proxy berkredensial (env `HTTPS_PROXY`/`HTTP_PROXY` ber-userinfo), tool browser memakai **proxy penerus lokal** bawaan aplikasi yang menambahkan kredensial proxy ke proxy egress (Chromium menolak URL proxy ber-userinfo); screenshot dan render DOM mengutamakan jalur CDP dengan fallback CLI sekali jalan.
 - **LSP/debug**: nyata untuk Go (`gopls`/`dlv`). Bahasa lain butuh language server/debug adapter terpasang + diatur di `settings.lspServers` — tanpa itu tool memberi pesan instalasi, tidak mengarang hasil. Debug: satu sesi per ruang.
 - **Vibe mode**: flag + instruksi direktur untuk kursi integrator, bukan runtime pekerja persisten baru.
-- **Autoresearch**: mencatat metrik per iterasi; tidak mengubah kode otomatis dan tanpa reset destruktif.
 - **MCP**: dua transport (lokal stdio dan remote streamable HTTP), tanpa sampling/roots/OAuth, dan server lokal **tidak ter-sandbox** — berjalan sebagai user aplikasi. Daftar tool di-cache 60 detik.
 - **Eval**: state per (ruang+kursi+bahasa); mati bila service restart (sesi baru otomatis dibuat).
 - **Binary eksternal tidak ikut rilis**: `ast-grep`, `gopls`, `dlv`, `govulncheck`, `tesseract`, `espeak-ng`, `pdftotext`, dan Chromium tidak termasuk dalam binary rilis — pasang di mesin yang menjalankan aplikasi (mis. `apt install tesseract-ocr espeak-ng poppler-utils`). Tanpa binary itu, tool terkait memberi pesan instalasi bahasa Indonesia. Di VM pengembangan, binary-binary itu terpasang di `/home` dan **hilang bila VM diganti** — degradasi anggun dengan pesan instalasi yang jelas.

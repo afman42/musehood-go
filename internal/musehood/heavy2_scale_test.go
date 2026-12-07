@@ -2,7 +2,7 @@ package musehood
 
 // Tes berat ronde 2 — skala & beban (28 Nov 2026): memori durable 500
 // FIFO, todo 100/ruang, checkpoint 50/ruang, 200 ruang dengan
-// goal/todo/checkpoint, autoresearch 10 iterasi, review diff besar,
+// goal/todo/checkpoint, review diff besar,
 // execute Code Mode 20 panggilan RPC, MCP berulang dengan cache 60 dtk,
 // dan benchmark jalur panas omp.
 
@@ -292,9 +292,9 @@ func TestHeavy2Rooms200WithWorkState(t *testing.T) {
 	}
 }
 
-// TestHeavy2Autoresearch10AndLargeReview: autoresearch 10 iterasi
-// penuh dan review atas diff besar (terpotong rapi di jalur proyek).
-func TestHeavy2Autoresearch10AndLargeReview(t *testing.T) {
+// TestHeavy2LargeReview: review atas diff besar
+// (terpotong rapi di jalur proyek).
+func TestHeavy2LargeReview(t *testing.T) {
 	f := setup(t, nil)
 	dir, err := f.app.ensureProject("skala-wf")
 	if err != nil {
@@ -311,18 +311,6 @@ func TestHeavy2Autoresearch10AndLargeReview(t *testing.T) {
 	ompWriteProjectFile(t, f, "skala-wf", "main.go", "package main\n\nfunc main() {}\n")
 	git("add", ".")
 	git("commit", "-m", "awal")
-
-	resp := f.api("POST", "/api/autoresearch", map[string]any{"project": "skala-wf", "script": "echo 7", "iterations": 10}, 200)
-	results, _ := resp["results"].([]any)
-	if len(results) != 10 {
-		t.Fatalf("autoresearch 10 iterasi: results = %v", resp)
-	}
-	for i, item := range results {
-		res, _ := item.(map[string]any)
-		if res["ok"] != true || res["metric"] != "7" {
-			t.Fatalf("iterasi %d = %v", i, res)
-		}
-	}
 
 	// Diff proyek besar: projectDiff memotong di 12000 karakter.
 	var big strings.Builder
@@ -343,7 +331,7 @@ func TestHeavy2Autoresearch10AndLargeReview(t *testing.T) {
 	// Review lewat API dengan diff besar eksplisit: job dibuat dengan
 	// prompt yang memuat diff terpotong (penyelesaian job melibatkan
 	// antrean kursi Muse sehingga tidak ditunggu di sini).
-	resp = f.api("POST", "/api/review", map[string]any{"diff": diff, "roomId": defaultRoomID}, 202)
+	resp := f.api("POST", "/api/review", map[string]any{"diff": diff, "roomId": defaultRoomID}, 202)
 	if resp["jobId"] == nil {
 		t.Fatalf("review diff besar = %v", resp)
 	}
