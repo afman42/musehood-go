@@ -14,7 +14,7 @@ import { fileURLToPath } from 'node:url';
 import { mockGateway, fixtureKey, pixel } from './mock-gateway.mjs';
 
 const repo = dirname(dirname(fileURLToPath(import.meta.url)));
-const binary = join(repo, 'musehood-go');
+const binary = join(repo, 'dist', 'dev', 'musehood-go');
 const APP_PORT = 3198;
 const MOCK_PORT = 3199;
 const APP = `http://127.0.0.1:${APP_PORT}`;

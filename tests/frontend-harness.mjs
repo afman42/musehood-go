@@ -11,7 +11,7 @@ import { fileURLToPath } from 'node:url';
 import { fixtureKey, mockGateway } from './mock-gateway.mjs';
 
 const repo = dirname(dirname(fileURLToPath(import.meta.url)));
-export const binaryPath = join(repo, 'musehood-go');
+export const binaryPath = join(repo, 'dist', 'dev', 'musehood-go');
 
 export function makeReporter(title) {
   let passed = 0;

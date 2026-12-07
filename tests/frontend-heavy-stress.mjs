@@ -24,7 +24,7 @@ async function freePortLocal() {
 }
 
 async function spawnOn(dir, port) {
-  const child = spawn(join(repo, 'musehood-go'), [], {
+  const child = spawn(join(repo, 'dist', 'dev', 'musehood-go'), [], {
     cwd: dir,
     env: { ...process.env, DATA_DIR: join(dir, 'runtime'), PORT: String(port), HOME: join(dir, 'home') },
   });

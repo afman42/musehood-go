@@ -14,4 +14,7 @@ export GOMAXPROCS="${GOMAXPROCS:-2}"
     npm ci --no-audit --no-fund
     npm run build
 )
-go build -ldflags "-X main.version=${VERSION:-dev}" -o musehood-go .
+mkdir -p dist/dev
+# Build dev ke dist/dev, bukan ke ./musehood-go: path itu milik binary
+# produksi yang dipakai service (musehood-go-v<versi> di root repo).
+go build -ldflags "-X main.version=${VERSION:-dev}" -o dist/dev/musehood-go .

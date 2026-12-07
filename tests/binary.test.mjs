@@ -8,7 +8,7 @@ import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { test } from 'node:test';
 import { fixtureKey as secret, mockGateway, original401, pixel } from './mock-gateway.mjs';
-const binary = fileURLToPath(new URL('../musehood-go', import.meta.url));
+const binary = fileURLToPath(new URL('../dist/dev/musehood-go', import.meta.url));
 
 async function eventually(fn, deadline = Date.now() + 8000) {
   let last;

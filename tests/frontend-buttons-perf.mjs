@@ -14,7 +14,7 @@ import { makeReporter, startGateway, configureMockProvider } from './frontend-ha
 import { fixtureKey } from './mock-gateway.mjs';
 
 const repo = dirname(dirname(fileURLToPath(import.meta.url)));
-const BINARY = join(repo, 'musehood-go');
+const BINARY = join(repo, 'dist', 'dev', 'musehood-go');
 const report = makeReporter('FRONTEND BUTTONS PERF');
 
 async function freePort() {
