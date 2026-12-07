@@ -5,6 +5,11 @@
 # Does NOT touch the old 9Router/Hermes/bridge stack.
 set -u
 
+# Versi binary produksi yang diharapkan di /healthz. Alarm bila
+# healthz menjawab versi lain (mis. "dev" dari build dev yang
+# tertukar dengan binary produksi).
+EXPECTED_VERSION="v1.12.23"
+
 declare -A SRC=(
   [musehood-go.service]=/home/hatch/workspace/musehood-go/musehood-go.service
   [lhr-tunnel.service]=/home/hatch/workspace/musehood-go/lhr-tunnel.service
@@ -44,4 +49,19 @@ for unit in "${!SRC[@]}"; do
     echo "ok $svc (already active)"
   fi
 done
+
+# Periksa /healthz musehood-go: status ok dan versi sama dengan yang
+# diharapkan. Diam bila sehat; alarm (stderr + exit bukan 0) bila
+# healthz tidak menjawab atau versinya beda.
+if systemctl is-active --quiet musehood-go; then
+  healthz="$(curl -s --noproxy '*' --max-time 5 http://127.0.0.1:3001/healthz 2>/dev/null || true)"
+  version="$(printf '%s' "$healthz" | grep -o '"version":"[^"]*"' | head -1 | cut -d'"' -f4)"
+  if [ -z "$version" ]; then
+    echo "ALARM healthz musehood-go tidak menjawab: $healthz" >&2
+    failed=1
+  elif [ "$version" != "$EXPECTED_VERSION" ]; then
+    echo "ALARM healthz musehood-go versi $version, diharapkan $EXPECTED_VERSION" >&2
+    failed=1
+  fi
+fi
 exit "$failed"
