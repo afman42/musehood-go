@@ -36,7 +36,9 @@ Contoh unit generik siap salin: [`deploy/musehood-go.service`](../deploy/musehoo
 
 Unit di `/etc/systemd/system` hilang bila VM diganti, sedangkan direktori home bertahan. Skrip `restore-units.sh` di root repo memulihkan unit dari salinan di repo: skrip menyalin unit yang belum ada, menjalankan `systemctl daemon-reload`, lalu menyalakan service yang belum aktif. Skrip bersifat idempotent — aman dijalankan kapan saja; unit yang sudah ada dan aktif dibiarkan.
 
-Pola yang dipakai di instalasi pemilik: pemeriksaan berkala tiap 5 menit menjalankan `restore-units.sh`, lalu memverifikasi `GET /healthz` menjawab status ok dan bot Telegram menjawab `getMe`. Bot Telegram tergabung dalam binary yang sama, jadi memulihkan service `musehood-go` juga memulihkan bot. Pemeriksaan diam bila semua sehat; laporan hanya keluar bila ada unit yang dipulihkan atau perbaikan gagal.
+Pola yang dipakai di instalasi pemilik: pemeriksaan berkala tiap 5 menit menjalankan `restore-units.sh`, lalu memverifikasi `GET /healthz` menjawab status ok dan bot Telegram menjawab `getMe`. Bot Telegram tergabung dalam binary yang sama, jadi memulihkan service `musehood-go` juga memulihkan bot. Pemeriksaan diam bila semua sehat; laporan hanya keluar bila ada unit yang dipulihkan atau perbaikan gagal. `restore-units.sh` juga memeriksa `version` di `/healthz` sama dengan versi yang diharapkan (`EXPECTED_VERSION` di skrip, kini v1.12.23) dan alarm bila bukan — mis. `dev` dari build dev yang tertukar.
+
+Binary produksi di VM adalah salinan berversi `musehood-go-v1.12.23` di root repo (salinan `dist/linux-amd64/musehood-go`), dan `ExecStart` di `musehood-go.service` menunjuk ke sana. Build dev (`./build.sh`) dan tes E2E menulis/membaca `dist/dev/musehood-go`, bukan path produksi, jadi build dev tidak lagi bisa menimpa binary yang dipakai service. Cadangan binary lama diarsipkan di `~/workspace/musehood-go-backups/`.
 
 Instalasi pemilik berjalan di dua tempat dengan binary yang sama: VM pengembangan (port 3001) dan VPS yang melayani publik di **https://just-wrapper.my.id** — di VPS, nginx mendengarkan HTTPS di port internal 3001 (mode satu port, lihat bagian HTTPS di bawah) dan mem-proxy ke aplikasi di port 3002. Rilis v1.12.23 live di keduanya (5 Des 2026). Log server ditulis terstruktur lewat `log/slog` (handler teks ke stderr: `time=... level=... msg=... kunci=nilai`), terbaca di `journalctl` dan bisa diproses mesin.
 
@@ -47,17 +49,17 @@ Gunakan Go **1.27.4** dan Node.js **24** untuk build pada VM ini.
 ```sh
 cd ~/workspace/musehood-go
 ./build.sh
-./musehood-go
+./dist/dev/musehood-go
 ```
 
-Buka **http://127.0.0.1:3001**. Skrip memasang dependensi npm, membuat `frontend/build/`, lalu menjalankan `go build` dengan `GOPROXY=off`, `GOFLAGS=-mod=mod`, dan `GOTOOLCHAIN=local`. Node.js dipakai untuk build dan tes browser. Saat dijalankan, binary membawa HTML, JavaScript, CSS, dan avatar bawaannya sendiri.
+Buka **http://127.0.0.1:3001**. Skrip memasang dependensi npm, membuat `frontend/build/`, lalu menjalankan `go build` dengan `GOPROXY=off`, `GOFLAGS=-mod=mod`, dan `GOTOOLCHAIN=local`. Node.js dipakai untuk build dan tes browser. Saat dijalankan, binary membawa HTML, JavaScript, CSS, dan avatar bawaannya sendiri. Build dev masuk ke `dist/dev/musehood-go`, bukan ke root repo: binary produksi yang dipakai service adalah `musehood-go-v<versi>` di root repo dan tidak boleh ditimpa build dev.
 
 ### Flag CLI
 
 ```sh
-./musehood-go -host 127.0.0.1 -port 3001 -data-dir /path/data -trusted-hosts chat.example.org
-./musehood-go -version   # tampilkan versi
-./musehood-go -h         # bantuan
+./dist/dev/musehood-go -host 127.0.0.1 -port 3001 -data-dir /path/data -trusted-hosts chat.example.org
+./dist/dev/musehood-go -version   # tampilkan versi
+./dist/dev/musehood-go -h         # bantuan
 ```
 
 | Flag | Bawaan | Env | Keterangan |

@@ -95,8 +95,12 @@ build ulang.
   `//go:embed all:frontend/build` di `main.go`.
 - `frontend/.svelte-kit/` — hasil `svelte-kit sync`.
 - `dist/` — hasil build rilis multi-arch.
-- Binary `musehood-go` dan cadangan `musehood-go.bak-*` — hasil
-  `go build`.
+- Binary dev `dist/dev/musehood-go` — hasil `go build` dari
+  `build.sh`, dipakai tes E2E.
+- Binary produksi `musehood-go-v<versi>` di root repo — salinan
+  `dist/linux-amd64/musehood-go` yang dipakai service; jangan
+  ditimpa build dev atau tes. Cadangan lama ada di
+  `~/workspace/musehood-go-backups/`.
 
 Urutan build: build frontend dulu, baru `go build`. Binary yang
 dibangun tanpa `frontend/build` segar akan menyajikan UI lama.
