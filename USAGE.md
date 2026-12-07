@@ -56,7 +56,7 @@ Semua ada di **Pengaturan grup** (ikon gir). Panel Pengaturan dimuat saat pertam
 | **Aturan awalan shell** | Pengaturan → panel Tool & memori (`settings.shellRules`) | Satu baris per aturan: `awalan=allow\|prompt\|deny` (mis. `git status=allow`, `rm=deny`). Deny menang; awalan terpanjang menang. Allow hanya melewati persetujuan untuk perintah sederhana non-berbahaya; tanpa aturan cocok, shell selalu minta persetujuan. |
 | **Verifikasi lintas-kursi** | Pengaturan → panel Tool & memori (`settings.crossVerifyEnabled`, `settings.verifierSeat`) | Bawaan aktif: tugas kode diverifikasi kursi pemeriksa terpisah (putusan OK/GAGAL dicatat di rollout + catatan balasan). Pilih kursi pemeriksa, atau kosongkan untuk otomatis (kursi peninjau/integrator). Tanpa pemeriksa yang bisa dipakai, verifikasi kursi penulis berlaku dengan catatan jujur. |
 | **Rollout balasan** | Kartu pesan (ringkasan rollout) + `GET /api/rollout?messageId=` / `GET /api/rollouts` | Catatan persisten per balasan: putaran tool, file diubah, pemulihan, verifikasi, alasan berhenti, dan teks replay urutan kejadian. |
-| **Katalog on-demand** | Pengaturan → panel Tool & memori (`settings.onDemandTools`) | Bila aktif, system prompt kursi hanya memuat deskripsi penuh tool inti + daftar nama tool lain; kursi memakai tool `tool_info` untuk membaca deskripsi tool yang dibutuhkan. Hemat token untuk katalog 119 tool. |
+| **Katalog on-demand** | Pengaturan → panel Tool & memori (`settings.onDemandTools`) | Bila aktif, system prompt kursi hanya memuat deskripsi penuh tool inti + daftar nama tool lain; kursi memakai tool `tool_info` untuk membaca deskripsi tool yang dibutuhkan. Hemat token untuk katalog 112 tool. |
 | **Memori durable** | Pengaturan → panel Tool & memori (`settings.memoryEnabled`) | Toggle memori bersama antar-kursi (`memory_recall`/`memory_retain`/`memory_reflect`/`memory_edit`, maks 500 entri). Daftar memori dapat dilihat dan dihapus dari panel yang sama. |
 | **Tool untuk kursi gateway** | Pengaturan (saklar utama) | Mengendalikan semua tool kursi (bawaan aktif). Toggle terpisah **Tool coding (run_code & run_shell)** mengendalikan eksekusi kode/shell di sandbox. |
 | **Skill per kursi** | Pengaturan → Skill aktif | Pilih skill (`SKILL.md`) dari folder lokal, `~/.agents/skills/` (skills.sh), atau `~/.claude/skills/`; badan skill disisipkan ke system prompt kursi. Saklar utama **Skill kursi** mengaktifkan/menonaktifkan semuanya. |
@@ -85,9 +85,9 @@ Aksi yang meminta persetujuan:
 | --- | --- | --- |
 | `run_code` / `eval` dengan pola berbahaya terdeteksi (`os.system`, subprocess, akses jaringan, baca path absolut, `rm -rf`, loop tak berujung, dll.) | `code` | Deteksi berbasis pola, bukan jaminan. Kode yang tidak terdeteksi pola berjalan langsung di sandbox. Dalam mode cadangan (bubblewrap tidak tersedia), **semua** `run_code`/`eval`/`execute`/`run_server` meminta persetujuan. |
 | Semua `run_shell` | `shell` | Selalu persetujuan, di sandbox yang sama dengan `run_code`. |
-| `delete_file`, `worktree_remove` dengan `force`, restore snapshot proyek | `delete` | |
+| `delete_file`, restore snapshot proyek | `delete` | |
 | `http_post` (tool bawaan maupun tool kustom tipe `http_post`) | `http` | URL + isi JSON ditampilkan pada banner. |
-| `git_commit`, `github_push`, `git_stash pop`, `git_branch checkout` saat working tree kotor, impor proyek yang menimpa proyek lama | `git` | `github_push` memakai token dari Pengaturan (via env git, tidak pernah di argv/URL). |
+| `github_push`, impor proyek yang menimpa proyek lama | `git` | `github_push` memakai token dari Pengaturan (via env git, tidak pernah di argv/URL). |
 | `ast_edit` dengan argumen `apply`, `lsp_rename` | `edit` | `ast_edit` tanpa `apply` hanya pratinjau diff; sesudah disetujui, snapshot proyek dibuat otomatis sebelum perubahan. |
 | Panggilan tool MCP (`mcp_<server>_<tool>`) | `mcp` | Tool eksternal dapat melakukan apa saja; server tidak ter-sandbox. Pengecualian: tool yang ditandai server `readOnlyHint: true` dan tidak destruktif (annotations MCP) jalan tanpa persetujuan. |
 | Tool dengan kebijakan `prompt` | `tool` | Dari `settings.toolPolicies`. |
@@ -98,7 +98,7 @@ Sandbox kode: `run_code`, `run_shell`, `eval`, dan `execute` berjalan di bubblew
 
 **Mode cadangan (tanpa bubblewrap):** bila server tidak bisa membuat user namespace (mis. sebagian VPS/container), Musehood Go mendeteksinya otomatis dan menjalankan kode langsung tanpa isolasi bubblewrap — batas waktu/direktori/env tetap sama, tetapi `run_code`/`eval`/`execute`/`run_server` **selalu meminta persetujuanmu** dan hasil tool diberi catatan bahwa sandbox tidak tersedia. Statusnya terlihat di `GET /api/tools` (field `sandbox`). Cara mengaktifkan sandbox penuh di VPS: lihat [docs/deployment.md](docs/deployment.md#sandbox-kode-bubblewrap--mode-cadangan).
 
-## 5. Katalog tool (119 tool bawaan)
+## 5. Katalog tool (112 tool bawaan)
 
 Semua tool tunduk pada saklar tool utama, allowlist per kursi dan per ruang, serta kebijakan per tool. Tool proyek bekerja pada proyek bernama di `projects/<nama>/` — awali argumen dengan baris `project:<nama>` (tanpa itu dipakai proyek `default`); path selalu relatif dan tidak boleh keluar dari folder proyek.
 
@@ -138,18 +138,6 @@ Semua tool tunduk pada saklar tool utama, allowlist per kursi dan per ruang, ser
 | `zip_files` / `unzip_file` | Kompres file sandbox ke zip (maks 50 MB); ekstrak zip rata anti zip-slip (maks 100 entri/50 MB) | daftar file / nama zip |
 | `file_hash` | SHA-256 sebuah file | `catatan.txt` |
 | `csv_json` | Konversi CSV ↔ JSON (baris pertama CSV = nama kolom) | isi CSV/JSON |
-
-### Git & worktree
-
-| Tool | Kegunaan | Contoh argumen |
-| --- | --- | --- |
-| `git` | Perintah git baca-saja di sandbox (status/diff/log/show/branch/remote) | `status` |
-| `git_commit` | `git add -A` + commit di folder proyek — **persetujuan pemilik** | `project:latihan` + pesan |
-| `git_branch` | Branch proyek: `list`/`create <nama>`/`checkout <nama>` (checkout kotor = persetujuan) | `create fitur-x` |
-| `git_stash` | Stash proyek: `push`/`pop`/`list` (pop = persetujuan) | `push` |
-| `worktree_create` | `git worktree add` di `projects/<proyek>-wt/<nama>`, branch `wt-<nama>` (proyek harus punya ≥1 commit) | `project:latihan` + nama |
-| `worktree_list` | Daftar worktree proyek (path + branch) | `project:latihan` |
-| `worktree_remove` | Hapus worktree proyek; `force` = persetujuan pemilik | nama worktree |
 
 ### Eksekusi kode
 
@@ -279,9 +267,9 @@ Prompt berikut siap disalin ke composer (ganti nama proyek/tugas sesuai kebutuha
 
 **(a) Coding end-to-end**
 
-> @Plamo buat proyek Go bernama "latihan", tulis fungsi `Tambah(a, b int) int` beserta tesnya, jalankan tesnya, perbaiki bila gagal, lalu commit dengan pesan "feat: fungsi Tambah".
+> @Plamo buat proyek Go bernama "latihan", tulis fungsi `Tambah(a, b int) int` beserta tesnya, jalankan tesnya, dan perbaiki bila gagal.
 
-Kursi akan menjalankan rantai `create_project` → `write_file`/`edit_file` → `run_tests` → (perbaiki) → `git_commit` (menunggu persetujuanmu di banner).
+Kursi akan menjalankan rantai `create_project` → `write_file`/`edit_file` → `run_tests` → (perbaiki). Commit dilakukan dari Panel Git (Kerja ruang → Buka panel Git) dengan persetujuanmu.
 
 **(b) Riset web → memori**
 
@@ -335,6 +323,6 @@ Rantai: `todo_add` → `checkpoint` → `spawn_subagent` → `hub_message` → `
 - [README.md](README.md) — ringkasan, fitur utama, mulai cepat
 - [docs/deployment.md](docs/deployment.md) — instalasi, build, flag CLI, akses domain/IP + port, penyimpanan, Docker
 - [docs/configuration.md](docs/configuration.md) — kursi AI, konfigurasi gateway, statistik pemakaian
-- [docs/features.md](docs/features.md) — fitur percakapan/ruang, referensi lengkap 119 tool
+- [docs/features.md](docs/features.md) — fitur percakapan/ruang, referensi lengkap 112 tool
 - [docs/api.md](docs/api.md) — protokol pekerja Muse dan referensi endpoint HTTP
 - [TESTS.md](TESTS.md) — cakupan pengujian (636 fungsi tes Go `internal/musehood` + 5 `main`, termasuk 8 skenario agen gabungan)
