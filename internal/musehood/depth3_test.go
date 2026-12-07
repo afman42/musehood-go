@@ -47,41 +47,6 @@ func (f fixture) rawRequest(method, path string, body io.Reader, contentType str
 	return res.StatusCode, res.Header, raw
 }
 
-func TestRoomParticipants(t *testing.T) {
-	f := setup(t, nil)
-	roomID := f.state()["activeRoomId"].(string)
-	f.api("POST", "/api/rooms/"+roomID+"/participants", object{"name": "Budi"}, 200)
-	f.api("POST", "/api/rooms/"+roomID+"/participants", object{"name": "budi"}, 400)  // duplikat case-insensitive
-	f.api("POST", "/api/rooms/"+roomID+"/participants", object{"name": "Arman"}, 400) // nama pemilik
-	f.api("POST", "/api/rooms/"+roomID+"/participants", object{"name": "  "}, 400)    // kosong
-	f.api("POST", "/api/rooms/tidak-ada/participants", object{"name": "Sari"}, 404)
-	room := roomByID(f.state(), roomID)
-	participants, _ := room["participants"].([]any)
-	if len(participants) != 1 || participants[0] != "Budi" {
-		t.Fatal(room)
-	}
-	// Pesan atas nama peserta tersimpan dengan Author.
-	f.api("POST", "/api/message", object{"text": "@M01 halo dari Budi", "author": "budi"}, 202)
-	msgs := f.finish(2)
-	if msgs[0]["author"] != "Budi" {
-		t.Fatal(msgs[0])
-	}
-	// Pengirim bukan peserta ditolak.
-	f.api("POST", "/api/message", object{"text": "@M01 halo", "author": "Orang Asing"}, 400)
-	// Hapus peserta.
-	f.api("POST", "/api/rooms/"+roomID+"/participants/remove", object{"name": "Budi"}, 200)
-	f.api("POST", "/api/rooms/"+roomID+"/participants/remove", object{"name": "Budi"}, 404)
-	room = roomByID(f.state(), roomID)
-	if participants, _ := room["participants"].([]any); len(participants) != 0 {
-		t.Fatal(room)
-	}
-	// Batas 10 peserta.
-	for i := 0; i < 10; i++ {
-		f.api("POST", "/api/rooms/"+roomID+"/participants", object{"name": "Tamu" + string(rune('A'+i))}, 200)
-	}
-	f.api("POST", "/api/rooms/"+roomID+"/participants", object{"name": "TamuK"}, 400)
-}
-
 func TestRolePresets(t *testing.T) {
 	f := setup(t, nil)
 	out := f.api("GET", "/api/roles", nil, 200)

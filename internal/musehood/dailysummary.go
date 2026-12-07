@@ -85,9 +85,6 @@ func (a *App) dailySummaryMaterialLocked(date string) (material, fallback string
 		for _, m := range todays[start:] {
 			name := a.data.Owner.Name
 			if m.AuthorType == "owner" {
-				if m.Author != "" {
-					name = m.Author
-				}
 			} else if s := a.data.findSeat(m.Seat); s != nil {
 				name = s.Name
 			} else if m.Seat != "" {

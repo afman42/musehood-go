@@ -301,7 +301,7 @@ func (a *App) telegramRunScheduleLocked(id string) string {
 		if s.ID != id {
 			continue
 		}
-		j, err := a.submitLocked(s.Text, "", "", nil, s.RoomID, "", false)
+		j, err := a.submitLocked(s.Text, "", "", nil, s.RoomID, false)
 		if err != nil {
 			return "Gagal menjalankan: " + err.Error()
 		}
@@ -570,7 +570,7 @@ func (a *App) telegramRunAttachment(plan *telegramAttachmentPlan) {
 		a.data.findSeat(plan.seatCode) != nil {
 		submitText = "@" + plan.seatCode + " " + submitText
 	}
-	j, err := a.submitLocked(submitText, "", "", att, plan.roomID, "", false)
+	j, err := a.submitLocked(submitText, "", "", att, plan.roomID, false)
 	if err != nil {
 		a.mu.Unlock()
 		fail("Lampiran gagal dikirim ke kursi: " + err.Error())

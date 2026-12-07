@@ -11,7 +11,6 @@ function input(overrides = {}) {
     pendingImage: '',
     pendingFile: null,
     replyToId: undefined,
-    author: '',
     ...overrides,
   };
 }
@@ -47,7 +46,7 @@ test('planSend: teks diawali / dikirim apa adanya', () => {
   assert.deepEqual(unknown, { kind: 'send', payload: { text: '/tidakkenal sesuatu' } });
 });
 
-test('planSend: payload membawa replyTo/author hanya bila terisi', () => {
-  const plan = planSend(input({ replyToId: 'm1', author: 'Muse' }));
-  assert.deepEqual(plan.payload, { text: 'halo semua', replyTo: 'm1', author: 'Muse' });
+test('planSend: payload membawa replyTo hanya bila terisi', () => {
+  const plan = planSend(input({ replyToId: 'm1' }));
+  assert.deepEqual(plan.payload, { text: 'halo semua', replyTo: 'm1' });
 });

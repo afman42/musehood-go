@@ -78,7 +78,6 @@ Backend memeriksa file setiap 750 ms. Selama menunggu, chat menampilkan indikato
 | POST | `/api/rooms/{id}/archive` | Arsipkan/pulihkan ruang |
 | POST | `/api/message/{id}/rerun` / `/fork` / `/branch` / `/tags` | Ulangi dari pesan pemilik; fork ke ruang baru; cabang; tag pesan |
 | POST | `/api/message/{id}/rate` | Beri rating 👍/👎 pada balasan kursi |
-| POST/DELETE | `/api/rooms/{id}/participants` (+ `/remove`) | Kelola peserta ruang multi-pengguna |
 | POST/GET/DELETE | `/api/rooms/{id}/documents` | Unggah/daftar/hapus dokumen RAG per ruang (multipart, maks 5 MB) |
 | GET | `/api/roles` | Daftar preset peran kursi |
 | POST | `/api/abtest` (+ `/pick`) | Uji A/B dua model/kursi; pilih pemenang |

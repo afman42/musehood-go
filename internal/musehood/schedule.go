@@ -399,7 +399,7 @@ func (a *App) runSchedulesLocked() {
 			continue
 		}
 		// Jatuh tempo: kirim sebagai pesan pemilik di ruangnya.
-		if _, err := a.submitLocked(s.Text, "", "", nil, s.RoomID, "", false); err != nil {
+		if _, err := a.submitLocked(s.Text, "", "", nil, s.RoomID, false); err != nil {
 			a.logEvent(eventLogEntry{
 				Kind: "schedule", OK: boolPtr(false),
 				Summary: "jadwal gagal terkirim: " + truncateRunes(s.Text, 200),

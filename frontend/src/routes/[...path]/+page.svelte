@@ -173,7 +173,6 @@
   let editText = $state('');
   let reactFor = $state('');
   // Nama pengirim terpilih (fitur 21): '' = pemilik.
-  let author = $state('');
   // Pesan lokal (hasil /bantu) yang tidak dikirim ke server (fitur 34).
   let localMessages = $state<Array<{ id: string; text: string }>>([]);
 
@@ -251,7 +250,6 @@
       pendingImage: uploads.pendingImage,
       pendingFile: uploads.pendingFile,
       replyToId: replyTo?.id,
-      author,
     });
     if (plan.kind === 'ignore') return;
     submitting = true;
@@ -531,8 +529,6 @@
   <Composer bind:this={composer} bind:text={draft.text} {submitting} {asking} uploadingImage={uploads.uploadingImage} uploadingFile={uploads.uploadingFile} uploadProgress={uploads.progress}
     {replyTo} replyAuthorName={replyTo ? authorName(replyTo) : ''} pendingImage={uploads.pendingImage} pendingFile={uploads.pendingFile}
    
-    participants={current?.rooms.find((room) => room.id === current.activeRoomId)?.participants ?? []}
-    ownerName={current?.owner.name ?? ''} bind:author
     onSend={send}
     onOpenMention={() => { if (current) void openMention(); }}
     onImagePrompt={() => composer?.setText(imagePromptText(draft.text))}

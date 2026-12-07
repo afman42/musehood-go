@@ -50,7 +50,7 @@ func (a *App) api(w http.ResponseWriter, r *http.Request) (int, json.RawMessage,
 					w.Header().Set("Allow", "POST, DELETE")
 					return 0, nil, problem(405, "Metode tidak diizinkan untuk endpoint ini.")
 				}
-			} else if len(parts) == 2 && (parts[1] == "activate" || parts[1] == "summarize" || parts[1] == "archive" || parts[1] == "branch" || parts[1] == "participants" || parts[1] == "checkpoint" || parts[1] == "rewind" || parts[1] == "todos") && r.Method == http.MethodPost {
+			} else if len(parts) == 2 && (parts[1] == "activate" || parts[1] == "summarize" || parts[1] == "archive" || parts[1] == "branch" || parts[1] == "checkpoint" || parts[1] == "rewind" || parts[1] == "todos") && r.Method == http.MethodPost {
 				want = http.MethodPost
 			} else if len(parts) == 3 && parts[1] == "todos" && r.Method == http.MethodDelete {
 				want = http.MethodDelete
@@ -60,8 +60,6 @@ func (a *App) api(w http.ResponseWriter, r *http.Request) (int, json.RawMessage,
 				want = r.Method
 			} else if len(parts) == 3 && parts[1] == "documents" && r.Method == http.MethodGet {
 				want = http.MethodGet
-			} else if len(parts) == 3 && parts[1] == "participants" && parts[2] == "remove" && r.Method == http.MethodPost {
-				want = http.MethodPost
 			} else if len(parts) == 4 && parts[1] == "documents" && parts[3] == "delete" && r.Method == http.MethodPost {
 				want = http.MethodPost
 			} else {
@@ -484,7 +482,6 @@ func (a *App) api(w http.ResponseWriter, r *http.Request) (int, json.RawMessage,
 			ImageURL   string      `json:"imageUrl"`
 			Attachment *attachment `json:"attachment"`
 			RoomID     string      `json:"roomId"`
-			Author     string      `json:"author"`
 		}
 		if err := readObject(w, r, &body); err != nil {
 			return 0, nil, err
@@ -493,7 +490,7 @@ func (a *App) api(w http.ResponseWriter, r *http.Request) (int, json.RawMessage,
 		// antrean (di luar kunci: !cmd menjalankan proses).
 		body.Text = a.expandOwnerMessage(r.Context(), body.Text)
 		return a.respondLocked(202, func() (any, error) {
-			j, err := a.submitLocked(body.Text, body.ReplyTo, body.ImageURL, body.Attachment, body.RoomID, body.Author, false)
+			j, err := a.submitLocked(body.Text, body.ReplyTo, body.ImageURL, body.Attachment, body.RoomID, false)
 			if err != nil {
 				return nil, err
 			}
@@ -656,15 +653,6 @@ func (a *App) api(w http.ResponseWriter, r *http.Request) (int, json.RawMessage,
 				}
 				return a.respondLocked(200, func() (any, error) { return a.switchBranchLocked(parts[0], body.BranchID) })
 			}
-			if len(parts) == 2 && parts[1] == "participants" {
-				var body struct {
-					Name string `json:"name"`
-				}
-				if err := readObject(w, r, &body); err != nil {
-					return 0, nil, err
-				}
-				return a.respondLocked(200, func() (any, error) { return a.addParticipantLocked(parts[0], body.Name) })
-			}
 			if len(parts) == 2 && parts[1] == "checkpoint" {
 				var body struct {
 					Label string `json:"label"`
@@ -755,15 +743,6 @@ func (a *App) api(w http.ResponseWriter, r *http.Request) (int, json.RawMessage,
 					}
 					return map[string]bool{"ok": true}, a.saveLocked()
 				})
-			}
-			if len(parts) == 3 && parts[1] == "participants" && parts[2] == "remove" {
-				var body struct {
-					Name string `json:"name"`
-				}
-				if err := readObject(w, r, &body); err != nil {
-					return 0, nil, err
-				}
-				return a.respondLocked(200, func() (any, error) { return a.removeParticipantLocked(parts[0], body.Name) })
 			}
 			if len(parts) == 2 && parts[1] == "documents" {
 				if r.Method == http.MethodGet {

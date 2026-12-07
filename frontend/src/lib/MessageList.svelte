@@ -95,7 +95,7 @@
       {@const quoted = message.replyTo ? current.messages.find(m => m.id === message.replyTo) : undefined}
       <MessageBubble
         {message} {seat} seats={roomSeats} {own}
-        name={own ? (message.author || authorIdentity?.name || '') : (authorIdentity?.name ?? message.seat ?? '')}
+        name={own ? (authorIdentity?.name || '') : (authorIdentity?.name ?? message.seat ?? '')}
         avatar={authorIdentity?.avatar ?? '/avatars/group.svg'}
         {quoted}
         quotedAuthorName={quoted ? authorName(quoted) : ''}

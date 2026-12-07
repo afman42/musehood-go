@@ -100,7 +100,7 @@ func (a *App) reviewLocked(input reviewInput) (any, error) {
 		diff = d
 	}
 	prompt := "Tinjau diff berikut sebagai code review. Untuk tiap temuan: sebutkan berkas/baris, tingkat keparahan (kritis/sedang/rendah), dan saran perbaikan konkret. Integrator: rangkum temuan terprioritas di akhir.\n\n```diff\n" + diff + "\n```"
-	job, err := a.submitLocked(prompt, "", "", nil, input.RoomID, "", true)
+	job, err := a.submitLocked(prompt, "", "", nil, input.RoomID, true)
 	if err != nil {
 		return nil, err
 	}

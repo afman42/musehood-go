@@ -421,9 +421,6 @@ type message struct {
 	BranchID string `json:"branchId,omitempty"`
 	// Tags adalah label bebas pemilik pada pesan (fitur 17), maks 5.
 	Tags []string `json:"tags,omitempty"`
-	// Author adalah nama pengirim pesan pemilik (fitur 21, ruang
-	// bersama multi-pengguna). Kosong berarti pemilik utama.
-	Author string `json:"author,omitempty"`
 	// Model adalah nama model yang menghasilkan balasan ini (diisi untuk
 	// balasan gateway dan uji A/B, fitur 23).
 	Model string `json:"model,omitempty"`
@@ -538,9 +535,6 @@ type room struct {
 	// DisabledTools adalah tool yang dinonaktifkan khusus di ruang ini
 	// (fitur 25), digabung dengan disabledTools kursi.
 	DisabledTools []string `json:"disabledTools,omitempty"`
-	// Participants adalah nama tamu terdaftar di ruang ini (fitur 21,
-	// ruang bersama multi-pengguna), maks 10 nama unik.
-	Participants []string `json:"participants,omitempty"`
 	// SubagentOf adalah ID ruang induk bila ruang ini adalah ruang
 	// subagent (sesi anak dari tool spawn_subagent). Kosong = ruang
 	// biasa. Ruang subagent tidak boleh men-spawn subagent lagi.

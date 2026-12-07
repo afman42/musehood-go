@@ -82,11 +82,7 @@ func (a *App) roomViewsLocked() []map[string]any {
 		if order == nil {
 			order = []string{}
 		}
-		participants := r.Participants
-		if participants == nil {
-			participants = []string{}
-		}
-		views = append(views, map[string]any{"id": r.ID, "name": r.Name, "createdAt": r.CreatedAt, "seatCodes": codes, "seatOrder": order, "messageCount": count, "active": r.ID == a.data.ActiveRoomID, "pinned": r.Pinned, "archived": r.Archived, "summary": r.Summary, "summaryCount": r.SummaryCount, "activeBranch": r.activeBranch(), "branches": branches, "icon": r.Icon, "color": r.Color, "disabledTools": r.DisabledTools, "participants": participants, "todos": roomTodosView(r), "checkpoints": roomCheckpointsView(r), "goal": r.Goal, "planMode": r.PlanMode, "vibeMode": r.VibeMode})
+		views = append(views, map[string]any{"id": r.ID, "name": r.Name, "createdAt": r.CreatedAt, "seatCodes": codes, "seatOrder": order, "messageCount": count, "active": r.ID == a.data.ActiveRoomID, "pinned": r.Pinned, "archived": r.Archived, "summary": r.Summary, "summaryCount": r.SummaryCount, "activeBranch": r.activeBranch(), "branches": branches, "icon": r.Icon, "color": r.Color, "disabledTools": r.DisabledTools, "todos": roomTodosView(r), "checkpoints": roomCheckpointsView(r), "goal": r.Goal, "planMode": r.PlanMode, "vibeMode": r.VibeMode})
 	}
 	return views
 }

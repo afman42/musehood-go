@@ -414,7 +414,7 @@ func (a *App) telegramMessageLocked(msg *models.Message) func() {
 		a.data.findSeat(code) != nil {
 		submitText = "@" + code + " " + submitText
 	}
-	if j, err := a.submitLocked(submitText, "", "", nil, roomID, "", false); err != nil {
+	if j, err := a.submitLocked(submitText, "", "", nil, roomID, false); err != nil {
 		slog.Error("telegram: pesan masuk gagal diproses", "error", err)
 	} else if j != nil {
 		// Tampilkan indikator "mengetik…" selama kursi bekerja.

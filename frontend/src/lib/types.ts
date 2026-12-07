@@ -64,7 +64,7 @@ export type Message = {
   toolCalls?: ToolCallRecord[];
   rollout?: RolloutRecord;
   branchId?: string; tags?: string[];
-  author?: string; model?: string;
+  model?: string;
   abGroup?: string; abLabel?: string; abWinner?: boolean;
   chainId?: string; chainStep?: number;
   originalText?: string; rating?: number;
@@ -76,7 +76,7 @@ export type RoomBranch = { id: string; messageCount: number };
 export type RoomTodo = { id: string; text: string; status: string; createdAt: string; updatedAt?: string };
 export type RoomCheckpoint = { id: string; label: string; messageId: string; createdAt: string };
 export type DurableMemory = { id: string; text: string; tags?: string[]; seatCode?: string; createdAt: string };
-export type Room = { id: string; name: string; createdAt: string; seatCodes?: string[]; seatOrder?: string[]; messageCount?: number; pinned?: boolean; archived?: boolean; active?: boolean; activeBranch?: string; branches?: RoomBranch[]; icon?: string; color?: string; disabledTools?: string[]; participants?: string[]; subagentOf?: string; todos?: RoomTodo[]; checkpoints?: RoomCheckpoint[]; goal?: string; planMode?: boolean; vibeMode?: boolean };
+export type Room = { id: string; name: string; createdAt: string; seatCodes?: string[]; seatOrder?: string[]; messageCount?: number; pinned?: boolean; archived?: boolean; active?: boolean; activeBranch?: string; branches?: RoomBranch[]; icon?: string; color?: string; disabledTools?: string[]; subagentOf?: string; todos?: RoomTodo[]; checkpoints?: RoomCheckpoint[]; goal?: string; planMode?: boolean; vibeMode?: boolean };
 export type ProviderHealth = { ok: boolean; latencyMs: number; checkedAt: string; error?: string; circuit?: string };
 export type ToolLogEntry = { time: string; seatCode: string; seatName: string; room?: string; tool: string; arg?: string; ok: boolean; durationMs: number };
 export type EventLogEntry = { time: string; kind: string; level?: string; seatCode?: string; seatName?: string; room?: string; summary: string; ok?: boolean; durationMs?: number; detail?: Record<string, unknown> };

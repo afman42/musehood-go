@@ -83,27 +83,6 @@
     } catch (error) { notify(errorText(error), true); }
   }
 
-  // Peserta ruang (fitur 21).
-  let participantInputs = $state<Record<string, string>>({});
-
-  async function addParticipant(roomId: string) {
-    const name = (participantInputs[roomId] ?? '').trim();
-    if (!name) { notify('Nama peserta wajib diisi.', true); return; }
-    try {
-      await api(`/api/rooms/${roomId}/participants`, { name });
-      participantInputs = { ...participantInputs, [roomId]: '' };
-      await refresh();
-      notify(`Peserta ${name} ditambahkan.`);
-    } catch (error) { notify(errorText(error), true); }
-  }
-
-  async function removeParticipant(roomId: string, name: string) {
-    try {
-      await api(`/api/rooms/${roomId}/participants/remove`, { name });
-      await refresh();
-      notify(`Peserta ${name} dihapus.`);
-    } catch (error) { notify(errorText(error), true); }
-  }
 
   // Dokumen ruang (fitur 26).
   let documents = $state<Record<string, RoomDocument[]>>({});
@@ -209,19 +188,6 @@
             {/if}
           {/each}
           {#if room.seatOrder.length}<button class="text-button" type="button" onclick={() => room.seatOrder = []}>Reset urutan</button>{/if}
-        </div>
-      </div>
-      <div class="participants-editor">
-        <p class="field-hint">Peserta ruang (ruang bersama): orang lain yang bisa chat dengan namanya sendiri lewat pemilih pengirim di kotak pesan.</p>
-        <div class="seat-order-chips">
-          {#each roomState?.participants ?? [] as participant (participant)}
-            <button class="model-tag order-chip" type="button" title="Hapus peserta" onclick={() => removeParticipant(room.id, participant)}>{participant} ✕</button>
-          {/each}
-          {#if (roomState?.participants ?? []).length === 0}<span class="field-hint">Belum ada peserta</span>{/if}
-        </div>
-        <div class="participant-add">
-          <input aria-label={`Nama peserta baru ${room.id}`} maxlength="40" placeholder="Nama peserta" autocomplete="off" bind:value={participantInputs[room.id]}>
-          <button class="secondary-button" type="button" onclick={() => addParticipant(room.id)}>Tambah peserta</button>
         </div>
       </div>
       <div class="documents-editor">

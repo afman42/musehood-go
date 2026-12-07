@@ -157,9 +157,6 @@ func (a *App) exportChat(w http.ResponseWriter, r *http.Request) {
 		for _, m := range exported {
 			name := ownerName
 			if m.AuthorType == "owner" {
-				if m.Author != "" {
-					name = m.Author
-				}
 			} else if seatName, ok := seatNames[m.Seat]; ok {
 				name = seatName
 			} else if m.Seat != "" {

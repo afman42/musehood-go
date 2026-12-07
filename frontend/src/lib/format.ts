@@ -31,10 +31,10 @@ export function isImageAttachment(att: Attachment): boolean {
   return att.mime.startsWith('image/');
 }
 
-// Nama tampil pengirim pesan: nama peserta (atau pemilik) untuk pesan
+// Nama tampil pengirim pesan: nama pemilik untuk pesan
 // pemilik, nama kursi untuk pesan kursi.
 export function messageAuthorName(message: Message, ownerName: string, seats: Seat[]): string {
-  if (message.authorType === 'owner') return message.author || ownerName || '';
+  if (message.authorType === 'owner') return ownerName || '';
   return seats.find(s => s.code === message.seat)?.name ?? message.seat ?? '';
 }
 

@@ -10,7 +10,6 @@ export type SendPayload = {
   replyTo?: string;
   imageUrl?: string;
   attachment?: Attachment;
-  author?: string;
 };
 
 export type SendPlan = { kind: 'ignore' } | { kind: 'send'; payload: SendPayload };
@@ -21,7 +20,6 @@ export type SendInput = {
   pendingImage: string;
   pendingFile: Attachment | null;
   replyToId?: string;
-  author: string;
 };
 
 export function planSend(input: SendInput): SendPlan {
@@ -36,7 +34,6 @@ export function planSend(input: SendInput): SendPlan {
       ...(input.replyToId ? { replyTo: input.replyToId } : {}),
       ...(input.pendingImage ? { imageUrl: input.pendingImage } : {}),
       ...(input.pendingFile ? { attachment: input.pendingFile } : {}),
-      ...(input.author ? { author: input.author } : {}),
     },
   };
 }

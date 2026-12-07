@@ -228,7 +228,6 @@ Selain fitur inti di atas, aplikasi punya lapisan pendalaman (semua dapat diatur
 
 ### Pendalaman fitur gelombang 3 (v1.9.0)
 
-- **Ruang multi-pengguna**: tiap ruang punya daftar peserta (`room.Participants`); pesan mencatat pengirimnya (`message.Author`) dan composer menyediakan pemilih pengirim. API: `POST /api/rooms/{id}/participants` (+ `/remove`).
 - **Preset peran kursi**: 6 preset peran siap pakai (`seat.RolePreset`, `GET /api/roles`) yang mengisi peran + prompt kursi sekali klik.
 - **Uji A/B model**: satu prompt dijalankan ke dua model/kursi berdampingan (`POST /api/abtest`), pemilik memilih pemenang (`/pick`); hasil tercatat di statistik.
 - **Koreksi otomatis balasan**: bila diaktifkan (`settings.AutoReview` + `settings.ReviewerSeat`), balasan kursi ditinjau kursi peninjau sebelum tampil; teks asli tersimpan (`message.OriginalText`).

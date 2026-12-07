@@ -77,10 +77,9 @@ test('draft: storage yang melempar error diabaikan', () => {
   saveDraft('r1', 'halo'); // tidak boleh melempar
 });
 
-test('messageAuthorName: pemilik, peserta, kursi dikenal dan tidak', () => {
+test('messageAuthorName: pemilik, kursi dikenal dan tidak', () => {
   const seats = [{ code: 'M01', name: 'Plamo' }];
   assert.equal(messageAuthorName({ authorType: 'owner' }, 'Arman', seats), 'Arman');
-  assert.equal(messageAuthorName({ authorType: 'owner', author: 'Budi' }, 'Arman', seats), 'Budi');
   assert.equal(messageAuthorName({ authorType: 'owner' }, '', seats), '');
   assert.equal(messageAuthorName({ authorType: 'seat', seat: 'M01' }, 'Arman', seats), 'Plamo');
   assert.equal(messageAuthorName({ authorType: 'seat', seat: 'M99' }, 'Arman', seats), 'M99');

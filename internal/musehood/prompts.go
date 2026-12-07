@@ -121,11 +121,7 @@ func contextFor(d data, j *job) chatContext {
 		}
 		entry := contextMessage{Text: m.Text, Error: m.Error, ImageURL: m.ImageURL}
 		if m.AuthorType == "owner" {
-			// Pesan peserta ruang (fitur 21) memakai nama pengirimnya.
 			entry.Name = d.Owner.Name
-			if m.Author != "" {
-				entry.Name = m.Author
-			}
 			entry.Role = "Pemilik"
 		} else if s := d.findSeat(m.Seat); s != nil {
 			entry.Name = s.Name
@@ -207,15 +203,7 @@ func (a *App) gatewayMessages(s seat, d data, j *job) []gatewayMessage {
 		}
 		history = append(history, gatewayMessage{role, text.String()})
 	}
-	// Nama peminta: peserta ruang (fitur 21) bila pesan pemilik pekerjaan
-	// ini dikirim atas nama peserta, selain itu pemilik utama.
 	requester := d.Owner.Name
-	for _, m := range d.Messages {
-		if m.JobID == j.ID && m.AuthorType == "owner" && m.Author != "" {
-			requester = m.Author
-			break
-		}
-	}
 	history = append(history, gatewayMessage{"user", fmt.Sprintf("Permintaan %s: %s\nKontribusikan bagian sesuai peran %s berdasarkan konteks di atas.", requester, j.Prompt, s.Role)})
 	// Budget konteks (Book 1 bab 5): tegakkan sebelum kirim, bukan
 	// sesudah provider menolak karena overflow.

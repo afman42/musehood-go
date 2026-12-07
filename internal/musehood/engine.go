@@ -85,7 +85,7 @@ func (a *App) routeLocked(text string, r *room) (string, []step) {
 	}
 	return "chat", mentioned
 }
-func (a *App) submitLocked(text, replyTo, imageURL string, att *attachment, roomID, author string, progress bool) (*job, error) {
+func (a *App) submitLocked(text, replyTo, imageURL string, att *attachment, roomID string, progress bool) (*job, error) {
 	text = strings.TrimSpace(text)
 	if (text == "" && imageURL == "" && att == nil) || jsLength(text) > 20000 {
 		return nil, problem(400, "Pesan wajib berisi teks, gambar, atau lampiran, maksimal 20.000 karakter.")
@@ -102,12 +102,6 @@ func (a *App) submitLocked(text, replyTo, imageURL string, att *attachment, room
 	}
 	if r == nil {
 		return nil, problem(500, "Ruang bawaan tidak tersedia.")
-	}
-	// Nama pengirim (fitur 21): kosong = pemilik utama, selain itu harus
-	// peserta terdaftar di ruang ini.
-	authorName, err := a.resolveAuthorLocked(r, author)
-	if err != nil {
-		return nil, err
 	}
 	if replyTo != "" {
 		target := a.findMessageLocked(replyTo)
@@ -136,7 +130,7 @@ func (a *App) submitLocked(text, replyTo, imageURL string, att *attachment, room
 	j := &job{ID: uuid(), Prompt: text, Kind: kind, CreatedAt: now(), Status: "processing", Steps: steps, RoomID: r.ID, BranchID: r.activeBranch()}
 	previous := a.data
 	a.data.Jobs = append(a.data.Jobs, j)
-	a.data.Messages = append(a.data.Messages, &message{ID: uuid(), CreatedAt: now(), AuthorType: "owner", Author: authorName, JobID: j.ID, Text: text, Status: "completed", ReplyTo: replyTo, ImageURL: imageURL, Attachment: att, RoomID: r.ID, BranchID: r.activeBranch()})
+	a.data.Messages = append(a.data.Messages, &message{ID: uuid(), CreatedAt: now(), AuthorType: "owner", JobID: j.ID, Text: text, Status: "completed", ReplyTo: replyTo, ImageURL: imageURL, Attachment: att, RoomID: r.ID, BranchID: r.activeBranch()})
 	if err := a.saveLocked(); err != nil {
 		a.data = previous
 		return nil, err
@@ -150,7 +144,7 @@ func (a *App) submitLocked(text, replyTo, imageURL string, att *attachment, room
 	a.logEvent(eventLogEntry{
 		Kind: "message", Room: r.Name,
 		Summary: "pesan diterima: " + truncateRunes(text, 200),
-		Detail:  map[string]any{"author": authorName, "jobKind": kind, "steps": len(steps)},
+		Detail:  map[string]any{"jobKind": kind, "steps": len(steps)},
 	})
 	a.advanceLocked(j)
 	return j, nil
