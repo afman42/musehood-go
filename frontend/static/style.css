@@ -461,13 +461,10 @@ html.dark .skill-install{border-color:#334155}
 .settings-form .settings-actions{display:flex;gap:10px;flex-wrap:wrap;margin-top:13px}
 html.dark .settings-form fieldset input:not([type=checkbox]),html.dark .settings-form fieldset select,html.dark .settings-form fieldset textarea,html.dark .settings-form>label select,html.dark .settings-form>label textarea{background:#26332b;border-color:#3a4a3f;color:var(--ink)}
 
-/* Batch 3: banner offline, petunjuk /slash, uji A/B, rating, koreksi, rantai, peserta, dokumen, ollama */
+/* Batch 3: banner offline, uji A/B, rating, koreksi, rantai, peserta, dokumen, ollama */
 .offline-banner{background:#fdf3d8;color:#7a5b00;border:1px solid #e8d48a;border-radius:10px;padding:8px 12px;margin:8px 12px 0;font-size:12px}
 html.dark .offline-banner{background:#3a3317;color:#f0d98a;border-color:#6b5f2a}
-.slash-hints{display:flex;flex-direction:column;gap:4px;margin:0 12px 8px;padding:8px;border:1px solid var(--border,#d7dde5);border-radius:12px;background:var(--surface,#fff)}
 html.dark .slash-hints{background:#26332b;border-color:#3a4a3f}
-.slash-hint{display:flex;gap:10px;align-items:baseline;text-align:left;background:none;border:0;padding:6px 8px;border-radius:8px;cursor:pointer;color:inherit;font:inherit}@media(hover:hover) and (pointer:fine){.slash-hint:hover{background:rgba(124,92,255,.12)}}
-.slash-hint span{color:var(--muted,#667);font-size:12px}
 .ab-pair{display:grid;grid-template-columns:1fr 1fr;gap:10px;align-items:start}
 @media (max-width:720px){.ab-pair{grid-template-columns:1fr}}
 .ab-pair .message{min-width:0}

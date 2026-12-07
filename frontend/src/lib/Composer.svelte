@@ -3,7 +3,6 @@
   import { attachmentLabel, humanSize } from './format';
   import { keepMessageFocus } from './focus';
   import { t } from './i18n.svelte';
-  import { SLASH_COMMANDS } from './slash';
   import type { Attachment, DiscussionTemplate, Message } from './types';
 
   let {
@@ -110,18 +109,6 @@
     }
   }
 
-  // Petunjuk perintah /slash (fitur 34): tampil saat teks diawali "/" dan
-  // perintah belum selesai diketik (belum ada spasi).
-  const slashHints = $derived.by(() => {
-    const trimmed = text.trimStart();
-    if (!trimmed.startsWith('/') || trimmed.includes(' ') || trimmed.includes('\n')) return [];
-    const prefix = trimmed.slice(1).toLowerCase();
-    return SLASH_COMMANDS.filter((item) => item.name.startsWith(prefix));
-  });
-
-  function pickSlash(name: string) {
-    void setText(`/${name} `);
-  }
 </script>
 
 <footer class="composer-area" onpointerdown={keepMessageFocus}>
@@ -171,18 +158,9 @@
     <button id="uploadImageButton" class="action-chip" type="button" onclick={onUploadImage} disabled={uploadingImage}><svg viewBox="0 0 20 20" aria-hidden="true"><path d="M10 13V4m0 0L6.5 7.5M10 4l3.5 3.5M4 13v2.5h12V13"/></svg>{uploadingImage ? `Mengunggah… ${uploadProgress ?? 0}%` : 'Kirim Gambar'}</button>
     <button id="uploadFileButton" class="action-chip" type="button" onclick={onUploadFile} disabled={uploadingFile}><svg viewBox="0 0 20 20" aria-hidden="true"><path d="M10 3v8m0 0-3-3m3 3 3-3M4 15v2.5h12V15"/></svg>{uploadingFile ? `Mengunggah… ${uploadProgress ?? 0}%` : 'Lampirkan File'}</button>
   </div>
-  {#if slashHints.length}
-    <div class="slash-hints" role="listbox" aria-label="Perintah cepat">
-      {#each slashHints as item (item.name)}
-        <button class="slash-hint" type="button" role="option" aria-selected="false" onpointerdown={(event) => event.preventDefault()} onclick={() => pickSlash(item.name)}>
-          <strong>{item.usage}</strong><span>{item.hint}</span>
-        </button>
-      {/each}
-    </div>
-  {/if}
   <form bind:this={composer} id="composer" class="composer" onsubmit={onSend}>
     <textarea bind:this={input} bind:value={text} id="messageInput" rows="1" maxlength="20000" placeholder={t('composerPlaceholder')} aria-label="Pesan untuk grup" required={!pendingImage && !pendingFile} onkeydown={handleEnter} oninput={() => resizeInput()}></textarea>
     <button id="sendButton" class={['send-button', { sending: submitting }]} type="submit" aria-label={t('send')} title={t('send')} disabled={submitting} onpointerdown={(event) => event.preventDefault()}><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m4 4 17 8-17 8 3-8-3-8Z"/><path d="M7 12h13"/></svg>{#if submitting}<span class="send-label">{t('sending')} {sendSeconds} dtk</span>{/if}</button>
   </form>
-  <p class="composer-hint">Enter untuk kirim <span>·</span> Shift + Enter untuk baris baru <span>·</span> Ketik / untuk perintah cepat</p>
+  <p class="composer-hint">Enter untuk kirim <span>·</span> Shift + Enter untuk baris baru</p>
 </footer>

@@ -13,7 +13,6 @@
   import MessageList from '../../lib/MessageList.svelte';
   import Composer from '../../lib/Composer.svelte';
   import { shortcutAction, roomForShortcut, escapeTarget } from '../../lib/shortcuts';
-  import { SLASH_HELP_TEXT } from '../../lib/slash';
   import { planSend } from '../../lib/send';
   import { nextRating } from '../../lib/rating';
   import { isNearBottom, highlightMessage, waitForPaint } from '../../lib/scroll';
@@ -255,7 +254,7 @@
 
   async function send(event: SubmitEvent) {
     event.preventDefault();
-    // Keputusan kirim (penjaga, /slash, payload) ada di lib/send;
+    // Keputusan kirim (penjaga, payload) ada di lib/send;
     // halaman hanya menjalankan efek DOM-nya.
     const plan = planSend({
       text: draft.text,
@@ -265,22 +264,8 @@
       replyToId: replyTo?.id,
       selectedTemplate,
       author,
-      seats: current?.seats ?? [],
-      integratorSeatCode: current?.settings.integratorSeat,
     });
     if (plan.kind === 'ignore') return;
-    if (plan.kind === 'localHelp') {
-      localMessages = [...localMessages, { id: `local-${Date.now()}`, text: SLASH_HELP_TEXT }];
-      await composer?.setText('');
-      await tick();
-      messages?.scrollTo({ top: messages.scrollHeight, behavior: 'smooth' });
-      composer?.focus();
-      return;
-    }
-    if (plan.kind === 'needsArg') {
-      chat.notify(`Perintah /${plan.command} butuh teks sesudahnya. Ketik /bantu untuk daftar perintah.`, true);
-      return;
-    }
     submitting = true;
     try {
       forceScroll = true;

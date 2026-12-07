@@ -248,7 +248,6 @@ Selain fitur inti di atas, aplikasi punya lapisan pendalaman (semua dapat diatur
 - **Ekspor Markdown**: `GET /api/export?format=markdown` menghasilkan Markdown ber-frontmatter YAML yang siap dibuka di Notion/Obsidian.
 - **Rating balasan**: pemilik memberi 👍/👎 pada balasan kursi (`POST /api/message/{id}/rate`); statistik per kursi/model tampil di Pengaturan.
 - **Deteksi Ollama lokal**: aplikasi mendeteksi server Ollama di localhost/LAN (`GET /api/ollama/detect`) dan dapat menambahkannya sebagai provider sekali klik (`POST /api/ollama/add`).
-- **Perintah /slash**: `/ringkas`, `/terjemah`, `/kode`, `/gambar`, `/bantu` di composer (terakhir dijawab lokal tanpa gateway).
 
 Responsivitas tombol juga diperbaiki di v1.9.0: ganti tema kini optimistis (tampilan berubah seketika, penyimpanan menyusul — terukur 5–23 ms, sebelumnya 1,2–1,9 detik), dialog yang dimuat malas (Pengaturan + 7 dialog) menampilkan spinner "Memuat…" bila butuh >150 ms dan chunk-nya di-prefetch saat aplikasi idle, aksi rating/pin/reaksi/hapus bersifat optimistis, dan ganti ruang menampilkan indikator "Memuat ruang…" bila lambat. Code splitting membuat muatan awal turun menjadi **229 KB** (JS+CSS yang benar-benar diunduh); panel Pengaturan (82 KB) baru diunduh saat pertama dibuka.
 

@@ -16,7 +16,6 @@ Pola percakapan lain yang berguna:
 
 - **Chat biasa** mengikuti urutan kursi saat **Diskusi Bergilir** aktif; saat mati, pesan menuju kursi integrator saja (bawaan Muse, bisa diganti di Pengaturan).
 - **Buat Gambar** di composer menyebut kursi visual (@M03) dan memintanya membuat gambar lewat tool `generate_image`.
-- **Perintah /slash** di composer: `/ringkas`, `/terjemah`, `/kode`, `/gambar`, `/bantu`.
 - Balasan kursi dirender sebagai Markdown (termasuk syntax highlighting blok kode), di-streaming bertahap, dan dapat diberi rating 👍/👎, disematkan (pin), diedit, atau dijalankan ulang (regenerate ↻).
 
 **Pertanyaan dari kursi**: kursi dapat berhenti dan bertanya kepadamu lewat tool `ask_question` — muncul banner pertanyaan dengan pilihan jawaban (maks 6) plus kolom jawaban bebas. Pekerjaan kursi menunggu jawabanmu (timeout 180 detik, lalu kursi lanjut dengan catatan "tidak menjawab").

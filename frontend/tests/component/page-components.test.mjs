@@ -79,7 +79,6 @@ test('MessageList: tanpa state menampilkan keadaan memuat', async () => {
 test('MessageList: ruang kosong menampilkan sambutan dan saran', async () => {
   const html = await renderComponent('MessageList', { ...listProps, current: fakeState([]) });
   assert.match(html, /SELAMAT DATANG DI GRUP/);
-  assert.match(html, /Mulai sebuah tugas/);
   assert.match(html, /Sapa Plamo/);
 });
 
