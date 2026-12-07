@@ -552,6 +552,92 @@ func (a *App) nativeStreamRound(ctx context.Context, target string, body map[str
 
 // chatWithNativeTools menjalankan chat dengan tool-calling native OpenAI.
 // Mengembalikan ok=false (tanpa error) bila jalur native tidak bisa dipakai
+// compactNativeHistory menjalankan compact (reactive compact atau
+// fallback potong) atas riwayat native []map[string]any dengan
+// mempertahankan struktur tool_calls/tool_call_id. Konversi polos ke
+// []gatewayMessage membuang keduanya, sehingga riwayat hasil compact
+// cacat untuk provider OpenAI: pesan tool tanpa tool_call_id ditolak,
+// dan pesan assistant yang kehilangan tool_calls membuat hasil tool
+// sesudahnya yatim.
+//
+// Bentuk hasil compact selalu sufiks riwayat asli (sistem + ringkasan +
+// N terakhir, atau sistem + 8 terakhir saat fallback), jadi ekor hasil
+// diselaraskan dari akhir ke pesan asli. Pesan tool yang panggilan
+// asalnya tidak ikut tersisa diubah jadi pesan user agar isinya tetap
+// terlihat tanpa melanggar validasi OpenAI.
+func compactNativeHistory(messages []map[string]any, compact func([]gatewayMessage) []gatewayMessage) []map[string]any {
+	gw := make([]gatewayMessage, 0, len(messages))
+	for _, m := range messages {
+		role, _ := m["role"].(string)
+		content, _ := m["content"].(string)
+		gw = append(gw, gatewayMessage{role, content})
+	}
+	compacted := compact(gw)
+	out := make([]map[string]any, 0, len(compacted))
+	tail := compacted
+	if len(tail) > 0 && tail[0].Role == "system" {
+		out = append(out, map[string]any{"role": tail[0].Role, "content": tail[0].Content})
+		tail = tail[1:]
+	}
+	if len(tail) > 0 && strings.HasPrefix(tail[0].Content, reactiveCompactSummaryPrefix) {
+		out = append(out, map[string]any{"role": tail[0].Role, "content": tail[0].Content})
+		tail = tail[1:]
+	}
+	start := len(messages) - len(tail)
+	if start < 0 {
+		start = 0
+	}
+	called := map[string]bool{}
+	for j, m := range tail {
+		orig := messages[start+j]
+		nm := map[string]any{"role": m.Role, "content": m.Content}
+		if tc, ok := orig["tool_calls"]; ok {
+			nm["tool_calls"] = tc
+			for _, id := range nativeToolCallIDs(tc) {
+				called[id] = true
+			}
+		}
+		if id, ok := orig["tool_call_id"].(string); ok && id != "" {
+			nm["tool_call_id"] = id
+		}
+		out = append(out, nm)
+	}
+	for _, m := range out {
+		if m["role"] != "tool" {
+			continue
+		}
+		if id, ok := m["tool_call_id"].(string); ok && id != "" && !called[id] {
+			m["role"] = "user"
+			delete(m, "tool_call_id")
+		}
+	}
+	return out
+}
+
+// nativeToolCallIDs mengambil id tiap tool call dari nilai tool_calls
+// riwayat native ([]map[string]any atau []any berisi map dengan "id").
+func nativeToolCallIDs(value any) []string {
+	ids := []string{}
+	add := func(entry any) {
+		if m, ok := entry.(map[string]any); ok {
+			if id, ok := m["id"].(string); ok && id != "" {
+				ids = append(ids, id)
+			}
+		}
+	}
+	switch calls := value.(type) {
+	case []map[string]any:
+		for _, entry := range calls {
+			add(entry)
+		}
+	case []any:
+		for _, entry := range calls {
+			add(entry)
+		}
+	}
+	return ids
+}
+
 // (permintaan pertama gagal, mis. provider menolak tools[]) sehingga
 // pemanggil jatuh ke protokol teks.
 func (a *App) chatWithNativeTools(ctx context.Context, cfg settings, s seat, history []gatewayMessage, code bool, stream bool, onActivity func(toolName string), onDelta func(partial string)) (workerReply, bool, error) {
@@ -635,19 +721,11 @@ func (a *App) chatWithNativeTools(ctx context.Context, cfg settings, s seat, his
 				state.ContextCompactTried = true
 				state.Recoveries++
 				slog.Warn("konteks terlalu panjang (native); reactive compact dan mencoba sekali lagi", "seat", s.Code)
-				gw := make([]gatewayMessage, 0, len(messages))
-				for _, m := range messages {
-					role, _ := m["role"].(string)
-					content, _ := m["content"].(string)
-					gw = append(gw, gatewayMessage{role, content})
-				}
-				compacted := reactiveCompactHistory(ctx, gw, func(sctx context.Context, input []gatewayMessage) (string, error) {
-					return a.chat(sctx, cfg, s, input)
+				messages = compactNativeHistory(messages, func(gw []gatewayMessage) []gatewayMessage {
+					return reactiveCompactHistory(ctx, gw, func(sctx context.Context, input []gatewayMessage) (string, error) {
+						return a.chat(sctx, cfg, s, input)
+					})
 				})
-				messages = make([]map[string]any, 0, len(compacted))
-				for _, m := range compacted {
-					messages = append(messages, map[string]any{"role": m.Role, "content": m.Content})
-				}
 				continue
 			}
 			if round == 0 {

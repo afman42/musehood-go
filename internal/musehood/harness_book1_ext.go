@@ -214,6 +214,11 @@ func splitHistoryForCompact(history []gatewayMessage) (system *gatewayMessage, o
 	return system, rest[:len(rest)-reactiveCompactKeepLast], rest[len(rest)-reactiveCompactKeepLast:]
 }
 
+// reactiveCompactSummaryPrefix adalah awalan pesan ringkasan hasil
+// reactive compact; dipakai untuk mengenali pesan itu saat riwayat
+// native dipadatkan kembali (Fix 5).
+const reactiveCompactSummaryPrefix = "Ringkasan percakapan sebelumnya (hasil reactive compact karena konteks overflow):"
+
 // buildReactiveCompactHistory menyusun riwayat hasil reactive compact:
 // sistem + satu pesan ringkasan + pesan terakhir utuh.
 func buildReactiveCompactHistory(history []gatewayMessage, summary string) []gatewayMessage {
@@ -222,7 +227,7 @@ func buildReactiveCompactHistory(history []gatewayMessage, summary string) []gat
 	if system != nil {
 		out = append(out, *system)
 	}
-	out = append(out, gatewayMessage{"user", "Ringkasan percakapan sebelumnya (hasil reactive compact karena konteks overflow):\n" + strings.TrimSpace(summary)})
+	out = append(out, gatewayMessage{"user", reactiveCompactSummaryPrefix + "\n" + strings.TrimSpace(summary)})
 	out = append(out, recent...)
 	return out
 }
