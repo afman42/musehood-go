@@ -4,6 +4,7 @@ import (
 	"context"
 	"strings"
 	"testing"
+	"unicode/utf8"
 )
 
 // TestSkillCatalogPromptRelevan: katalog menampilkan skill yang relevan
@@ -86,5 +87,23 @@ func TestSkillsPromptTetapDipotong(t *testing.T) {
 	skill, ok := app.findSkill("skill-panjang")
 	if !ok || !strings.HasSuffix(skill.Body, "EKOR") {
 		t.Fatalf("badan tersimpan harus utuh")
+	}
+}
+
+// TestSkillCatalogDescRuneSafeTruncation: deskripsi skill di katalog
+// tidak boleh terbelah di tengah rune saat dipotong ke
+// maxSkillCatalogDescChars.
+func TestSkillCatalogDescRuneSafeTruncation(t *testing.T) {
+	t.Setenv("HOME", t.TempDir())
+	app := &App{dir: t.TempDir()}
+	// Deskripsi "x" + 100 emoji (401 byte): pemotongan byte ke 160
+	// akan jatuh di tengah emoji.
+	writeSkill(t, app, "emoji-desc", "---\nname: emoji-desc\ndescription: "+"x"+strings.Repeat("😀", 100)+"\n---\nIsi.")
+	catalog := app.skillCatalogPrompt(seat{Skills: []string{"emoji-desc"}}, "emoji-desc")
+	if !utf8.ValidString(catalog) {
+		t.Fatalf("katalog memuat UTF-8 tidak valid")
+	}
+	if !strings.Contains(catalog, "<name>emoji-desc</name>") {
+		t.Fatalf("katalog harus memuat skill: %q", catalog)
 	}
 }

@@ -10,6 +10,7 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
+	"unicode/utf8"
 )
 
 func TestParseToolBlock(t *testing.T) {
@@ -532,5 +533,75 @@ func TestGenerateImageTool(t *testing.T) {
 	tools, _ := reply["toolsUsed"].([]any)
 	if len(tools) != 1 || tools[0] != "generate_image" {
 		t.Fatalf("toolsUsed = %v", reply["toolsUsed"])
+	}
+}
+
+// TestMemorySaveRuneSafeTruncation: catatan memory_save tidak boleh
+// terbelah di tengah rune saat dipotong ke 500, dan pemangkasan memori
+// kursi ke 4000 tidak boleh menghasilkan UTF-8 tidak valid.
+func TestMemorySaveRuneSafeTruncation(t *testing.T) {
+	app := &App{dir: t.TempDir(), data: data{Seats: []seat{{Code: "M01", Name: "Plamo"}}}}
+	s := seat{Code: "M01", Name: "Plamo"}
+	// Catatan "x" + 599 emoji (500 rune batas): pemotongan byte ke 500
+	// akan jatuh di tengah emoji.
+	if out := app.toolMemorySave(s, "x"+strings.Repeat("😀", 599)); !strings.Contains(out, "tersimpan") {
+		t.Fatalf("memory_save = %q", out)
+	}
+	mem := app.data.Seats[0].Memory
+	if !utf8.ValidString(mem) {
+		t.Fatalf("memori kursi memuat UTF-8 tidak valid: %q", mem)
+	}
+	if got := strings.Count(mem, "😀"); got != 499 {
+		t.Fatalf("catatan harus dipotong ke 500 rune (x + 499 emoji), dapat %d emoji", got)
+	}
+	// Pemangkasan ke 4000: dua baris 3000 emoji — baris tertua dibuang,
+	// sisanya harus tetap valid UTF-8.
+	app.data.Seats[0].Memory = strings.Repeat("😀", 3000) + "\n" + strings.Repeat("😀", 3000)
+	if out := app.toolMemorySave(s, "ok"); !strings.Contains(out, "tersimpan") {
+		t.Fatalf("memory_save kedua = %q", out)
+	}
+	if got := app.data.Seats[0].Memory; !utf8.ValidString(got) {
+		t.Fatalf("memori sesudah dipangkas memuat UTF-8 tidak valid")
+	}
+}
+
+// TestTruncateRunesTail: helper pemangkas ekor rune — dipakai jalur
+// fallback memory_save saat memori satu baris tanpa newline.
+func TestTruncateRunesTail(t *testing.T) {
+	if got := truncateRunesTail("abcdefgh", 3); got != "fgh" {
+		t.Fatalf("ekor 3 = %q", got)
+	}
+	if got := truncateRunesTail("x"+strings.Repeat("😀", 10), 4); got != strings.Repeat("😀", 4) {
+		t.Fatalf("ekor emoji = %q", got)
+	}
+	if got := truncateRunesTail("pendek", 100); got != "pendek" {
+		t.Fatalf("di bawah batas harus utuh: %q", got)
+	}
+	if got := truncateRunesTo("x"+strings.Repeat("😀", 10), 4); !utf8.ValidString(got) || strings.Count(got, "😀") != 3 {
+		t.Fatalf("kepala rune = %q", got)
+	}
+}
+
+// TestLearnRuneSafeTruncation: teks learn tidak boleh terbelah di tengah
+// rune saat dipotong ke 2000.
+func TestLearnRuneSafeTruncation(t *testing.T) {
+	app := &App{dir: t.TempDir(), data: data{Seats: []seat{{Code: "M01", Name: "Plamo"}}}}
+	s := seat{Code: "M01", Name: "Plamo"}
+	cfg := settings{}
+	// Judul ber-€ (3 byte) membuat offset byte bukan kelipatan 4,
+	// jadi pemotongan byte ke 2000 jatuh di tengah emoji.
+	arg := "Judul€\nx" + strings.Repeat("😀", 2500)
+	if out := app.toolLearn(cfg, s, arg); !strings.Contains(out, "tersimpan") {
+		t.Fatalf("learn = %q", out)
+	}
+	if len(app.data.Memories) != 1 {
+		t.Fatalf("memori learn = %d entri", len(app.data.Memories))
+	}
+	text := app.data.Memories[0].Text
+	if !utf8.ValidString(text) {
+		t.Fatalf("memori learn memuat UTF-8 tidak valid")
+	}
+	if got := len([]rune(text)); got != 2000 {
+		t.Fatalf("teks learn harus dipotong ke 2000 rune, dapat %d", got)
 	}
 }

@@ -9,6 +9,7 @@ import (
 	"strings"
 	"testing"
 	"time"
+	"unicode/utf8"
 )
 
 func writeSkill(t *testing.T, app *App, dir, content string) {
@@ -230,5 +231,56 @@ func TestCustomToolShellApproval(t *testing.T) {
 	result := app.runCustomTool(context.Background(), seat{Code: "M01", Name: "Plamo"}, tool, "dunia", true)
 	if !strings.Contains(result, "halo-dunia") {
 		t.Fatalf("shell kustom: %s", result)
+	}
+}
+
+// TestSkillsPromptRuneSafeTruncation: pemotongan badan skill dan total
+// prompt harus aman rune — teks non-ASCII tidak boleh terbelah di tengah
+// rune menjadi UTF-8 tidak valid (regresi fix 4).
+func TestSkillsPromptRuneSafeTruncation(t *testing.T) {
+	t.Setenv("HOME", t.TempDir())
+	app := &App{dir: t.TempDir()}
+	// Badan "x" + 6999 emoji (7000 rune, 27997 byte): pemotongan byte
+	// ke 6000 akan jatuh di tengah emoji ke-1500.
+	writeSkill(t, app, "emoji-panjang", "---\nname: emoji-panjang\ndescription: Panjang.\n---\n"+"x"+strings.Repeat("😀", 6999))
+	prompt := app.skillsPrompt(seat{Skills: []string{"emoji-panjang"}})
+	if !utf8.ValidString(prompt) {
+		t.Fatalf("prompt skill memuat UTF-8 tidak valid")
+	}
+	if got := strings.Count(prompt, "😀"); got != maxSkillBodyChars-1 {
+		t.Fatalf("badan harus dipotong ke %d rune (x + %d emoji), dapat %d emoji", maxSkillBodyChars, maxSkillBodyChars-1, got)
+	}
+	// Total prompt: tiga skill 4501 emoji melewati batas 12000 rune.
+	// Pemotongan byte ke 12000 akan jatuh di tengah emoji.
+	for _, name := range []string{"a-satu", "a-dua", "a-tiga"} {
+		writeSkill(t, app, name, "---\nname: "+name+"\ndescription: Emoji.\n---\n"+strings.Repeat("😀", 4501))
+	}
+	// App baru agar cache skill (TTL 30 detik) tidak menyembunyikan
+	// skill yang baru ditulis.
+	app2 := &App{dir: app.dir}
+	total := app2.skillsPrompt(seat{Skills: []string{"a-satu", "a-dua", "a-tiga"}})
+	if !utf8.ValidString(total) {
+		t.Fatalf("total prompt memuat UTF-8 tidak valid")
+	}
+	for _, name := range []string{"a-satu", "a-dua", "a-tiga"} {
+		if !strings.Contains(total, name) {
+			t.Fatalf("total prompt harus memuat ketiga skill, %s hilang", name)
+		}
+	}
+	if !strings.Contains(total, "…(dipotong)") {
+		t.Fatalf("total prompt harus ditandai dipotong: %.200q…", total)
+	}
+}
+
+// TestParseSkillRuneSafeTruncation: badan skill yang disimpan tidak boleh
+// terbelah di tengah rune saat melewati maxSkillStoredChars.
+func TestParseSkillRuneSafeTruncation(t *testing.T) {
+	body := "x" + strings.Repeat("😀", 69999) // 70000 rune, 279997 byte
+	skill := parseSkill("emoji", body)
+	if !utf8.ValidString(skill.Body) {
+		t.Fatalf("badan tersimpan memuat UTF-8 tidak valid")
+	}
+	if got := strings.Count(skill.Body, "😀"); got != maxSkillStoredChars-1 {
+		t.Fatalf("badan tersimpan harus dipotong ke %d rune, dapat %d emoji", maxSkillStoredChars, got)
 	}
 }

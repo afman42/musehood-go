@@ -267,8 +267,8 @@ func (a *App) toolLearn(cfg settings, s seat, arg string) string {
 	title = a.redactLocked(title)
 	body = a.redactLocked(body)
 	mem := durableMemory{ID: uuid(), Text: title + ": " + body, Tags: []string{"learned"}, SeatCode: s.Code, CreatedAt: now()}
-	if len(mem.Text) > 2000 {
-		mem.Text = mem.Text[:2000]
+	if len([]rune(mem.Text)) > 2000 {
+		mem.Text = truncateRunesTo(mem.Text, 2000)
 	}
 	a.data.Memories = append(a.data.Memories, mem)
 	a.summarizeMemoriesLocked()

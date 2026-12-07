@@ -17,6 +17,9 @@ import (
 // .md langsung. Kursi mengaktifkan skill lewat field Skills (daftar nama);
 // badan skill disisipkan ke system prompt kursi tersebut.
 
+// Batas-batas di bawah ini dalam rune (karakter), bukan byte —
+// pemotongan harus aman UTF-8 (truncateRunesTo), karena pemotongan
+// byte membelah rune multi-byte menjadi UTF-8 tidak valid.
 const maxSkillBodyChars = 6000
 const maxSkillsPromptChars = 12000
 
@@ -96,8 +99,8 @@ func parseSkill(fallbackName string, content string) skillDef {
 		}
 	}
 	body = strings.TrimSpace(body)
-	if len(body) > maxSkillStoredChars {
-		body = body[:maxSkillStoredChars] + "\n…(dipotong)"
+	if len([]rune(body)) > maxSkillStoredChars {
+		body = truncateRunesTo(body, maxSkillStoredChars) + "\n…(dipotong)"
 	}
 	skill.Body = body
 	skill.Fingerprint = skillFingerprint(body)
@@ -176,8 +179,8 @@ func (a *App) skillsPrompt(s seat) string {
 			continue
 		}
 		body := skill.Body
-		if len(body) > maxSkillBodyChars {
-			body = body[:maxSkillBodyChars] + "\n…(dipotong; muat badan utuh dengan tool skill)"
+		if len([]rune(body)) > maxSkillBodyChars {
+			body = truncateRunesTo(body, maxSkillBodyChars) + "\n…(dipotong; muat badan utuh dengan tool skill)"
 		}
 		builder.WriteString("\n\n## Skill: " + skill.Name + "\n" + body)
 		// Statistik pemakaian skill (fitur 27): semua pemanggil
@@ -186,13 +189,13 @@ func (a *App) skillsPrompt(s seat) string {
 			a.data.SkillUsage = map[string]int{}
 		}
 		a.data.SkillUsage[skill.Name]++
-		if builder.Len() > maxSkillsPromptChars {
+		if len([]rune(builder.String())) > maxSkillsPromptChars {
 			break
 		}
 	}
 	text := builder.String()
-	if len(text) > maxSkillsPromptChars {
-		text = text[:maxSkillsPromptChars] + "\n…(dipotong)"
+	if len([]rune(text)) > maxSkillsPromptChars {
+		text = truncateRunesTo(text, maxSkillsPromptChars) + "\n…(dipotong)"
 	}
 	if text == "" {
 		return ""
@@ -301,8 +304,8 @@ func (a *App) skillCatalogPrompt(s seat, task string) string {
 	builder.WriteString("\n<available_skills>")
 	for _, item := range ranked {
 		desc := strings.TrimSpace(item.skill.Description)
-		if len(desc) > maxSkillCatalogDescChars {
-			desc = desc[:maxSkillCatalogDescChars] + "…"
+		if len([]rune(desc)) > maxSkillCatalogDescChars {
+			desc = truncateRunesTo(desc, maxSkillCatalogDescChars) + "…"
 		}
 		builder.WriteString("\n  <skill>\n    <name>" + item.skill.Name + "</name>\n    <description>" + desc + "</description>")
 		if active[strings.ToLower(item.skill.Name)] {

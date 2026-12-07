@@ -299,6 +299,36 @@ func truncateRunes(s string, max int) string {
 	return s
 }
 
+// truncateRunesTo memotong s ke maksimal max rune (aman UTF-8) tanpa
+// penanda tambahan; pemanggil menambahkan penandanya sendiri bila perlu.
+// Dipakai di semua tempat yang dulu memotong string per byte (s[:n]),
+// karena pemotongan byte membelah rune multi-byte menjadi UTF-8 tidak
+// valid.
+func truncateRunesTo(s string, max int) string {
+	if max < 0 {
+		return ""
+	}
+	runes := []rune(s)
+	if len(runes) <= max {
+		return s
+	}
+	return string(runes[:max])
+}
+
+// truncateRunesTail memotong s ke max rune TERAKHIR (aman UTF-8).
+// Dipakai bila yang dipertahankan adalah ekor terbaru, mis. memori
+// kursi satu baris tanpa newline yang melewati batas.
+func truncateRunesTail(s string, max int) string {
+	if max < 0 {
+		return ""
+	}
+	runes := []rune(s)
+	if len(runes) <= max {
+		return s
+	}
+	return string(runes[len(runes)-max:])
+}
+
 func toolResultOK(result string) bool {
 	return !strings.HasPrefix(result, "Error") && !strings.HasPrefix(result, "Gagal") &&
 		!strings.Contains(result, "dinonaktifkan untuk kursi ini")
@@ -1011,8 +1041,8 @@ func (a *App) toolMemorySave(s seat, arg string) string {
 	if note == "" {
 		return "Error: catatan kosong."
 	}
-	if len(note) > 500 {
-		note = note[:500]
+	if len([]rune(note)) > 500 {
+		note = truncateRunesTo(note, 500)
 	}
 	a.mu.Lock()
 	defer a.mu.Unlock()
@@ -1028,10 +1058,11 @@ func (a *App) toolMemorySave(s seat, arg string) string {
 	}
 	seat.Memory += entry
 	// Bila melebihi batas, buang catatan tertua (baris teratas).
-	for len(seat.Memory) > maxSeatMemoryChars {
+	// Batas dihitung per rune, dan pemotongan aman UTF-8.
+	for len([]rune(seat.Memory)) > maxSeatMemoryChars {
 		_, rest, found := strings.Cut(seat.Memory, "\n")
 		if !found {
-			seat.Memory = seat.Memory[len(seat.Memory)-maxSeatMemoryChars:]
+			seat.Memory = truncateRunesTail(seat.Memory, maxSeatMemoryChars)
 			break
 		}
 		seat.Memory = rest
