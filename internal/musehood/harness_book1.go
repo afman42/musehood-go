@@ -3,6 +3,7 @@ package musehood
 import (
 	"encoding/json"
 	"strings"
+	"unicode/utf8"
 )
 
 // Mekanisme dari "Harness Engineering: A Design Guide to Claude Code"
@@ -20,7 +21,7 @@ import (
 // verifikasi — bila kursi menulis file tetapi tidak menjalankan apa pun,
 // satu dorongan verifikasi diberikan sebelum balasan ditutup.
 
-// contextBudgetChars adalah batas total karakter riwayat yang dikirim ke
+// contextBudgetChars adalah batas total karakter (rune) riwayat yang dikirim ke
 // provider dalam satu panggilan (kira-kira 25 ribu token; konservatif
 // agar muat di jendela konteks model kecil sekalipun).
 const contextBudgetChars = 100_000
@@ -79,7 +80,8 @@ func trimHistoryForRetry(history []gatewayMessage) []gatewayMessage {
 	return out
 }
 
-// applyContextBudget menegakkan budget karakter pada riwayat sebelum
+// applyContextBudget menegakkan budget karakter (rune — satuan yang sama
+// dengan budget per lapisan di trimToTokenBudget) pada riwayat sebelum
 // dikirim: pesan non-sistem tertua dibuang satu per satu sampai total
 // di bawah batas. Pesan sistem dan 10 pesan terakhir tidak pernah
 // dibuang, jadi makna kerja terbaru selalu utuh.
@@ -89,7 +91,7 @@ func applyContextBudget(history []gatewayMessage, maxChars int) []gatewayMessage
 	}
 	total := 0
 	for _, m := range history {
-		total += len(m.Content)
+		total += utf8.RuneCountInString(m.Content)
 	}
 	if total <= maxChars {
 		return history
@@ -106,7 +108,7 @@ func applyContextBudget(history []gatewayMessage, maxChars int) []gatewayMessage
 			out = append(out, m)
 			continue
 		}
-		total -= len(m.Content)
+		total -= utf8.RuneCountInString(m.Content)
 	}
 	return out
 }

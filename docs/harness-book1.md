@@ -70,9 +70,12 @@ hanya hidup di prompt; runtime yang menegakkan (prinsip 4, 6, 9).
   di `prompts.go: contextFor`; memori kursi; katalog skill.
 - Kompaksi otomatis pada 80 pesan baru sejak ringkasan terakhir:
   `templates.go: autoCompactLocked`.
-- **Baru:** budget karakter sebelum kirim (`harness_book1.go:
+- **Baru:** budget karakter (rune, sama seperti budget per lapisan)
+  sebelum kirim (`harness_book1.go:
   applyContextBudget`, batas `contextBudgetChars`): pesan non-sistem
   tertua dibuang lebih dulu; sistem + 10 pesan terakhir selalu utuh.
+  Ringkasan ruang dilipat ke pesan sistem (`prompts.go: gatewayMessages`)
+  agar tidak dibuang diam-diam saat riwayat melewati budget.
 - **Baru (opsi 2):** budget token per lapisan
   (`harness_book1_ext.go: layerBudgets` + `trimToTokenBudget`,
   estimasi ~4 rune/token): sistem 6.000, memori 1.500, skill aktif

@@ -2,8 +2,10 @@ package musehood
 
 import (
 	"errors"
+	"fmt"
 	"strings"
 	"testing"
+	"unicode/utf8"
 )
 
 // Tes untuk mekanisme Book 1 (docs/harness-book1.md): deteksi error
@@ -83,6 +85,66 @@ func TestApplyContextBudget(t *testing.T) {
 	small := []gatewayMessage{{"system", "s"}, {"user", "halo"}}
 	if got := applyContextBudget(small, 60_000); len(got) != 2 {
 		t.Errorf("riwayat kecil tidak boleh berubah, dapat %d", len(got))
+	}
+}
+
+// TestApplyContextBudgetCountsRunes: budget konteks dihitung per rune
+// (karakter), sama seperti budget per lapisan (rune/4). Satu pesan 2000
+// emoji = 2000 rune tapi 8000 byte; hitungan byte akan membuang jauh
+// lebih banyak pesan daripada yang diizinkan budget.
+func TestApplyContextBudgetCountsRunes(t *testing.T) {
+	big := strings.Repeat("😀", 2000)
+	history := []gatewayMessage{{"system", "sistem"}}
+	for i := 0; i < 40; i++ {
+		history = append(history, gatewayMessage{"user", big})
+	}
+	// Total 80.006 rune; budget 60.000 rune → sistem + 29 pesan
+	// (58.006 rune). Hitungan byte (320.006 byte) hanya menyisakan 9.
+	out := applyContextBudget(history, 60_000)
+	if len(out) != 30 {
+		t.Errorf("budget harus dihitung per rune: dapat %d pesan, mau 30", len(out))
+	}
+	if out[0].Role != "system" {
+		t.Error("pesan sistem harus selalu dipertahankan")
+	}
+	for _, m := range out {
+		if !utf8.ValidString(m.Content) {
+			t.Error("pesan hasil budget harus tetap UTF-8 valid")
+		}
+	}
+}
+
+// TestGatewayMessagesKeepsRoomSummary: ringkasan ruang tidak boleh
+// dibuang diam-diam oleh applyContextBudget — ia dilipat ke pesan
+// sistem sehingga ikut aturan "sistem selalu utuh".
+func TestGatewayMessagesKeepsRoomSummary(t *testing.T) {
+	t.Setenv("HOME", t.TempDir())
+	app := &App{dir: t.TempDir()}
+	s := seat{identity: identity{"Plamo", ""}, Code: "M01", Role: "Pelaksana"}
+	summary := "RINGKASAN-UNIK-123: keputusan A disetujui, file B selesai."
+	d := data{
+		Group: identity{"G", ""}, Owner: owner{identity{"Arman", ""}, true},
+		Rooms: []room{{ID: defaultRoomID, Name: "Utama", Summary: summary, SummaryCount: 50}},
+	}
+	for i := 0; i < 50; i++ {
+		d.Messages = append(d.Messages, &message{
+			ID:         fmt.Sprintf("m-%d", i),
+			AuthorType: "owner", Status: "completed", RoomID: defaultRoomID,
+			Text: strings.Repeat("🗨", 3000),
+		})
+	}
+	msgs := app.gatewayMessages(s, d, &job{Prompt: "halo", RoomID: defaultRoomID})
+	if len(msgs) == 0 || msgs[0].Role != "system" {
+		t.Fatalf("gatewayMessages tanpa pesan sistem: %+v", msgs)
+	}
+	if !strings.Contains(msgs[0].Content, summary) {
+		t.Fatalf("ringkasan ruang hilang dari pesan sistem sesudah budget: %d pesan", len(msgs))
+	}
+	// Ringkasan tidak lagi berdiri sebagai pesan riwayat sendiri.
+	for _, m := range msgs[1:] {
+		if strings.Contains(m.Content, summary) {
+			t.Fatalf("ringkasan tidak boleh jadi pesan riwayat terpisah: %q", m.Content[:80])
+		}
 	}
 }
 

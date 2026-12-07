@@ -182,13 +182,24 @@ func (a *App) gatewayMessages(s seat, d data, j *job) []gatewayMessage {
 		}
 	}
 	// HUMANS.md: preferensi bentuk komunikasi pemilik dari
-	// ~/.humans/HUMANS.md. Precedence paling rendah (10) — bentuk saja,
-	// bukan izin; aturan repo dan batas persetujuan tetap menang.
+	// ~/.humans/HUMANS.md. Precedence 10 — paling akhir di system prompt,
+	// paling khusus bentuknya (angka lebih besar = lapisan lebih akhir,
+	// bukan lebih rendah); bentuk saja, bukan izin; aturan repo dan
+	// batas persetujuan tetap menang.
 	if layer := a.humansLayer(); layer != "" {
 		system += wrapFragment("humans", 10, trimToTokenBudget(layer, layerBudgets.Humans, "preferensi HUMANS"))
 	}
+	ctx := contextFor(d, j)
+	// Ringkasan ruang dilipat ke pesan sistem, bukan jadi pesan riwayat
+	// sendiri: applyContextBudget membuang pesan riwayat tertua, dan
+	// ringkasan adalah yang tertua — tanpa ini ia hilang diam-diam saat
+	// riwayat melewati budget. Pesan sistem selalu dipertahankan utuh.
+	if len(ctx.Messages) > 0 && ctx.Messages[0].Role == "Ringkasan diskusi sebelumnya" {
+		system += "\n\nRingkasan diskusi sebelumnya:\n" + ctx.Messages[0].Text
+		ctx.Messages = ctx.Messages[1:]
+	}
 	history := []gatewayMessage{{"system", system}}
-	for _, m := range contextFor(d, j).Messages {
+	for _, m := range ctx.Messages {
 		role := "assistant"
 		if m.Role == "Pemilik" {
 			role = "user"
