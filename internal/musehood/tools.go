@@ -485,59 +485,64 @@ func (a *App) chatWithTools(ctx context.Context, cfg settings, s seat, history [
 	// verifikasi jalan tetapi belum OK, satu putaran perbaikan +
 	// verifikasi ulang. Bila fase berakhir tanpa verifikasi, catatan
 	// jujur ditempel di bawah (appendVerificationNote).
-	if !exhausted && code && state.WroteCode {
-		if _, _, wantsTool := parseToolBlock(text); !wantsTool {
-			verifyHistory := append([]gatewayMessage{}, history...)
-			for phase := 0; phase < verificationPhaseMaxRounds; phase++ {
-				needsVerify := needsVerificationNudge(state.ToolsUsed, state.WroteCode)
-				needsFix := state.Verified && !state.VerifyOK
-				if !needsVerify && !needsFix {
-					break
-				}
-				prompt := verificationPhasePrompt(state)
-				if needsFix {
-					prompt = verificationFixPrompt
-				}
-				state.VerifyNudges++
-				verifyHistory = append(verifyHistory,
-					gatewayMessage{"assistant", text},
-					gatewayMessage{"user", prompt},
-				)
-				vtext, verr := chatFn(ctx, cfg, s, verifyHistory)
-				if verr != nil {
-					slog.Error("fase verifikasi kursi gagal", "seat", s.Code, "error", verr)
-					break
-				}
-				vname, varg, vfound := parseToolBlock(vtext)
-				if !vfound {
-					if strings.TrimSpace(stripToolBlocks(vtext)) != "" {
-						text = vtext
-					}
-					break
-				}
-				if onActivity != nil {
-					onActivity(vname)
-				}
-				vresult, vimage := a.runTool(ctx, cfg, s, vname, varg, code)
-				if vimage != "" {
-					imageURL = vimage
-				}
-				state.recordTool(vname, varg, vresult)
-				calls = append(calls, toolCallRecord{
-					Name:   vname,
-					Arg:    truncateRunes(redactToolArg(vname, varg), 300),
-					Result: truncateRunes(vresult, 600),
-					OK:     toolResultOK(vresult),
-				})
-				verifyHistory = append(verifyHistory,
-					gatewayMessage{"assistant", vtext},
-					gatewayMessage{"user", toolContinuationPromptWithState(vname, vresult, true, state)},
-				)
-				if final, ferr := chatFn(ctx, cfg, s, verifyHistory); ferr == nil && strings.TrimSpace(stripToolBlocks(final)) != "" {
-					text = final
-				} else {
+	// Fase ini jalan juga bila batas putaran utama habis: batas itu
+	// membatasi loop utama, bukan fase verifikasi yang memang
+	// terpisah dan berbatas sendiri. Bila teks terakhir masih memuat
+	// blok tool (batas habis), blok itu ditinggalkan — prompt fase
+	// mengarahkan model ke verifikasi, bukan ke tool yang tertunda.
+	// Tanpa ini, kode justru terkirim tanpa verifikasi pada tugas
+	// tersulit, yaitu yang menghabiskan semua putaran.
+	if code && state.WroteCode {
+		verifyHistory := append([]gatewayMessage{}, history...)
+		for phase := 0; phase < verificationPhaseMaxRounds; phase++ {
+			needsVerify := needsVerificationNudge(state.ToolsUsed, state.WroteCode)
+			needsFix := state.Verified && !state.VerifyOK
+			if !needsVerify && !needsFix {
+				break
+			}
+			prompt := verificationPhasePrompt(state)
+			if needsFix {
+				prompt = verificationFixPrompt
+			}
+			state.VerifyNudges++
+			verifyHistory = append(verifyHistory,
+				gatewayMessage{"assistant", text},
+				gatewayMessage{"user", prompt},
+			)
+			vtext, verr := chatFn(ctx, cfg, s, verifyHistory)
+			if verr != nil {
+				slog.Error("fase verifikasi kursi gagal", "seat", s.Code, "error", verr)
+				break
+			}
+			vname, varg, vfound := parseToolBlock(vtext)
+			if !vfound {
+				if strings.TrimSpace(stripToolBlocks(vtext)) != "" {
 					text = vtext
 				}
+				break
+			}
+			if onActivity != nil {
+				onActivity(vname)
+			}
+			vresult, vimage := a.runTool(ctx, cfg, s, vname, varg, code)
+			if vimage != "" {
+				imageURL = vimage
+			}
+			state.recordTool(vname, varg, vresult)
+			calls = append(calls, toolCallRecord{
+				Name:   vname,
+				Arg:    truncateRunes(redactToolArg(vname, varg), 300),
+				Result: truncateRunes(vresult, 600),
+				OK:     toolResultOK(vresult),
+			})
+			verifyHistory = append(verifyHistory,
+				gatewayMessage{"assistant", vtext},
+				gatewayMessage{"user", toolContinuationPromptWithState(vname, vresult, true, state)},
+			)
+			if final, ferr := chatFn(ctx, cfg, s, verifyHistory); ferr == nil && strings.TrimSpace(stripToolBlocks(final)) != "" {
+				text = final
+			} else {
+				text = vtext
 			}
 		}
 	}
@@ -565,7 +570,10 @@ func (a *App) chatWithTools(ctx context.Context, cfg settings, s seat, history [
 		finalText = appendVerificationNote(finalText, state)
 	}
 	stopReason := "completed"
-	if _, _, stillWantsTool := parseToolBlock(text); exhausted && stillWantsTool {
+	if exhausted {
+		// Batas putaran utama tercapai, walau fase verifikasi
+		// sesudahnya sempat jalan dan model menjawab teks saja:
+		// pekerjaan utama mungkin belum tuntas.
 		stopReason = "round-limit"
 	}
 	return workerReply{Text: finalText, ImageURL: imageURL, ToolsUsed: state.ToolsUsed, ToolCalls: calls, Rollout: newRolloutRecord(s, seatModelName(s), state, stopReason, rolloutStart)}, nil

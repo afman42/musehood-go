@@ -177,6 +177,86 @@ func TestChatWithToolsFlow(t *testing.T) {
 	}
 }
 
+// Batas putaran habis selagi model masih ingin memakai tool dan kode
+// sudah ditulis tanpa verifikasi: fase verifikasi tetap harus jalan
+// (bukan dilewati diam-diam) sebelum balasan ditutup.
+func TestChatWithToolsVerifiesAfterRoundLimit(t *testing.T) {
+	calls := 0
+	handler := func(w http.ResponseWriter, r *http.Request) {
+		switch r.Method + " " + r.URL.Path {
+		case "GET /v1/models":
+			io.WriteString(w, `{"data":[{"id":"toolbot"}]}`)
+		case "POST /v1/chat/completions":
+			var body struct {
+				Model    string
+				Messages []struct {
+					Role    string
+					Content string
+				}
+			}
+			json.NewDecoder(r.Body).Decode(&body)
+			calls++
+			last := ""
+			if len(body.Messages) > 0 {
+				last = body.Messages[len(body.Messages)-1].Content
+			}
+			reply := func(content string) {
+				payload, _ := json.Marshal(object{"choices": []object{{"message": object{"content": content}}}})
+				w.Write(payload)
+			}
+			// Fase verifikasi: model diminta menjalankan verifikasi.
+			if strings.Contains(last, "FASE VERIFIKASI") {
+				reply("<<TOOL:run_code>>\npython\nprint(6 * 7)\n<</TOOL>>")
+				return
+			}
+			// Putaran ringkasan akhir (jalan bila verifikasi dilewati).
+			if strings.Contains(last, "BATAS PUTARAN TOOL") {
+				reply("Ringkasan: menulis app.py dan app2.py, belum sempat verifikasi.")
+				return
+			}
+			switch calls {
+			case 1:
+				reply("<<TOOL:write_file>>\napp.py\nprint(\"hi\")\n<</TOOL>>")
+			case 2:
+				reply("<<TOOL:write_file>>\napp2.py\nprint(\"x\")\n<</TOOL>>")
+			case 3:
+				// Batas habis selagi model masih ingin memakai tool.
+				reply("<<TOOL:current_time>><</TOOL>>")
+			default:
+				// Sesudah hasil verifikasi: jawaban akhir teks saja.
+				reply("Selesai, kode sudah dijalankan dan hasilnya 42.")
+			}
+		default:
+			http.NotFound(w, r)
+		}
+	}
+	f := setup(t, handler)
+	f.api("POST", "/api/settings", object{"settings": object{"maxToolRounds": 2, "nativeToolsEnabled": false}, "seats": []object{{"code": "M01", "model": "toolbot"}}}, 200)
+	f.api("POST", "/api/message", object{"text": "@Plamo tulis dan uji program"}, 202)
+	msgs := f.finish(2)
+	reply := msgs[1]
+	text, _ := reply["text"].(string)
+	tools, _ := reply["toolsUsed"].([]any)
+	verified := false
+	for _, tool := range tools {
+		if tool == "run_code" {
+			verified = true
+		}
+	}
+	if !verified {
+		t.Fatalf("verifikasi harus jalan sesudah batas habis: toolsUsed = %v, teks = %q, panggilan gateway = %d", tools, text, calls)
+	}
+	if !strings.Contains(text, "42") {
+		t.Fatalf("hasil verifikasi harus sampai ke balasan: teks = %q", text)
+	}
+	if strings.Contains(text, "belum terbukti jalan") {
+		t.Fatalf("balasan terverifikasi tidak boleh membawa catatan belum-terverifikasi: teks = %q", text)
+	}
+	if calls != 5 {
+		t.Fatalf("panggilan gateway = %d, mau 5", calls)
+	}
+}
+
 func TestToolsDisabledSkipsLoop(t *testing.T) {
 	handler := func(w http.ResponseWriter, r *http.Request) {
 		if r.URL.Path == "/v1/models" {
