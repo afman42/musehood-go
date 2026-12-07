@@ -250,3 +250,31 @@ Log VPS (`/var/lib/musehood-go/logs/events-*.jsonl` + journal):
 - VM: healthz ok v1.12.23; 1 ruang, 7 kursi, 319 pesan; provider aktif rs; M01 kini `rs/kimi-k3.1-pro`.
 - VPS: https://msgo.just-wrapper.my.id healthz ok v1.12.23; API tanpa PIN 401; data tidak diubah.
 - Instance uji (3199/3203) + mock sudah dimatikan. Tidak ada push/rilis/deploy. Commit lokal saja.
+
+## Update 7 Des 2026 — M01 diganti lagi (rs mati total)
+
+Arman memerintahkan M01 diganti ke model lain (7 Des 16:09 WIB). Penyebab: `rs/kimi-k3.1-pro` mati di upstream (403 `subscription_required`), lalu tes segar hari ini menunjukkan rs mati di semua jalur: via 9Router ketiga model rs 503 (~20 dtk), via gateway aplikasi (api.samp.team) ketiga model 522 (~20 dtk). `rs/gpt-6-luna` bahkan hilang dari `/v1/models` 9Router (83 model: rs tinggal 3, hc 21, htfxid 10, fp 3, agy 9, ocv 11).
+
+Tes kandidat satu per satu (prompt "2+2=?", max_tokens 200, isi balasan diperiksa — bukan hanya status):
+
+| Model | Hasil |
+|---|---|
+| rs/kimi-k3.1-pro | 503 via 9Router; 522 via samp.team — mati |
+| rs/minimax-m3.1-flash | 503 via 9Router; 522 via samp.team — mati |
+| rs/deepseek-v4.1-flash-1017 | 503 via 9Router; 522 via samp.team — mati |
+| hc/DeepSeek-V4.1-Flash | 200, 10,2 dtk, jawab "2+2=4." — OK |
+| hc/glm-5.3-flash | 200, 5,0 dtk, jawab "4." — OK |
+| hc/spark-x2.5 | 200, 3,5 dtk, jawab "2+2=4" — OK |
+| hc/Qwen3.8-Flash-Next | 200, 5,2 dtk, jawab "4" — OK |
+| hc/kimi-k3 | 200, 21,0 dtk (sekali timeout 60 dtk) — lambat |
+| fp/deepseek-v4.1-flash | 200, 36,6 dtk — lambat |
+
+Catatan tes: max_tokens 30 membuat model reasoning kehabisan token sebelum isi keluar (`finish_reason: length`, content null) — tes diulang dengan max_tokens 200. Semua model hc sehat kecuali kimi-k3 yang lambat.
+
+Pilihan: **M01 kini `hc/DeepSeek-V4.1-Flash`**. Alasan: sudah terbukti menjawab lewat jalur kursi aplikasi saat verifikasi rilis v1.12.24 (M04 memakai model yang sama dan menjawab "TL;DR — 2+2 = 4."). Alternatif lain juga sudah dipakai kursi lain (Qwen3.8 = M02, spark-x2.5 = M05, kimi-k3 = M10) atau punya catatan mengulang langkah di skenario panjang (glm-5.3-flash, 6 Des) — jadi duplikasi model dengan M04 tidak bisa dihindari bila memakai hc yang sehat. Provider aktif tetap rs (tidak diubah; rs tidak mati total sebagai provider, hanya modelnya yang sedang tidak menjawab — bila rs pulih, M01 bisa kembali ke rs).
+
+Cara ganti: backup `data.json`, `systemctl stop musehood-go`, ubah `seats[code=M01].model`, `systemctl start` (API butuh PIN, jadi edit file langsung). Backup: `backups/data.json.bak-20261207-091712-pre-m01-change`.
+
+Verifikasi: instance uji port 3201 (salinan data.json, PIN/Telegram/GitHub dikosongkan, produksi tidak disentuh) — `@M01 Jawab singkat: 2+2=?` dijawab "TL;DR: 2 + 2 = 4." dalam satu balasan, status completed (~20 dtk). Produksi VM sesudahnya: healthz v1.12.24, `/api/state` tanpa auth 401, M01 = `hc/DeepSeek-V4.1-Flash` di data.json. VPS tidak diubah: M01 VPS memang kosong sejak 6 Des, healthz v1.12.24, `/api/state` 401.
+
+Insiden: perintah `pkill -f "musehood-go-v1.12.24"` untuk mematikan instance uji ikut mematikan service produksi (pola nama sama) — service hidup lagi sendiri via `Restart=always` (~1 menit mati). Jangan pakai pkill dengan pola nama binary; matikan instance uji dengan PID-nya.
