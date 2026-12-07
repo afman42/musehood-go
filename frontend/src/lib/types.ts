@@ -110,7 +110,6 @@ export type State = {
   pendingQuestions?: Question[];
   reactions?: ReactionStats;
   ratings?: RatingStats;
-  chains?: PromptChain[];
   dailyUsage?: Record<string, Record<string, DailyUsage>>;
   loginLog?: LoginEvent[];
 };
@@ -119,8 +118,6 @@ export type LoginEvent = { time: string; ip: string; success: boolean };
 export type Notice = { text: string; error: boolean; target: string | null };
 export type SeatEdit = { code: string; name: string; role: string; provider: 'muse' | 'gateway'; model?: string; prompt: string; fallbackModel: string; fallbackModels: string; disabledTools: string[]; memory: string; skills: string; autoMemory: boolean; dailyBudgetUsd: number; modelChat: string; modelTools: string; modelSummary: string; rolePreset: string };
 export type RolePreset = { id: string; name: string; prompt: string };
-export type ChainStep = { seatCode: string; instruction: string };
-export type PromptChain = { id: string; name: string; steps: ChainStep[]; createdAt: string };
 export type RoomDocument = { id: string; roomId: string; name: string; chunks: number; status?: string; createdAt: string };
 export type RoomDocumentChunk = { n: number; text: string };
 export type RoomDocumentDetail = { id: string; roomId: string; name: string; status?: string; createdAt: string; chunks: RoomDocumentChunk[] };

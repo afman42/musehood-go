@@ -1,7 +1,7 @@
 package musehood
 
 // Tes berat konkurensi & batas (27 Nov 2026): 100 pesan bersamaan, operasi
-// campuran bersamaan, 200 ruang, 5000 pesan, 50 dokumen, rantai 6 langkah,
+// campuran bersamaan, 200 ruang, 5000 pesan, 50 dokumen,
 // A/B dua sisi. Semua helper HTTP di sini aman dipakai dari goroutine
 // (tidak memakai f.api yang memanggil t.Fatal).
 
@@ -12,7 +12,6 @@ import (
 	"io"
 	"mime/multipart"
 	"net/http"
-	"sort"
 	"strings"
 	"sync"
 	"testing"
@@ -275,49 +274,10 @@ func TestHeavyDocumentsCap(t *testing.T) {
 	}
 }
 
-func TestHeavyChainSixStepsAndAB(t *testing.T) {
+func TestHeavyABTestTwoSides(t *testing.T) {
 	f := setup(t, nil)
-	steps := make([]object, 6)
-	for i := range steps {
-		steps[i] = object{"seatCode": "M01", "instruction": fmt.Sprintf("Langkah %d: lanjutkan", i+1)}
-	}
-	out := f.api("POST", "/api/chains", object{"name": "Rantai Enam", "steps": steps}, 201)
-	chainID := out["id"].(string)
-	// 7 langkah ditolak.
-	steps7 := append(append([]object{}, steps...), object{"seatCode": "M01", "instruction": "lebih"})
-	f.api("POST", "/api/chains", object{"name": "Rantai Tujuh", "steps": steps7}, 400)
-
-	f.api("POST", "/api/chains/"+chainID+"/run", object{"text": "awal rantai"}, 202)
-	s := f.wait(func(s object) bool {
-		done := 0
-		for _, m := range messages(s) {
-			if m["chainId"] == chainID && m["status"] == "completed" {
-				done++
-			}
-		}
-		return done == 6
-	})
-	var order []int
-	for _, m := range messages(s) {
-		if m["chainId"] == chainID {
-			order = append(order, int(m["chainStep"].(float64)))
-		}
-	}
-	if !sort.IsSorted(sort.Reverse(sort.IntSlice(order))) && len(order) == 6 {
-		// Urutan tampil boleh menaik; pastikan semua langkah 1..6 ada.
-		seen := map[int]bool{}
-		for _, v := range order {
-			seen[v] = true
-		}
-		for i := 1; i <= 6; i++ {
-			if !seen[i] {
-				t.Fatalf("langkah %d hilang, urutan %v", i, order)
-			}
-		}
-	}
-
-	// A/B dua sisi bersamaan dengan rantai selesai: keduanya completed.
-	out = f.api("POST", "/api/abtest", object{"text": "pilih", "modelA": "plain", "modelB": "sse"}, 202)
+	// A/B dua sisi bersamaan: keduanya completed.
+	out := f.api("POST", "/api/abtest", object{"text": "pilih", "modelA": "plain", "modelB": "sse"}, 202)
 	group := out["group"].(string)
 	f.wait(func(s object) bool {
 		done := 0

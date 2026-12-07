@@ -19,7 +19,7 @@ func (a *App) api(w http.ResponseWriter, r *http.Request) (int, json.RawMessage,
 	switch path {
 	case "/api/state", "/api/queue/muse", "/api/stats", "/api/search", "/api/skills", "/api/tools", "/api/tool-log", "/api/event-log", "/api/personas", "/api/update/check", "/api/roles", "/api/memories", "/api/rollout", "/api/rollouts", "/api/git/projects", "/api/git/status", "/api/git/diff", "/api/git/log", "/api/debug/state":
 		want = http.MethodGet
-	case "/api/providers", "/api/rooms", "/api/presets", "/api/scheduled", "/api/templates", "/api/chains", "/api/mcp-servers":
+	case "/api/providers", "/api/rooms", "/api/presets", "/api/scheduled", "/api/templates", "/api/mcp-servers":
 		if r.Method != http.MethodGet && r.Method != http.MethodPost {
 			w.Header().Set("Allow", "GET, POST")
 			return 0, nil, problem(405, "Metode tidak diizinkan untuk endpoint ini.")
@@ -98,16 +98,6 @@ func (a *App) api(w http.ResponseWriter, r *http.Request) (int, json.RawMessage,
 			} else if len(parts) == 2 && parts[1] == "health" && r.Method == http.MethodPost {
 				want = http.MethodPost
 			} else if len(parts) == 2 && parts[1] == "latency-test" && r.Method == http.MethodPost {
-				want = http.MethodPost
-			} else {
-				return 0, nil, problem(404, "Endpoint API tidak ditemukan.")
-			}
-		} else if strings.HasPrefix(path, "/api/chains/") {
-			rest := strings.TrimPrefix(path, "/api/chains/")
-			parts := strings.Split(rest, "/")
-			if len(parts) == 1 && parts[0] != "" && r.Method == http.MethodPost {
-				want = http.MethodPost
-			} else if len(parts) == 2 && (parts[1] == "delete" || parts[1] == "run") && r.Method == http.MethodPost {
 				want = http.MethodPost
 			} else {
 				return 0, nil, problem(404, "Endpoint API tidak ditemukan.")
@@ -234,21 +224,6 @@ func (a *App) api(w http.ResponseWriter, r *http.Request) (int, json.RawMessage,
 		return a.respondLocked(200, func() (any, error) {
 			return map[string]any{"roles": builtinRoles}, nil
 		})
-	case "/api/chains":
-		if r.Method == http.MethodGet {
-			return a.respondLocked(200, func() (any, error) {
-				items := a.data.Chains
-				if items == nil {
-					items = []promptChain{}
-				}
-				return map[string]any{"chains": items}, nil
-			})
-		}
-		var input chainInput
-		if err := readObject(w, r, &input); err != nil {
-			return 0, nil, err
-		}
-		return a.respondLocked(201, func() (any, error) { return a.createChainLocked(input) })
 	case "/api/abtest":
 		var body struct {
 			Text   string `json:"text"`
@@ -657,30 +632,6 @@ func (a *App) api(w http.ResponseWriter, r *http.Request) (int, json.RawMessage,
 			return created, nil
 		})
 	default:
-		if strings.HasPrefix(path, "/api/chains/") {
-			rest := strings.TrimPrefix(path, "/api/chains/")
-			parts := strings.Split(rest, "/")
-			if len(parts) == 2 && parts[1] == "delete" {
-				return a.respondLocked(200, func() (any, error) { return map[string]bool{"ok": true}, a.deleteChainLocked(parts[0]) })
-			}
-			if len(parts) == 2 && parts[1] == "run" {
-				var body struct {
-					Text   string `json:"text"`
-					RoomID string `json:"roomId"`
-				}
-				if err := readObject(w, r, &body); err != nil {
-					return 0, nil, err
-				}
-				return a.respondLocked(202, func() (any, error) { return a.runChainLocked(parts[0], body.Text, body.RoomID) })
-			}
-			if len(parts) == 1 {
-				var input chainInput
-				if err := readObject(w, r, &input); err != nil {
-					return 0, nil, err
-				}
-				return a.respondLocked(200, func() (any, error) { return a.updateChainLocked(parts[0], input) })
-			}
-		}
 		if strings.HasPrefix(path, "/api/abtest/") {
 			rest := strings.TrimPrefix(path, "/api/abtest/")
 			parts := strings.Split(rest, "/")

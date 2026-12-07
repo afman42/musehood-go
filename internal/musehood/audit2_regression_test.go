@@ -6,7 +6,6 @@ import (
 	"strings"
 	"sync/atomic"
 	"testing"
-	"time"
 )
 
 // --- Tes regresi audit ulang 18 skill (29 Nov 2026) ---
@@ -67,75 +66,9 @@ func TestAudit2EvalPartialCap(t *testing.T) {
 
 // TestAudit2ChainRetryStopsOnCancel: retry langkah rantai berhenti
 // segera sesudah konteks aplikasi dibatalkan, juga tanpa backoff.
-func TestAudit2ChainRetryStopsOnCancel(t *testing.T) {
-	var calls atomic.Int32
-	var f fixture
-	f = setup(t, chainGatewayHandler(t, func(userText string) (string, int) {
-		if calls.Add(1) == 1 {
-			f.app.stop() // batalkan konteks aplikasi di tengah retry
-		}
-		return "selalu ditolak", 400
-	}))
-	out := f.api("POST", "/api/chains", object{
-		"name":  "RetryBatal",
-		"steps": []object{{"seatCode": "M01", "instruction": "gagal terus", "retries": 3}},
-	}, 201)
-	chainID := out["id"].(string)
-	f.api("POST", "/api/chains/"+chainID+"/run", object{"text": "x"}, 202)
-	f.wait(func(s object) bool {
-		for _, m := range messages(s) {
-			if m["chainId"] == chainID && m["status"] == "error" {
-				return true
-			}
-		}
-		return false
-	})
-	if got := calls.Load(); got != 1 {
-		t.Fatalf("panggilan gateway = %d, mau 1 (retry berhenti saat konteks batal)", got)
-	}
-}
-
 // TestAudit2ChainScheduleAdvancesOnFailure: jadwal rantai yang gagal
 // permanen (ruang tujuan hilang) memajukan NextRunAt, tidak dicoba
 // ulang tiap tick selamanya.
-func TestAudit2ChainScheduleAdvancesOnFailure(t *testing.T) {
-	f := setup(t, chainGatewayHandler(t, func(userText string) (string, int) {
-		return "tidak akan dipanggil", 200
-	}))
-	out := f.api("POST", "/api/chains", object{
-		"name":          "JadwalGagal",
-		"steps":         []object{{"seatCode": "M01", "instruction": "kerja"}},
-		"schedule":      "* * * * *",
-		"scheduleInput": "input",
-	}, 201)
-	chainID := out["id"].(string)
-
-	past := formatScheduleTime(time.Now().Add(-time.Minute))
-	f.app.mu.Lock()
-	for i := range f.app.data.Chains {
-		if f.app.data.Chains[i].ID == chainID {
-			f.app.data.Chains[i].ScheduleRoomID = "ruang-yang-sudah-dihapus"
-			f.app.data.Chains[i].NextRunAt = past
-		}
-	}
-	f.app.tickLocked()
-	var next string
-	for _, c := range f.app.data.Chains {
-		if c.ID == chainID {
-			next = c.NextRunAt
-		}
-	}
-	f.app.mu.Unlock()
-
-	if next == "" || next == past {
-		t.Fatalf("nextRunAt tidak maju sesudah kegagalan permanen: %q", next)
-	}
-	parsed, err := parseScheduleTime(next)
-	if err != nil || !parsed.After(time.Now().Add(-time.Minute)) {
-		t.Fatalf("nextRunAt hasil = %q (err %v)", next, err)
-	}
-}
-
 // TestAudit2MemoryCosineMismatch: vektor beda panjang tidak panic.
 func TestAudit2MemoryCosineMismatch(t *testing.T) {
 	if got := memoryCosine([]float64{1, 0}, []float64{1}); got != 0 {

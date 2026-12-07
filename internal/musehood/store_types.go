@@ -436,9 +436,6 @@ type message struct {
 	ABGroup  string `json:"abGroup,omitempty"`
 	ABLabel  string `json:"abLabel,omitempty"`
 	ABWinner bool   `json:"abWinner,omitempty"`
-	// ChainID/ChainStep menandai hasil langkah rantai prompt (fitur 24).
-	ChainID   string `json:"chainId,omitempty"`
-	ChainStep int    `json:"chainStep,omitempty"`
 	// OriginalText menyimpan teks asli balasan sebelum koreksi otomatis
 	// kursi peninjau (fitur 25); hanya diisi bila koreksi mengubah teks.
 	OriginalText string `json:"originalText,omitempty"`
@@ -694,8 +691,6 @@ type data struct {
 	// TelegramOffset: offset update terakhir (fitur 43). TelegramPrefsByChat: pilihan kursi/ruang per chat dari menu inline.
 	TelegramOffset      int64                        `json:"telegramOffset,omitempty"`
 	TelegramPrefsByChat map[string]telegramChatPrefs `json:"telegramPrefsByChat,omitempty"`
-	// Chains adalah rantai prompt tersimpan (fitur 24), maks 20.
-	Chains []promptChain `json:"chains,omitempty"`
 	// Documents adalah dokumen terlampir per ruang untuk konteks RAG
 	// sederhana (fitur 26); teks chunk saja, ikut cadangan.
 	Documents []roomDocument `json:"documents,omitempty"`

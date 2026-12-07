@@ -6,7 +6,6 @@
   import SettingsProviders from './SettingsProviders.svelte';
   import SettingsSeats from './SettingsSeats.svelte';
   import SettingsDiscussion from './SettingsDiscussion.svelte';
-  import SettingsChains from './SettingsChains.svelte';
   import SettingsRooms from './SettingsRooms.svelte';
   import SettingsPresets from './SettingsPresets.svelte';
   import SettingsTemplates from './SettingsTemplates.svelte';
@@ -232,7 +231,6 @@
     <SettingsProviders bind:this={providersPanel} {current} {refresh} {mutate} {notify} onSave={save} {saving} />
     <SettingsSeats bind:seats {current} {refresh} {notify} onSync={syncSeats} onSave={save} {saving} onChooseAvatar={chooseAvatar} {skillsEnabled} />
     <SettingsDiscussion bind:roundRobin bind:reviewLevel bind:integratorSeat bind:imageProviderId bind:imageModel providers={current?.providers ?? []} bind:demoFallback bind:toolsEnabled bind:codeToolEnabled bind:streamingEnabled bind:responseCacheEnabled bind:chainReplies bind:nativeToolsEnabled bind:loadBalanceProviders bind:parallelMode bind:webhookUrl bind:webhookEnabled bind:telegramBotToken bind:telegramChatId bind:telegramEnabled hasTelegramToken={current?.settings.hasTelegramToken ?? false} bind:density bind:theme bind:fontSize bind:autoReview bind:reviewerSeat bind:dailySummaryEnabled bind:dailySummaryTime bind:dailySummaryChannel bind:maxToolRounds bind:modelHealthMinutes {seats} />
-    <SettingsChains {current} {refresh} {notify} />
     <SettingsRooms bind:roomEdits {current} {refresh} {notify} onSync={syncSeats} />
     <SettingsPresets {current} {refresh} {notify} onSave={save} onSync={syncSeats} />
     <SettingsTemplates {current} {refresh} {notify} />

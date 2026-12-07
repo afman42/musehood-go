@@ -8,7 +8,6 @@ import (
 	"io"
 	"net/http"
 	"strings"
-	"sync"
 	"testing"
 	"time"
 )
@@ -146,74 +145,6 @@ func TestE2EMemoryPrivateAndSummaryScenario(t *testing.T) {
 // retry + kondisi dijalankan ujung-ke-ujung lewat API — langkah
 // paralel digabung, retry menyelamatkan kegagalan sementara, dan
 // langkah berkondisi tak terpenuhi dilewati.
-func TestE2EChainParallelRetryScenario(t *testing.T) {
-	var attemptsMu sync.Mutex
-	attempts := map[string]int{}
-	f := setup(t, chainGatewayHandler(t, func(userText string) (string, int) {
-		attemptsMu.Lock()
-		attempts[userText]++
-		n := attempts[userText]
-		attemptsMu.Unlock()
-		switch {
-		case strings.Contains(userText, "langkah rapuh"):
-			if n < 3 {
-				return "gateway sibuk", 400
-			}
-			return "RAPUH-BERHASIL", 200
-		case strings.Contains(userText, "paralel A"):
-			return "HASIL-A", 200
-		case strings.Contains(userText, "paralel B"):
-			return "HASIL-B", 200
-		case strings.Contains(userText, "penutup"):
-			return "PENUTUP[" + userText + "]", 200
-		default:
-			return "LAIN", 200
-		}
-	}))
-	out := f.api("POST", "/api/chains", object{
-		"name": "Skenario",
-		"steps": []object{
-			{"seatCode": "M01", "instruction": "paralel A", "group": 1},
-			{"seatCode": "M02", "instruction": "paralel B", "group": 1},
-			{"seatCode": "M01", "instruction": "langkah rapuh", "retries": 2, "retryBackoffMs": 1},
-			{"seatCode": "M02", "instruction": "penutup", "condition": "contains:TIDAK-ADA"},
-		},
-	}, 201)
-	chainID := out["id"].(string)
-	f.api("POST", "/api/chains/"+chainID+"/run", object{"text": "mulai"}, 202)
-
-	s := f.wait(func(s object) bool {
-		done := 0
-		for _, m := range messages(s) {
-			if m["chainId"] == chainID && m["status"] == "completed" {
-				done++
-			}
-		}
-		return done >= 3
-	})
-	var joined string
-	penutupRan := false
-	for _, m := range messages(s) {
-		if m["chainId"] != chainID {
-			continue
-		}
-		text, _ := m["text"].(string)
-		joined += text + "\n"
-		if strings.Contains(text, "PENUTUP[") {
-			penutupRan = true
-		}
-	}
-	if !strings.Contains(joined, "HASIL-A") || !strings.Contains(joined, "HASIL-B") {
-		t.Fatalf("hasil paralel tidak lengkap: %q", joined)
-	}
-	if !strings.Contains(joined, "RAPUH-BERHASIL") {
-		t.Fatalf("retry tidak menyelamatkan langkah rapuh: %q", joined)
-	}
-	if penutupRan {
-		t.Fatal("langkah berkondisi tak terpenuhi seharusnya dilewati")
-	}
-}
-
 // --- Integration antar-subsistem ---
 
 // TestIntegrationSettingsChangeTriggersSSE: perubahan pengaturan
@@ -229,8 +160,8 @@ func TestIntegrationSettingsChangeTriggersSSE(t *testing.T) {
 	if !strings.Contains(got, "event: state") {
 		t.Fatalf("event dari perubahan settings = %q", got)
 	}
-	// Pembuatan rantai (subsistem lain) juga menyiarkan.
-	f.api("POST", "/api/chains", object{"name": "SSE", "steps": []object{{"seatCode": "M01", "instruction": "x"}}}, 201)
+	// Pembuatan ruang (subsistem lain) juga menyiarkan.
+	f.api("POST", "/api/rooms", object{"name": "Ruang SSE"}, 201)
 	sseReadUntil(t, reader, `"type":"state"`, 5*time.Second)
 }
 
@@ -269,23 +200,12 @@ func TestIntegrationRetainTriggersAutoSummary(t *testing.T) {
 // TestIntegrationChainRunThenHubInbox: sesudah rantai berjalan di
 // ruang, pesan hub antar-kursi di ruang yang sama masuk antrean dan
 // dibaca kursi tujuan lewat hub_inbox (rantai + hub berbagi state).
-func TestIntegrationChainRunThenHubInbox(t *testing.T) {
+func TestIntegrationMessageThenHubInbox(t *testing.T) {
 	f := setup(t, chainGatewayHandler(t, func(userText string) (string, int) {
 		return "HASIL-RANTAI", 200
 	}))
-	out := f.api("POST", "/api/chains", object{
-		"name": "Integrasi", "steps": []object{{"seatCode": "M01", "instruction": "kerja"}},
-	}, 201)
-	chainID := out["id"].(string)
-	f.api("POST", "/api/chains/"+chainID+"/run", object{"text": "awal"}, 202)
-	f.wait(func(s object) bool {
-		for _, m := range messages(s) {
-			if m["chainId"] == chainID && m["status"] == "completed" {
-				return true
-			}
-		}
-		return false
-	})
+	f.api("POST", "/api/message", object{"text": "@M01 kerja"}, 202)
+	f.finish(2)
 
 	ctx := ompRoomCtx()
 	out2 := ompRun(t, f, ctx, "hub_message", "M02\nrantai selesai, lanjutkan")
@@ -296,7 +216,7 @@ func TestIntegrationChainRunThenHubInbox(t *testing.T) {
 	if !strings.Contains(inbox, "rantai selesai, lanjutkan") {
 		t.Fatalf("hub_inbox = %q", inbox)
 	}
-	// State publik memuat pesan rantai + pesan hub berdampingan.
+	// State publik memuat pesan kursi + pesan hub berdampingan.
 	s := f.state()
 	var sawChain, sawHub bool
 	for _, m := range messages(s) {
@@ -304,7 +224,7 @@ func TestIntegrationChainRunThenHubInbox(t *testing.T) {
 		if strings.Contains(text, "HASIL-RANTAI") {
 			sawChain = true
 		}
-		if strings.Contains(text, "[hub →") {
+		if strings.Contains(text, "[hub \u2192") {
 			sawHub = true
 		}
 	}

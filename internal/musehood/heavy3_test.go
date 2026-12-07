@@ -100,17 +100,6 @@ func TestHeavy3CombinedDepthScenario(t *testing.T) {
 		t.Fatalf("retain pribadi = %q", out)
 	}
 
-	// Rantai paralel dua langkah lewat API.
-	chain := f.api("POST", "/api/chains", object{
-		"name": "Gabungan",
-		"steps": []object{
-			{"seatCode": "M01", "instruction": "langkah gabungan A", "group": 1},
-			{"seatCode": "M02", "instruction": "langkah gabungan B", "group": 1},
-		},
-	}, 201)
-	chainID := chain["id"].(string)
-	f.api("POST", "/api/chains/"+chainID+"/run", object{"text": "mulai gabungan"}, 202)
-
 	// Delegasi selesai.
 	status := ""
 	waitForTimeout(t, "delegasi selesai", 20*time.Second, func() bool {
@@ -119,32 +108,6 @@ func TestHeavy3CombinedDepthScenario(t *testing.T) {
 	})
 	if !strings.Contains(status, "HASIL-DELEGASI-GABUNGAN") {
 		t.Fatalf("hub_delegation = %q", status)
-	}
-
-	// Rantai selesai dan hasil delegasi tampil di state.
-	s := f.wait(func(s object) bool {
-		done := 0
-		del := false
-		for _, m := range messages(s) {
-			text, _ := m["text"].(string)
-			if m["chainId"] == chainID && m["status"] == "completed" {
-				done++
-			}
-			if strings.Contains(text, "HASIL-DELEGASI-GABUNGAN") {
-				del = true
-			}
-		}
-		return done >= 2 && del
-	})
-	var joined string
-	for _, m := range messages(s) {
-		if m["chainId"] == chainID {
-			text, _ := m["text"].(string)
-			joined += text + "\n"
-		}
-	}
-	if !strings.Contains(joined, "GABUNGAN-A") || !strings.Contains(joined, "GABUNGAN-B") {
-		t.Fatalf("hasil rantai gabungan tidak lengkap: %q", joined)
 	}
 
 	// SSE menerima event state selama skenario.

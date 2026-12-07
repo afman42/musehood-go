@@ -85,7 +85,6 @@ Backend memeriksa file setiap 750 ms. Selama menunggu, chat menampilkan indikato
 | POST/GET/DELETE | `/api/rooms/{id}/documents` | Unggah/daftar/hapus dokumen RAG per ruang (multipart, maks 5 MB) |
 | GET | `/api/roles` | Daftar preset peran kursi |
 | POST | `/api/abtest` (+ `/pick`) | Uji A/B dua model/kursi; pilih pemenang |
-| GET/POST/DELETE | `/api/chains` (+ `/run`) | Rantai prompt: daftar/buat/hapus; jalankan rantai |
 | GET/POST | `/api/ollama/detect` / `/api/ollama/add` | Deteksi server Ollama lokal/LAN; tambahkan sebagai provider |
 | POST | `/api/debate` | Debat dua kursi (pro/kontra/rebuttal/kesimpulan) |
 | GET | `/api/export?message=…` | Ekspor satu diskusi (format: html/json/md/pdf; tanpa `message` = ekspor per topik/ruang dengan filter pencarian) |

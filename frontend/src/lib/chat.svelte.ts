@@ -1,6 +1,6 @@
 import { api, apiDelete, clearAppCaches, errorText, getPageSession, setPageSession } from './api';
 import { NOTIFY_KEY, notificationsEnabled, showDesktopAlert } from './desktopNotify';
-import type { Attachment, Message, Notice, OllamaModel, PromptChain, RolePreset, Room, RoomDocument, ScheduledMessage, SearchFilters, SearchResult, State } from './types';
+import type { Attachment, Message, Notice, OllamaModel, RolePreset, Room, RoomDocument, ScheduledMessage, SearchFilters, SearchResult, State } from './types';
 
 export const OUTBOX_KEY = 'musehood-outbox';
 
@@ -691,24 +691,6 @@ export function createChat(hooks: ChatHooks = {}) {
     });
   }
 
-  async function createChain(name: string, steps: Array<{ seatCode: string; instruction: string }>): Promise<PromptChain> {
-    const out = await api<PromptChain>('/api/chains', { name, steps });
-    await refresh();
-    return out;
-  }
-
-  async function updateChain(id: string, body: object) {
-    await mutate(`/api/chains/${id}`, body);
-  }
-
-  async function deleteChain(id: string) {
-    await mutate(`/api/chains/${id}/delete`, {});
-  }
-
-  async function runChain(id: string, text: string) {
-    await mutate(`/api/chains/${id}/run`, { text, roomId: current?.activeRoomId ?? '' });
-  }
-
   async function addParticipant(roomId: string, name: string) {
     await mutate(`/api/rooms/${roomId}/participants`, { name });
   }
@@ -806,10 +788,6 @@ export function createChat(hooks: ChatHooks = {}) {
     rateMessage,
     startABTest,
     pickABWinner,
-    createChain,
-    updateChain,
-    deleteChain,
-    runChain,
     addParticipant,
     removeParticipant,
     listDocuments,

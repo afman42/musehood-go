@@ -67,29 +67,6 @@ func TestUnitMemoryFeaturesTrigrams(t *testing.T) {
 // TestUnitValidChainCondition: format kondisi rantai yang diterima
 // dan ditolak (melengkapi TestChainConditionEval yang menguji
 // evaluasinya).
-func TestUnitValidChainCondition(t *testing.T) {
-	valid := []string{"notempty", "empty", "contains:x", "contains: halo dunia ", "notcontains:galat", "equals:", "equals:persis"}
-	for _, c := range valid {
-		if !validChainCondition(c) {
-			t.Errorf("validChainCondition(%q) = false, mau true", c)
-		}
-	}
-	invalid := []string{"", "contains:", "contains:   ", "notcontains:", "bogus", "contains", "equals", "NOTEMPTY"}
-	for _, c := range invalid {
-		if validChainCondition(c) {
-			t.Errorf("validChainCondition(%q) = true, mau false", c)
-		}
-	}
-	// Kondisi tak dikenal dievaluasi false (langkah dilewati).
-	if chainConditionMet("bogus", "apa saja") {
-		t.Fatal("kondisi tak dikenal harus false")
-	}
-	// equals membandingkan sesudah trim di kedua sisi.
-	if !chainConditionMet("equals:  halo ", "halo") {
-		t.Fatal("equals dengan spasi harus true")
-	}
-}
-
 // TestUnitNegotiateEncodingEdges: kasus tepi negosiasi encoding di
 // luar tabel TestNegotiateEncoding (huruf besar, q rusak, wildcard
 // berbobot).
@@ -176,14 +153,6 @@ func BenchmarkSSEBroadcastFanout64(b *testing.B) {
 		app.sseMu.Lock()
 		app.sendEventLocked("state", "room-utama")
 		app.sseMu.Unlock()
-	}
-}
-
-func BenchmarkChainConditionEval(b *testing.B) {
-	prev := strings.Repeat("keluaran langkah sebelumnya yang cukup panjang ", 20)
-	b.ResetTimer()
-	for i := 0; i < b.N; i++ {
-		chainConditionMet("contains:panjang", prev)
 	}
 }
 

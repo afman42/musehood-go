@@ -123,46 +123,6 @@ func TestContractBackupShape(t *testing.T) {
 	}
 }
 
-// TestContractChainsShape: rantai dengan field pendalaman (group,
-// condition, retries, schedule) tersimpan dan terbaca kembali utuh
-// lewat GET /api/chains.
-func TestContractChainsShape(t *testing.T) {
-	f := setup(t, nil)
-	out := f.api("POST", "/api/chains", object{
-		"name": "Kontrak",
-		"steps": []object{
-			{"seatCode": "M01", "instruction": "langkah satu", "group": 1, "retries": 2, "retryBackoffMs": 10},
-			{"seatCode": "M02", "instruction": "langkah dua", "group": 1, "condition": "contains:halo"},
-		},
-		"schedule":      "0 9 * * *",
-		"scheduleInput": "mulai",
-	}, 201)
-	if out["nextRunAt"] == nil || out["nextRunAt"] == "" {
-		t.Fatalf("nextRunAt tidak dihitung: %v", out)
-	}
-	list := f.api("GET", "/api/chains", nil, 200)
-	chains, _ := list["chains"].([]any)
-	if len(chains) != 1 {
-		t.Fatalf("chains = %v", list)
-	}
-	c, _ := chains[0].(map[string]any)
-	if c["name"] != "Kontrak" || c["schedule"] != "0 9 * * *" || c["scheduleInput"] != "mulai" {
-		t.Fatalf("rantai terbaca beda: %v", c)
-	}
-	steps, _ := c["steps"].([]any)
-	if len(steps) != 2 {
-		t.Fatalf("steps = %v", c)
-	}
-	s0, _ := steps[0].(map[string]any)
-	if s0["group"] != float64(1) || s0["retries"] != float64(2) {
-		t.Fatalf("step0 group/retries = %v", s0)
-	}
-	s1, _ := steps[1].(map[string]any)
-	if s1["condition"] != "contains:halo" {
-		t.Fatalf("step1 condition = %v", s1)
-	}
-}
-
 // --- API endpoint ---
 
 // TestAPIEventsHeaders: header stream SSE sesuai kontrak proxy
@@ -198,43 +158,6 @@ func TestAPIEventsHeaders(t *testing.T) {
 	if string(buf[:n]) != ": terhubung\n\n" {
 		t.Fatalf("baris pembuka = %q", buf[:n])
 	}
-}
-
-// TestAPIChainsValidationNewFields: validasi field pendalaman rantai
-// di endpoint — retries/grup/backoff di luar rentang, kondisi tak
-// dikenal, cron rusak, dan jadwal tanpa input semuanya 400 dengan
-// pesan {error}.
-func TestAPIChainsValidationNewFields(t *testing.T) {
-	f := setup(t, nil)
-	base := func(step object) object {
-		return object{"name": "Uji", "steps": []object{step}}
-	}
-	ok := object{"seatCode": "M01", "instruction": "kerja"}
-	cases := []struct {
-		name string
-		body object
-	}{
-		{"retries 9", base(object{"seatCode": "M01", "instruction": "kerja", "retries": 9})},
-		{"retries -1", base(object{"seatCode": "M01", "instruction": "kerja", "retries": -1})},
-		{"grup 7", base(object{"seatCode": "M01", "instruction": "kerja", "group": 7})},
-		{"backoff 60001", base(object{"seatCode": "M01", "instruction": "kerja", "retryBackoffMs": 60001})},
-		{"kondisi bogus", base(object{"seatCode": "M01", "instruction": "kerja", "condition": "bogus"})},
-		{"kondisi contains kosong", base(object{"seatCode": "M01", "instruction": "kerja", "condition": "contains:"})},
-		{"cron rusak", object{"name": "Uji", "steps": []object{ok}, "schedule": "bukan cron", "scheduleInput": "x"}},
-		{"jadwal tanpa input", object{"name": "Uji", "steps": []object{ok}, "schedule": "* * * * *"}},
-		{"ruang jadwal tak dikenal", object{"name": "Uji", "steps": []object{ok}, "schedule": "* * * * *", "scheduleInput": "x", "scheduleRoomId": "ruang-ngawur"}},
-	}
-	for _, tc := range cases {
-		out := f.api("POST", "/api/chains", tc.body, 400)
-		if msg, _ := out["error"].(string); msg == "" {
-			t.Fatalf("%s: respons 400 tanpa pesan error: %v", tc.name, out)
-		}
-	}
-	// Yang sah tetap diterima.
-	f.api("POST", "/api/chains", object{
-		"name": "Sah", "steps": []object{{"seatCode": "M01", "instruction": "kerja", "retries": 3, "group": 2, "condition": "notempty"}},
-		"schedule": "*/15 * * * *", "scheduleInput": "jalan",
-	}, 201)
 }
 
 // TestAPIGitHubIssuesStateClosedAll: state closed/all diteruskan ke

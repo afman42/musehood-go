@@ -216,7 +216,6 @@ func (a *App) submitDebateLocked(seatA, seatB, topic, roomID string) (*job, erro
 
 func (a *App) tickLocked() {
 	a.runSchedulesLocked()
-	a.runChainSchedulesLocked()
 	a.autoCompactLocked()
 	a.checkDailySummaryLocked()
 	for _, j := range a.data.Jobs {
