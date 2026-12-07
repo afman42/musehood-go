@@ -198,6 +198,30 @@ html.dark .messages::-webkit-scrollbar-thumb{background:#3a4a3f}
 .tool-chip{font-family:ui-monospace,SFMono-Regular,Consolas,monospace;font-size:9.5px;background:#e9eee3;color:#4c6450;border:1px solid #d8e5ce;border-radius:20px;padding:3px 8px}
 html.dark .tool-chip{background:#243528;color:#9db8a2;border-color:#33473a}
 
+/* Chip sumber dokumen (fitur 33): sitasi yang bisa diklik */
+.message-sources{display:flex;gap:5px;flex-wrap:wrap;align-items:center;margin-top:7px}
+.sources-label{font-size:10px;color:var(--muted,#667)}
+.source-chip{font-family:ui-monospace,SFMono-Regular,Consolas,monospace;font-size:10px;background:#e9f0f7;color:#33507a;border:1px solid #cfdeee;border-radius:20px;padding:4px 9px;cursor:pointer;min-height:28px}
+html.dark .source-chip{background:#22303f;color:#a9c3e2;border-color:#33465c}
+
+/* Penampil potongan dokumen (fitur 33) */
+.document-chunks-dialog{width:min(560px,calc(100% - 32px))}
+.chunk-list{list-style:none;margin:12px 0 0;padding:0;display:flex;flex-direction:column;gap:10px}
+.chunk-item{border:1px solid var(--line,#dfe6da);border-radius:10px;padding:10px 12px}
+.chunk-highlight{border-color:#7ba05b;background:#f2f7ec}
+html.dark .chunk-highlight{background:#26382a;border-color:#4a6b4d}
+.chunk-head{display:flex;justify-content:space-between;font-size:10px;font-weight:650;color:var(--muted,#667);margin-bottom:6px}
+.chunk-text{font-size:12px;line-height:1.7;white-space:pre-wrap;overflow-wrap:anywhere;margin:0}
+
+/* Pencarian potongan di Pengaturan ruang (fitur 33) */
+.document-name{text-decoration:underline}
+.document-search{display:flex;gap:8px;align-items:center;margin-top:8px}
+.document-search input{flex:1;min-width:0}
+.document-search-result{display:block;width:100%;text-align:left;background:transparent;border:1px solid var(--line,#dfe6da);border-radius:8px;padding:8px 10px;margin-top:6px;cursor:pointer}
+.document-search-result strong{font-size:11px}
+.document-search-result>span{font-size:10px;color:var(--muted,#667);margin-left:6px}
+.document-search-snippet{display:block;font-size:11px;line-height:1.6;color:var(--ink);margin:4px 0 0;white-space:pre-wrap;overflow-wrap:anywhere}
+
 /* Banner persetujuan kode berbahaya */
 .approval-banner{margin:10px 14px 0;padding:12px 14px;border:1px solid #e5c07b;background:#fff8e6;border-radius:12px;animation:msg-in .25s ease both;display:flex;flex-direction:column;max-height:45dvh;min-height:0;flex-shrink:1;overflow-y:auto}
 .approval-title{font-size:12px;font-weight:650;color:#7a5a12;margin-bottom:8px;flex-shrink:0}

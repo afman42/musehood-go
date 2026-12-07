@@ -22,6 +22,7 @@
   import { MessageSearch } from '../../lib/search.svelte';
   import { messageAuthorName } from '../../lib/format';
   import { DialogLoading, openLazyDialog, prefetchDialogs } from '../../lib/dialogs.svelte';
+  import { closeDocumentViewer, documentViewer, type DocumentViewerTarget } from '../../lib/documentViewer.svelte';
   import { startViewportSync } from '../../lib/viewport';
   import ApprovalBanner from '../../lib/ApprovalBanner.svelte';
   import QuestionBanner from '../../lib/QuestionBanner.svelte';
@@ -39,6 +40,7 @@
   import type ABTestDialogType from '../../lib/ABTestDialog.svelte';
   import type ShortcutHelpDialogType from '../../lib/ShortcutHelpDialog.svelte';
   import type RoomDialogType from '../../lib/RoomDialog.svelte';
+  import type DocumentChunksDialogType from '../../lib/DocumentChunksDialog.svelte';
 
   // Referensi DOM. Sengaja BUKAN $state: hanya dibaca imperatif
   // (scrollTo/querySelector di callback & handler), tidak pernah di
@@ -53,6 +55,7 @@
   let abDialog = $state<ReturnType<typeof ABTestDialogType>>();
   let shortcutHelp = $state<ReturnType<typeof ShortcutHelpDialogType>>();
   let roomDialog = $state<ReturnType<typeof RoomDialogType>>();
+  let docChunksDialog = $state<ReturnType<typeof DocumentChunksDialogType>>();
   let composer = $state<ReturnType<typeof Composer>>();
   let searchBar = $state<ReturnType<typeof SearchBar>>();
 
@@ -65,6 +68,7 @@
   let ABTestDialog = $state.raw<typeof ABTestDialogType | undefined>(undefined);
   let ShortcutHelpDialog = $state.raw<typeof ShortcutHelpDialogType | undefined>(undefined);
   let RoomDialog = $state.raw<typeof RoomDialogType | undefined>(undefined);
+  let DocumentChunksDialog = $state.raw<typeof DocumentChunksDialogType | undefined>(undefined);
 
   // Indikator muatan dialog malas (spinner bila muatan >150 ms).
   const dialogLoading = new DialogLoading();
@@ -119,6 +123,23 @@
       async () => { RoomDialog ??= (await import('../../lib/RoomDialog.svelte')).default; },
       () => { roomDialog?.open(); });
   }
+
+  // Penampil potongan dokumen (fitur 33): dipicu dari mana saja lewat
+  // store documentViewer (chip sumber di balasan, daftar dokumen ruang).
+  // Target dikosongkan sesudah dialog dibuka agar klik yang sama bisa
+  // membuka lagi.
+  async function openDocumentChunks(target: DocumentViewerTarget) {
+    await openLazyDialog(dialogLoading, 'Potongan dokumen',
+      async () => { DocumentChunksDialog ??= (await import('../../lib/DocumentChunksDialog.svelte')).default; },
+      () => { docChunksDialog?.open(target); });
+    closeDocumentViewer();
+  }
+
+  $effect(() => {
+    const target = documentViewer.target;
+    if (!target) return;
+    void openDocumentChunks(target);
+  });
   let imageInput: HTMLInputElement;
   let fileInput: HTMLInputElement;
 
@@ -590,6 +611,9 @@
 {/if}
 {#if ShortcutHelpDialog}
   <ShortcutHelpDialog bind:this={shortcutHelp} />
+{/if}
+{#if DocumentChunksDialog}
+  <DocumentChunksDialog bind:this={docChunksDialog} />
 {/if}
 <Toast notice={chat.notice} target={null} />
 <input id="chatImageInput" type="file" accept="image/png,image/jpeg,image/gif,image/webp" hidden bind:this={imageInput} onchange={chooseImage}>

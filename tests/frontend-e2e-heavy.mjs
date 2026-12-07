@@ -123,15 +123,51 @@ try {
   }, 30000);
   report.check('rantai 3 langkah selesai berurutan', true);
 
-  // 10. Dokumen: upload .txt lewat API, tanya, hapus.
+  // 10. Dokumen: upload .txt lewat API, detail potongan + pencarian
+  // berskor, tanya kursi (sitasi terverifikasi + chip bisa diklik),
+  // lalu hapus.
   const roomId = (await api(app.url, 'GET', '/api/state', undefined, 200)).activeRoomId;
   const form = new FormData();
   form.append('file', new Blob(['Fakta uji: ibu kota planet uji adalah Zorbania.'], { type: 'text/plain' }), 'fakta.txt');
   const upRes = await fetch(`${app.url}/api/rooms/${roomId}/documents`, { method: 'POST', body: form });
   report.check('upload dokumen .txt diterima', upRes.status === 201, `status ${upRes.status}`);
+  const form2 = new FormData();
+  form2.append('file', new Blob(['Fakta uji: suhu planet uji selalu 22 derajat.'], { type: 'text/plain' }), 'cuaca.txt');
+  const upRes2 = await fetch(`${app.url}/api/rooms/${roomId}/documents`, { method: 'POST', body: form2 });
+  report.check('upload dokumen kedua diterima', upRes2.status === 201, `status ${upRes2.status}`);
   const docs = await api(app.url, 'GET', `/api/rooms/${roomId}/documents`, undefined, 200);
-  report.check('dokumen tercatat di ruang', docs.documents.length === 1);
-  await api(app.url, 'POST', `/api/rooms/${roomId}/documents/${docs.documents[0].id}/delete`, {}, 200);
+  report.check('dua dokumen tercatat di ruang dengan status siap', docs.documents.length === 2 && docs.documents.every(d => d.status === 'siap'), JSON.stringify(docs.documents));
+  const faktaId = docs.documents.find(d => d.name === 'fakta.txt')?.id;
+  const detail = await api(app.url, 'GET', `/api/rooms/${roomId}/documents/${faktaId}`, undefined, 200);
+  report.check('detail dokumen memuat potongan bernomor', detail.chunks?.length === 1 && detail.chunks[0].n === 1 && detail.chunks[0].text.includes('Zorbania'), JSON.stringify(detail));
+  const searchZ = await api(app.url, 'GET', `/api/rooms/${roomId}/documents/search?q=${encodeURIComponent('ibu kota planet')}`, undefined, 200);
+  report.check('pencarian potongan menunjuk fakta.txt berskor', searchZ.results?.length >= 1 && searchZ.results[0].docName === 'fakta.txt' && searchZ.results[0].chunk === 1 && searchZ.results[0].score > 0, JSON.stringify(searchZ.results));
+  const searchSuhu = await api(app.url, 'GET', `/api/rooms/${roomId}/documents/search?q=${encodeURIComponent('suhu planet')}`, undefined, 200);
+  report.check('pencarian kata lain menunjuk cuaca.txt', searchSuhu.results?.length >= 1 && searchSuhu.results[0].docName === 'cuaca.txt', JSON.stringify(searchSuhu.results));
+  // Kursi M01 sementara memakai model mock 'cite' (menjawab dengan
+  // sitasi label sumber pertama dari system prompt).
+  await api(app.url, 'POST', '/api/settings', { seats: [{ code: 'M01', model: 'cite' }] }, 200);
+  await composer.fill('@Plamo ibu kota planet uji apa');
+  await composer.press('Enter');
+  let cited = null;
+  await eventually(async () => {
+    const s = await api(app.url, 'GET', '/api/state', undefined, 200);
+    cited = s.messages.find(m => m.seat === 'M01' && m.status === 'completed' && m.sources?.length === 1 && m.sources[0].docName === 'fakta.txt' && m.sources[0].chunk === 1 && m.sources[0].kind === 'sitasi');
+    return Boolean(cited);
+  }, 20000);
+  report.check('balasan kursi membawa sitasi fakta.txt#1 yang valid', Boolean(cited), JSON.stringify(cited?.sources));
+  const chip = page.locator('.message-sources .source-chip', { hasText: 'fakta.txt #1' });
+  await eventually(async () => (await chip.count()) === 1, 10000);
+  report.check('chip sumber tampil di balasan', true);
+  await chip.first().click();
+  const chunkDialog = page.locator('#documentChunksDialog');
+  await chunkDialog.waitFor({ state: 'visible', timeout: 10000 });
+  const dialogText = await chunkDialog.textContent();
+  report.check('klik chip membuka penampil potongan yang benar', dialogText?.includes('Zorbania') && dialogText?.includes('Potongan 1'), dialogText?.slice(0, 200));
+  report.check('potongan yang disitasi disorot', await chunkDialog.locator('.chunk-highlight').count() === 1);
+  await page.keyboard.press('Escape');
+  await api(app.url, 'POST', '/api/settings', { seats: [{ code: 'M01', model: 'plain' }] }, 200);
+  for (const doc of docs.documents) await api(app.url, 'POST', `/api/rooms/${roomId}/documents/${doc.id}/delete`, {}, 200);
   const docsAfter = await api(app.url, 'GET', `/api/rooms/${roomId}/documents`, undefined, 200);
   report.check('dokumen terhapus', docsAfter.documents.length === 0);
 

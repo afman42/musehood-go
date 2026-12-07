@@ -37,6 +37,7 @@ export function prefetchDialogs() {
   void import('./ABTestDialog.svelte').catch(() => {});
   void import('./ShortcutHelpDialog.svelte').catch(() => {});
   void import('./RoomDialog.svelte').catch(() => {});
+  void import('./DocumentChunksDialog.svelte').catch(() => {});
 }
 
 // openLazyDialog menjalankan urutan buka dialog malas yang sama untuk

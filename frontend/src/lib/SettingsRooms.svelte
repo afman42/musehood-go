@@ -1,6 +1,7 @@
 <script lang="ts">
   import { api, apiDelete, downloadExport, errorText } from './api';
-  import type { Room, RoomDocument, RoomEdit, State } from './types';
+  import { openDocumentChunk } from './documentViewer.svelte';
+  import type { DocumentSearchResult, Room, RoomDocument, RoomEdit, State } from './types';
 
   let { roomEdits = $bindable([]), current, refresh, notify, onSync }: {
     roomEdits?: RoomEdit[];
@@ -141,6 +142,23 @@
     } catch (error) { notify(errorText(error), true); }
   }
 
+  // Pencarian potongan dokumen (fitur 33): kata kunci → potongan
+  // paling relevan beserta skornya; klik hasil membuka potongannya.
+  let docSearchQuery = $state<Record<string, string>>({});
+  let docSearchResults = $state<Record<string, DocumentSearchResult[]>>({});
+  let docSearching = $state('');
+
+  async function searchDocuments(roomId: string) {
+    const query = (docSearchQuery[roomId] ?? '').trim();
+    if (query.length < 4) { notify('Kata kunci pencarian minimal 4 huruf.', true); return; }
+    docSearching = roomId;
+    try {
+      const out = await api<{ results: DocumentSearchResult[] }>(`/api/rooms/${roomId}/documents/search?q=${encodeURIComponent(query)}`);
+      docSearchResults = { ...docSearchResults, [roomId]: out.results ?? [] };
+    } catch (error) { notify(errorText(error), true); }
+    finally { docSearching = ''; }
+  }
+
   async function exportMarkdown(roomId: string) {
     try {
       await downloadExport(`/api/export?format=markdown&room=${encodeURIComponent(roomId)}`);
@@ -212,9 +230,19 @@
           <button class="secondary-button" type="button" onclick={() => loadDocuments(room.id)}>Lihat dokumen ruang</button>
         {:else}
           {#each documents[room.id] as doc (doc.id)}
-            <p class="document-row"><span>📄 {doc.name} <span class="field-hint">({doc.chunks} potongan)</span></span><button class="text-button danger-text" type="button" onclick={() => deleteDocument(room.id, doc)}>Hapus</button></p>
+            <p class="document-row"><button class="text-button document-name" type="button" title="Lihat potongan dokumen" onclick={() => openDocumentChunk(room.id, doc.id)}>📄 {doc.name}</button> <span class="field-hint">({doc.chunks} potongan · {doc.status ?? 'siap'})</span><button class="text-button danger-text" type="button" onclick={() => deleteDocument(room.id, doc)}>Hapus</button></p>
           {/each}
           {#if documents[room.id].length === 0}<p class="field-hint">Belum ada dokumen.</p>{/if}
+          <div class="document-search">
+            <input aria-label="Cari potongan dokumen" placeholder="Cari potongan… (min. 4 huruf)" autocomplete="off" bind:value={docSearchQuery[room.id]} onkeydown={(e) => { if (e.key === 'Enter') searchDocuments(room.id); }}>
+            <button class="secondary-button" type="button" onclick={() => searchDocuments(room.id)}>{docSearching === room.id ? 'Mencari…' : 'Cari'}</button>
+          </div>
+          {#if docSearchResults[room.id]}
+            {#each docSearchResults[room.id] as result (result.docId + ':' + result.chunk)}
+              <button class="document-search-result" type="button" title="Lihat potongan" onclick={() => openDocumentChunk(room.id, result.docId, result.chunk, result.score)}><strong>📄 {result.docName} #{result.chunk}</strong> <span>skor {result.score}</span><span class="document-search-snippet">{result.text.slice(0, 160)}{result.text.length > 160 ? '…' : ''}</span></button>
+            {/each}
+            {#if docSearchResults[room.id].length === 0}<p class="field-hint">Tidak ada potongan yang cocok.</p>{/if}
+          {/if}
         {/if}
         <label class="secondary-button file-button">{uploadingDoc === room.id ? 'Mengunggah…' : 'Lampirkan dokumen'}<input type="file" accept=".txt,.md,.markdown,.csv,.pdf" hidden onchange={(e) => uploadDocument(room.id, e)}></label>
       </div>

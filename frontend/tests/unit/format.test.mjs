@@ -2,7 +2,7 @@
 // type-stripping bawaan Node 24, tanpa build step).
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { attachmentLabel, highlightParts, humanSize, isImageAttachment, seatHealthState, seatHealthTitle, splitMentions } from '../../src/lib/format.ts';
+import { attachmentLabel, formatSourceLabel, highlightParts, humanSize, isImageAttachment, seatHealthState, seatHealthTitle, sourceKindTitle, splitMentions } from '../../src/lib/format.ts';
 
 test('humanSize: batas byte/KB/MB', () => {
   assert.equal(humanSize(0), '0 B');
@@ -129,4 +129,14 @@ test('seatHealthTitle: judul status untuk titik dan aria-label', () => {
   assert.equal(seatHealthTitle({ health: { ok: true, checkedAt: 'bukan-tanggal' } }), 'Sehat');
   assert.equal(seatHealthTitle({ health: { ok: false, error: 'koneksi ditolak' } }), 'Bermasalah: koneksi ditolak');
   assert.equal(seatHealthTitle({ health: { ok: false } }), 'Bermasalah: cek terakhir gagal');
+});
+
+test('formatSourceLabel/sourceKindTitle: label sitasi dokumen', () => {
+  const cited = { docId: 'd1', docName: 'kucing.txt', chunk: 2, score: 5, kind: 'sitasi' };
+  assert.equal(formatSourceLabel(cited), 'kucing.txt #2');
+  assert.match(sourceKindTitle(cited), /Disitasi kursi dari kucing\.txt #2/);
+  assert.match(sourceKindTitle(cited), /skor 5/);
+  const quoted = { docId: 'd2', docName: 'anjing.txt', chunk: 1, score: 3, kind: 'kutipan' };
+  assert.equal(formatSourceLabel(quoted), 'anjing.txt #1');
+  assert.match(sourceKindTitle(quoted), /Dikutip kata per kata dari anjing\.txt #1/);
 });

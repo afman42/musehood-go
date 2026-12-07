@@ -1,6 +1,7 @@
 <script lang="ts">
-  import { attachmentLabel, humanSize, isImageAttachment } from './format';
+  import { attachmentLabel, formatSourceLabel, humanSize, isImageAttachment, sourceKindTitle } from './format';
   import MarkdownText from './MarkdownText.svelte';
+  import { openDocumentChunk } from './documentViewer.svelte';
   import type { Message, Seat } from './types';
 
   let {
@@ -114,6 +115,9 @@
       </div>
     {:else if message.toolsUsed?.length}
       <div class="tools-used" aria-label="Tool yang dipakai">{#each message.toolsUsed as tool, toolIndex (toolIndex)}<span class="tool-chip">🔧 {tool}</span>{/each}</div>
+    {/if}
+    {#if message.sources?.length}
+      <div class="message-sources" aria-label="Sumber dokumen"><span class="sources-label">Sumber:</span>{#each message.sources as source (source.docId + ':' + source.chunk)}<button type="button" class="source-chip" title={sourceKindTitle(source)} onclick={() => openDocumentChunk(message.roomId ?? '', source.docId, source.chunk, source.score)}>📄 {formatSourceLabel(source)}</button>{/each}</div>
     {/if}
     {#if message.rollout}
       <details class="tool-card" aria-label="Rollout balasan">

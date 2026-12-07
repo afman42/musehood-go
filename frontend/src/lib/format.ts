@@ -1,4 +1,4 @@
-import type { Attachment, Message, Seat } from './types';
+import type { Attachment, Message, MessageSource, Seat } from './types';
 
 // Status titik kursi dari kesehatan provider+model terakhir (server
 // mengisi seat.health): ok = hijau, bad = merah, unknown = abu (belum dicek).
@@ -96,4 +96,16 @@ export function splitMentions(text: string, seats: Seat[]): MentionSegment[] {
   }
   if (plain) segments.push({ text: plain });
   return segments.length ? segments : [{ text }];
+}
+
+// Label chip sumber dokumen di balasan kursi: "nama-dokumen #nomor".
+// Dipakai MessageBubble dan penampil potongan agar tulisannya sama.
+export function formatSourceLabel(source: MessageSource): string {
+  return `${source.docName} #${source.chunk}`;
+}
+
+// Keterangan sumber untuk tooltip chip: cara potongan itu terverifikasi.
+export function sourceKindTitle(source: MessageSource): string {
+  if (source.kind === 'kutipan') return `Dikutip kata per kata dari ${formatSourceLabel(source)} (skor ${source.score}) — klik untuk melihat potongan`;
+  return `Disitasi kursi dari ${formatSourceLabel(source)} (skor ${source.score}) — klik untuk melihat potongan`;
 }

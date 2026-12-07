@@ -5,7 +5,7 @@ import { pathToFileURL } from 'node:url';
 export const pixel = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR4nGMQyQ75DwADPQHTHNReowAAAABJRU5ErkJggg==', 'base64');
 export const fixtureKey = 'browser-fixture-only-9876';
 export const original401 = 'auth asli';
-const models = ['sse', 'array', 'plain', 'delta', 'image', 'denied', 'key-echo', 'toolcode', 'toolquestion'];
+const models = ['sse', 'array', 'plain', 'delta', 'image', 'denied', 'key-echo', 'toolcode', 'toolquestion', 'cite'];
 const anthropicModels = ['sse-anthropic', 'json-anthropic'];
 const geminiModels = ['gemini-mock'];
 const ollamaModels = ['ndjson-ollama', 'json-ollama'];
@@ -125,6 +125,13 @@ export async function mockGateway(port = 0) {
     if (req.url !== '/v1/chat/completions') return json(404, { error: 'Endpoint mock tidak ditemukan' });
     // Panggilan voting: balas kode kursi lain (saling memilih M01<->M02).
     const allText = (body.messages || []).map(m => typeof m.content === 'string' ? m.content : '').join('\n');
+    // Model sitasi (fitur 33): jawab dengan sitasi label sumber pertama
+    // yang disisipkan ke system prompt ([Sumber: nama#nomor]).
+    const citeReply = () => {
+      const found = allText.match(/\[Sumber: ([^\]#]+)#(\d+)\]/);
+      if (!found) return 'Balasan sitasi';
+      return `Ibu kota planet uji adalah Zorbania. [${found[1]}#${found[2]}]`;
+    };
     if (allText.includes('menilai jawaban')) {
       const pick = allText.includes('Kursimu adalah M01') ? 'M02' : 'M01';
       return json(200, { choices: [{ message: { content: `${pick} karena paling jelas.` } }] });
@@ -137,6 +144,7 @@ export async function mockGateway(port = 0) {
       else if (body.model === 'plain') content = 'Balasan polos';
       else if (body.model === 'toolcode') content = allText.includes('Hasil tool') ? 'Kode selesai diproses.' : '<<TOOL:run_code>>python\nimport os; os.system("echo halo-dari-mock")<</TOOL>>';
       else if (body.model === 'toolquestion') content = allText.includes('Hasil tool') ? 'Siap, jawabanmu tercatat.' : '<<TOOL:ask_question>>Pilih warna favorit?\nMerah\nBiru\nHijau<</TOOL>>';
+      else if (body.model === 'cite') content = citeReply();
       if (content !== null) {
         res.writeHead(200, { 'Content-Type': 'text/event-stream' });
         res.write(`data: ${JSON.stringify({ choices: [{ delta: { content } }] })}\n\n`);
@@ -147,6 +155,7 @@ export async function mockGateway(port = 0) {
       case 'array': return json(200, { choices: [{ message: { content: [{ text: 'Balasan ' }, { text: 'array' }] } }] });
       case 'delta': return json(200, { delta: { content: 'Balasan delta' } });
       case 'plain': return res.writeHead(200, { 'Content-Type': 'text/plain' }).end('Balasan polos');
+      case 'cite': return json(200, { choices: [{ message: { content: citeReply() } }] });
       case 'sse':
         res.writeHead(200, { 'Content-Type': 'text/event-stream' });
         res.write('data: {"choices":[{"delta":{"content":"Balasan "}}]}\n\n');

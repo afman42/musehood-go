@@ -38,6 +38,31 @@ test('MessageBubble: chip tool dan badge jawaban terbaik', async () => {
   assert.match(html, /best/i);
 });
 
+test('MessageBubble: chip sumber dokumen tampil beserta labelnya', async () => {
+  const html = await renderComponent('MessageBubble', {
+    ...bubbleProps,
+    message: {
+      ...baseMessage, roomId: 'r1',
+      text: 'Momo tidur di keyboard. [kucing.txt#1]',
+      sources: [
+        { docId: 'd1', docName: 'kucing.txt', chunk: 1, score: 5, kind: 'sitasi' },
+        { docId: 'd2', docName: 'anjing.txt', chunk: 2, score: 3, kind: 'kutipan' },
+      ],
+    },
+  });
+  assert.match(html, /message-sources/);
+  assert.match(html, /Sumber:/);
+  assert.match(html, /kucing\.txt #1/);
+  assert.match(html, /anjing\.txt #2/);
+  assert.match(html, /Disitasi kursi dari kucing\.txt #1/);
+  assert.match(html, /Dikutip kata per kata dari anjing\.txt #2/);
+});
+
+test('MessageBubble: tanpa sumber, tidak ada baris sumber', async () => {
+  const html = await renderComponent('MessageBubble', { ...bubbleProps, message: baseMessage });
+  assert.ok(!html.includes('message-sources'), 'baris sumber tidak boleh tampil tanpa sources');
+});
+
 test('MessageBubble: status mengetik menampilkan indikator', async () => {
   const html = await renderComponent('MessageBubble', {
     ...bubbleProps,

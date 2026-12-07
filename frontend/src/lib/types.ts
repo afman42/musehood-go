@@ -68,7 +68,9 @@ export type Message = {
   abGroup?: string; abLabel?: string; abWinner?: boolean;
   chainId?: string; chainStep?: number;
   originalText?: string; rating?: number;
+  sources?: MessageSource[];
 };
+export type MessageSource = { docId: string; docName: string; chunk: number; score: number; kind: string; text?: string };
 export type ToolCallRecord = { name: string; arg?: string; result?: string; ok: boolean };
 export type RoomBranch = { id: string; messageCount: number };
 export type RoomTodo = { id: string; text: string; status: string; createdAt: string; updatedAt?: string };
@@ -119,7 +121,10 @@ export type SeatEdit = { code: string; name: string; role: string; provider: 'mu
 export type RolePreset = { id: string; name: string; prompt: string };
 export type ChainStep = { seatCode: string; instruction: string };
 export type PromptChain = { id: string; name: string; steps: ChainStep[]; createdAt: string };
-export type RoomDocument = { id: string; roomId: string; name: string; chunks: number; createdAt: string };
+export type RoomDocument = { id: string; roomId: string; name: string; chunks: number; status?: string; createdAt: string };
+export type RoomDocumentChunk = { n: number; text: string };
+export type RoomDocumentDetail = { id: string; roomId: string; name: string; status?: string; createdAt: string; chunks: RoomDocumentChunk[] };
+export type DocumentSearchResult = { docId: string; docName: string; chunk: number; score: number; text: string };
 export type RatingBucket = { up: number; down: number };
 export type RatingStats = { bySeat: Record<string, RatingBucket>; byModel: Record<string, RatingBucket> };
 export type OllamaModel = { name: string; size?: number };
