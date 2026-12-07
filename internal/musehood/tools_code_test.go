@@ -335,45 +335,6 @@ func TestHTTPTestRefusesAppPort(t *testing.T) {
 	}
 }
 
-func TestProjectGit(t *testing.T) {
-	app := codeApp(t)
-	runProjectTool(t, app, "create_project", "gitdemo\npython")
-	out := runProjectToolApprove(t, app, "git_commit", "project:gitdemo\ncommit awal")
-	if !strings.Contains(out, "Commit") || !strings.Contains(out, "dibuat") {
-		t.Fatalf("git_commit = %q", out)
-	}
-	if out := runProjectTool(t, app, "git_commit", "project:gitdemo\nlagi"); !strings.Contains(out, "Tidak ada perubahan") {
-		t.Fatalf("git_commit bersih = %q", out)
-	}
-	if out := runProjectTool(t, app, "git_branch", "project:gitdemo\ncreate fitur"); !strings.Contains(out, "dibuat") {
-		t.Fatalf("git_branch create = %q", out)
-	}
-	out = runProjectTool(t, app, "git_branch", "project:gitdemo\nlist")
-	if !strings.Contains(out, "fitur") {
-		t.Fatalf("git_branch list = %q", out)
-	}
-	if out := runProjectTool(t, app, "git_branch", "project:gitdemo\ncheckout fitur"); !strings.Contains(out, "kini") {
-		t.Fatalf("git_branch checkout = %q", out)
-	}
-	// Stash: ubah file, push, pop (dengan persetujuan).
-	_ = os.WriteFile(filepath.Join(app.projectDir("gitdemo"), "main.py"), []byte("print('ubah')\n"), 0o666)
-	if out := runProjectTool(t, app, "git_stash", "project:gitdemo\npush"); !strings.Contains(out, "Stash") {
-		t.Fatalf("git_stash push = %q", out)
-	}
-	out = runProjectTool(t, app, "git_stash", "project:gitdemo\nlist")
-	if !strings.Contains(out, "stash@") {
-		t.Fatalf("git_stash list = %q", out)
-	}
-	out = runProjectToolApprove(t, app, "git_stash", "project:gitdemo\npop")
-	if !strings.Contains(out, "diterapkan") {
-		t.Fatalf("git_stash pop = %q", out)
-	}
-	raw, _ := os.ReadFile(filepath.Join(app.projectDir("gitdemo"), "main.py"))
-	if !strings.Contains(string(raw), "ubah") {
-		t.Fatalf("main.py sesudah stash pop = %q", raw)
-	}
-}
-
 func TestProjectIntelligence(t *testing.T) {
 	app := codeApp(t)
 	runProjectTool(t, app, "create_project", "intel\ngo")

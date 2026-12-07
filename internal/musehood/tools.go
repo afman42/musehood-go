@@ -82,7 +82,6 @@ Tool yang tersedia:
 - generate_image: buat gambar dari deskripsi teks; gambar terlampir pada balasanmu. Argumen: deskripsi gambar.
 - memory_save: simpan catatan penting ke memori kursimu (akan kamu ingat di percakapan berikutnya). Argumen: catatan singkat.
 - current_time: tanggal dan waktu sekarang. Argumen: kosongkan.
-- git: perintah git baca-saja di folder kerja. Argumen: subperintah, mis. "status", "diff", "log --oneline -5", "show HEAD".
 - screenshot_url: ambil screenshot halaman web; gambar terlampir pada balasanmu. Argumen: URL lengkap (http/https).
 - summarize_url: ambil isi halaman web untuk kamu ringkas. Argumen: URL lengkap (http/https).
 - pdf_from_markdown: buat file PDF dari teks Markdown di folder kerja. Baris pertama argumen (opsional): nama file .pdf; baris berikutnya: isi Markdown.
@@ -117,9 +116,6 @@ Tool proyek coding bekerja pada proyek bernama. Awali argumen dengan baris "proj
 - apply_patch: terapkan patch secara atomik (snapshot otomatis dibuat dulu; gagal = tidak ada file berubah). JSON: {"patchText":"*** Begin Patch\n*** Update File: main.py\n@@\n-print('halo')\n+print('halo dunia')\n*** End Patch"} — format amplop "*** Begin Patch" (Add/Delete/Update File, Move to) atau unified diff git. Bentuk lama: isi patch.
 - edit_many: banyak edit sekaligus (snapshot otomatis dulu). JSON: {"path":"main.py","edits":[{"oldString":"a","newString":"b"}]}. Bentuk lama: blok per file diawali "file:<path>", lalu pasangan <<<OLD>>>/<<<NEW>>>.
 - project_snapshot: kelola snapshot proyek. Argumen: "create [label]", "list", "restore <id>" (persetujuan pemilik), atau "delete <id>".
-- git_commit: commit semua perubahan proyek. Argumen: pesan commit. Memerlukan persetujuan pemilik.
-- git_branch: kelola branch proyek. Argumen: "list", "create <nama>", atau "checkout <nama>".
-- git_stash: stash proyek. Argumen: "push", "pop" (persetujuan pemilik), atau "list".
 - outline: daftar fungsi/kelas dalam file (Go/Python/JS/TS). Argumen: path file.
 - find_references: cari semua pemakaian simbol lintas proyek. Argumen: nama simbol.
 - dependency_graph: peta import proyek (internal vs eksternal). Argumen: kosongkan.
@@ -744,8 +740,6 @@ func (a *App) runToolInner(ctx context.Context, cfg settings, s seat, name, arg 
 		return a.toolMemorySave(s, arg), ""
 	case "current_time":
 		return toolCurrentTime(), ""
-	case "git":
-		return a.toolGit(ctx, arg), ""
 	case "screenshot_url":
 		return a.toolScreenshotURL(ctx, arg)
 	case "summarize_url":
@@ -858,12 +852,6 @@ func (a *App) runToolInner(ctx context.Context, cfg settings, s seat, name, arg 
 			return blocked, ""
 		}
 		return a.withSandboxNote(a.toolAllowlistShell(ctx, arg)), ""
-	case "git_commit":
-		return a.toolGitCommit(ctx, s, arg), ""
-	case "git_branch":
-		return a.toolGitBranch(ctx, s, arg), ""
-	case "git_stash":
-		return a.toolGitStash(ctx, s, arg), ""
 	case "outline":
 		return a.toolOutline(arg), ""
 	case "find_references":

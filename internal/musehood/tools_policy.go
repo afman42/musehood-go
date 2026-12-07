@@ -27,7 +27,7 @@ import (
 var readOnlyTools = map[string]bool{
 	"web_search": true, "fetch_url": true, "list_files": true, "read_file": true,
 	"file_hash": true, "image_info": true, "pdf_text": true, "current_time": true,
-	"git": true, "summarize_url": true, "rss_feed": true, "youtube_transcript": true,
+	"summarize_url": true, "rss_feed": true, "youtube_transcript": true,
 	"currency_convert": true, "password_gen": true, "check_subagent": true, "wait_subagent": true,
 	"browser_open": true, "browser_links": true, "browser_snapshot": true, "browser_capture": true,
 	"list_tree": true, "read_file_lines": true, "search_code": true, "find_files": true,

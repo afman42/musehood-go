@@ -7,7 +7,6 @@ import (
 	"io"
 	"net/http"
 	"os"
-	"os/exec"
 	"path/filepath"
 	"strings"
 	"testing"
@@ -266,33 +265,7 @@ func TestComputeNextAtWeekly(t *testing.T) {
 	}
 }
 
-// Grup E: tool git, PDF dari Markdown, screenshot, ringkas URL.
-
-func TestGitToolReadOnly(t *testing.T) {
-	f := setup(t, nil)
-	dir := f.app.sandboxDir()
-	if err := os.MkdirAll(dir, 0700); err != nil {
-		t.Fatal(err)
-	}
-	for _, args := range [][]string{
-		{"init", "-q"}, {"config", "user.email", "uji@test"}, {"config", "user.name", "Uji"},
-	} {
-		if out, err := exec.Command("git", append([]string{"-C", dir}, args...)...).CombinedOutput(); err != nil {
-			t.Fatalf("git %v: %v %s", args, err, out)
-		}
-	}
-	if err := os.WriteFile(filepath.Join(dir, "halo.txt"), []byte("halo"), 0600); err != nil {
-		t.Fatal(err)
-	}
-	result, _ := f.app.runTool(context.Background(), f.app.data.Settings, seat{}, "git", "status --short", true)
-	if !strings.Contains(result, "halo.txt") {
-		t.Fatalf("git status harus menampilkan halo.txt: %q", result)
-	}
-	result, _ = f.app.runTool(context.Background(), f.app.data.Settings, seat{}, "git", "push origin main", true)
-	if !strings.Contains(result, "baca-saja") {
-		t.Fatalf("git push harus ditolak: %q", result)
-	}
-}
+// Grup E: PDF dari Markdown, screenshot, ringkas URL.
 
 func TestPDFFromMarkdownTool(t *testing.T) {
 	f := setup(t, nil)

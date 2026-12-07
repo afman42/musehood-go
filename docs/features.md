@@ -58,7 +58,6 @@ Kursi gateway dapat bertindak memakai tool saat menjawab. Batas putaran tool per
 | `generate_image` | Buat gambar lewat endpoint `images/generations` provider; gambar terlampir pada balasan |
 | `memory_save` | Simpan catatan ke memori per kursi (maks 500 char/catatan, total 4000 char) |
 | `current_time` | Tanggal dan waktu sekarang (Asia/Jakarta) |
-| `git` | Perintah git baca-saja di sandbox (status/diff/log/show/branch/remote) |
 | `screenshot_url` | Screenshot halaman web (Chromium headless); gambar terlampir pada balasan |
 | `summarize_url` | Ambil isi halaman web untuk diringkas kursi |
 | `pdf_from_markdown` | Buat PDF A4 dari teks Markdown ke sandbox |
@@ -141,10 +140,7 @@ Tool coding bekerja pada **proyek bernama** di folder `projects/<nama>/` di dire
 | `run_server` | Dev server proyek sebagai proses latar di 127.0.0.1 (port 4100–4199, satu per proyek; `status`/`stop`) |
 | `http_test` | Uji HTTP ke server proyek yang berjalan dari `run_server`: proses aplikasi mengirim permintaan langsung ke 127.0.0.1 pada port terdaftar proyek itu (metode + path + body opsional, status dan body dikembalikan). Satu-satunya jalur kursi menguji server lokalnya — sandbox `run_shell`/`run_code` tidak punya jaringan ke loopback host dan `fetch_url` menolak alamat privat |
 | `allowlist_shell` | Perintah aman tanpa persetujuan (ls/cat/grep/find tanpa -exec, versi tool, git baca-saja); metakarakter shell ditolak |
-| `git_commit` | `git add -A` + commit di folder proyek — **persetujuan pemilik** (kind `git`) |
 | Panel Git (UI) | Dari **Kerja ruang → Buka panel Git**: pilih proyek, lihat file berubah + diff per file, stage terpilih, commit dengan pesan (tetap menunggu persetujuan pemilik, kebijakan `git_commit` deny menolak), dan log commit. Endpoint: `/api/git/projects`, `/api/git/status`, `/api/git/diff`, `/api/git/log`, `/api/git/stage`, `/api/git/commit` |
-| `git_branch` | Branch proyek: `list`/`create <nama>`/`checkout <nama>` (checkout kotor = persetujuan) |
-| `git_stash` | Stash proyek: `push`/`pop`/`list` (pop = persetujuan) |
 | `outline` | Daftar fungsi/kelas per file (Go/Python/JS/TS) dengan nomor baris |
 | `find_references` | Semua pemakaian simbol (word-boundary) lintas proyek (maks 100) |
 | `dependency_graph` | Peta import proyek (internal ditandai, eksternal diringkas) |
@@ -155,7 +151,7 @@ Tool coding bekerja pada **proyek bernama** di folder `projects/<nama>/` di dire
 | `import_project` | Impor zip dari `uploads/` menjadi proyek (penjaga zip-slip; menimpa proyek lama = persetujuan) |
 | `env_file` | Kelola `.env` proyek: `list`/`get` (nilai ter-mask)/`set`/`delete`; nilai tidak masuk log audit tool |
 
-Tool eksekusi proyek memakai sandbox bubblewrap yang sama dengan `run_code` (user `nobody`, tanpa jaringan, folder proyek ter-bind rw, toolchain Go ter-bind read-only di `/goroot`), dengan batas cgroup lebih longgar (1 GB memori) dan timeout 120–180 detik. `run_server` adalah pengecualian: namespace jaringan tidak diputus agar server bisa dijangkau di 127.0.0.1, tetapi filesystem tetap terisolasi dan `HOST=127.0.0.1` dipaksakan. Tool git menulis menjalankan `git` langsung di folder proyek dengan identitas `musehood-go <musehood@local>`.
+Tool eksekusi proyek memakai sandbox bubblewrap yang sama dengan `run_code` (user `nobody`, tanpa jaringan, folder proyek ter-bind rw, toolchain Go ter-bind read-only di `/goroot`), dengan batas cgroup lebih longgar (1 GB memori) dan timeout 120–180 detik. `run_server` adalah pengecualian: namespace jaringan tidak diputus agar server bisa dijangkau di 127.0.0.1, tetapi filesystem tetap terisolasi dan `HOST=127.0.0.1` dipaksakan. Panel Git menjalankan `git` langsung di folder proyek dengan identitas `musehood-go <musehood@local>`.
 
 Beberapa tool memakai binary sistem bila tersedia dan gagal dengan pesan jelas bila tidak ada: `ocr_image` → `tesseract-ocr`, `text_to_speech` → `espeak-ng`, `pdf_text` → `pdftotext` (poppler-utils), `screenshot_url` dan tool `browser_*` → Chromium. Di Debian/Ubuntu: `apt install tesseract-ocr espeak-ng poppler-utils`. Binary Chromium dicari dari env `MUSEHOOD_CHROMIUM`/`CHROME_BIN`, PATH, lalu cache Playwright (`~/.cache/ms-playwright/chromium-*/`); pasang dengan `npx playwright install chromium` bila belum ada. Tool `browser_open`/`screenshot`/`links` memakai CLI Chromium sekali jalan; tool CDP (`browser_click`/`type`/`snapshot`/`tabs`) memakai Chromium headless persisten dengan `--remote-debugging-port` + client WebSocket RFC6455 bawaan (tanpa dependensi baru). Batasan jujur: tidak ada Lighthouse, dan snapshot adalah teks DOM ringkas (bukan pohon aksesibilitas penuh). Bila egress hanya lewat proxy berkredensial (env `HTTPS_PROXY`/`HTTP_PROXY` ber-userinfo), Chromium diarahkan ke **proxy penerus lokal** bawaan aplikasi (127.0.0.1, port acak) yang menambahkan `Proxy-Authorization` ke proxy egress — Chromium menolak URL proxy ber-userinfo dan tidak punya cara CLI lain untuk kredensial proxy; jalur CDP juga menjawab `Fetch.authRequired` sebagai cadangan. Screenshot (`browser_screenshot`/`screenshot_url`) dan render DOM (`browser_open`/`browser_links`) mengutamakan jalur CDP, dengan fallback CLI sekali jalan.
 

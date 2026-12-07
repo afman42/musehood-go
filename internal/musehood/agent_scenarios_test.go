@@ -33,7 +33,7 @@ func scenarioSetup(t *testing.T) fixture {
 }
 
 // (a) Alur coding: create_project -> tulis kode -> cari -> run_tests ->
-// perbaiki -> git_commit (disetujui).
+// perbaiki -> tes hijau.
 func TestScenarioCodingFlow(t *testing.T) {
 	f := scenarioSetup(t)
 	ctx := ompRoomCtx()
@@ -73,13 +73,6 @@ func TestScenarioCodingFlow(t *testing.T) {
 	out = ompRun(t, f, ctx, "run_tests", "project:skenario-kode")
 	if strings.Contains(out, "FAIL") {
 		t.Fatalf("run_tests sesudah perbaikan masih gagal: %q", out)
-	}
-	// Commit dengan persetujuan pemilik.
-	done := make(chan string, 1)
-	go func() { done <- ompRun(t, f, ctx, "git_commit", "project:skenario-kode\nfeat: fungsi Tambah") }()
-	ompApproveNext(t, f, "")
-	if out := <-done; strings.Contains(out, "TIDAK") {
-		t.Fatalf("git_commit = %q", out)
 	}
 }
 
