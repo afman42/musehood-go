@@ -469,6 +469,7 @@ Catatan perilaku yang terverifikasi e2e: dengan Diskusi Bergilir aktif, pesan bi
 | `node tests/frontend-e2e-actions.mjs` | **10 PASS**: edit/hapus pesan, reaksi, balas/kutip, unggah gambar & file. |
 | `node tests/frontend-e2e-depth.mjs` | **23 PASS**: PIN, debat 5 tahap, fork, rerun, reaksi, arsip ruang, ekspor diskusi, urutan bicara, shortcut. |
 | `node tests/frontend-e2e-depth-settings.mjs` | **10 PASS**: persona, pasang skill (penolakan), density/cache/chain, badge health, tabel latency, log tool. |
+| `node tests/frontend-e2e-desktop-notify.mjs` | **12 PASS**: notifikasi desktop — tab fokus diam (tanpa banner/bunyi), tab tersembunyi banner + bunyi selesai naik, banner + bunyi persetujuan menunggu, banner + bunyi kursi error, saklar Pengaturan nyala. |
 | `node tests/frontend-a11y.mjs` | **20 PASS**: audit axe-core terang + gelap, nama aksesibel, keyboard/fokus, kontras WCAG, target sentuh. |
 | `node tests/frontend-a11y-depth.mjs` | **18 PASS**: axe permukaan baru, Esc + fokus kembali, aria-live, target reaksi, label form. |
 | `node tests/frontend-visual.mjs` | **12 PASS**: screenshot 12 skenario vs baseline piksel. |

@@ -1,4 +1,5 @@
 import { api, apiDelete, clearAppCaches, errorText, getPageSession, setPageSession } from './api';
+import { NOTIFY_KEY, notificationsEnabled, showDesktopAlert } from './desktopNotify';
 import type { Attachment, Message, Notice, OllamaModel, PromptChain, RolePreset, Room, RoomDocument, ScheduledMessage, SearchFilters, SearchResult, State } from './types';
 
 export const OUTBOX_KEY = 'musehood-outbox';
@@ -20,7 +21,7 @@ function saveOutbox(items: OutboxItem[]) {
   } catch { /* penyimpanan tidak tersedia */ }
 }
 
-export const NOTIFY_KEY = 'musehood-notify';
+export { NOTIFY_KEY, notificationsEnabled } from './desktopNotify';
 
 const SEEN_KEY = 'musehood-seencount-';
 
@@ -77,14 +78,6 @@ function applyTheme(result: State) {
   document.documentElement.style?.setProperty('--font-scale', FONT_SCALES[result.settings.fontSize ?? 'M'] ?? '1');
 }
 
-export function notificationsEnabled(): boolean {
-  try {
-    return localStorage.getItem(NOTIFY_KEY) === '1' && typeof Notification !== 'undefined' && Notification.permission === 'granted';
-  } catch {
-    return false;
-  }
-}
-
 export type ChatHooks = {
   // Dipanggil tepat sebelum state baru diterapkan (mis. untuk mengukur
   // posisi scroll), dan sesudahnya bila pesan/identitas berubah.
@@ -120,32 +113,52 @@ export function createChat(hooks: ChatHooks = {}) {
   // memutuskan apakah array pesan/kursi lama bisa dipakai ulang.
   let lastSeatKey = '';
   const notifiedIds = new Set<string>();
+  const notifiedErrorIds = new Set<string>();
+  const notifiedApprovalIds = new Set<string>();
   let notificationsPrimed = false;
 
-  // Notifikasi browser: balasan kursi yang selesai saat tab tersembunyi.
+  // Buang id yang sudah tidak ada di state agar set tidak tumbuh tanpa
+  // batas selama halaman hidup.
+  function pruneNotified(seen: Set<string>, present: { id: string }[]) {
+    if (seen.size <= present.length) return;
+    const ids = new Set(present.map((m) => m.id));
+    for (const id of seen) if (!ids.has(id)) seen.delete(id);
+  }
+
+  // Notifikasi desktop: kursi selesai membalas, kursi error, dan
+  // persetujuan menunggu. Banner + bunyi hanya jalan bila tab tidak
+  // sedang dilihat (lihat tabInView di desktopNotify.ts) dan saklar
+  // notifikasi nyala. Pemicu ikut refresh() yang sudah digerakkan SSE
+  // /api/events + polling fallback; tidak ada polling baru.
   function maybeNotify(result: State) {
     const completed = result.messages.filter(m => m.authorType === 'seat' && m.status === 'completed');
+    const failed = result.messages.filter(m => m.authorType === 'seat' && m.status === 'error');
+    const approvals = result.pendingApprovals ?? [];
     if (!notificationsPrimed) {
       for (const m of completed) notifiedIds.add(m.id);
+      for (const m of failed) notifiedErrorIds.add(m.id);
+      for (const a of approvals) notifiedApprovalIds.add(a.id);
       notificationsPrimed = true;
       return;
     }
-    // Buang id pesan yang sudah tidak ada di state (terhapus) agar
-    // set tidak tumbuh tanpa batas selama halaman hidup. State
-    // memuat semua pesan, jadi id yang hilang tidak akan kembali.
-    if (notifiedIds.size > completed.length) {
-      const present = new Set(completed.map(m => m.id));
-      for (const id of notifiedIds) if (!present.has(id)) notifiedIds.delete(id);
-    }
+    pruneNotified(notifiedIds, completed);
+    pruneNotified(notifiedErrorIds, failed);
+    pruneNotified(notifiedApprovalIds, approvals);
+    const seatName = (code?: string) => result.seats.find(s => s.code === code)?.name ?? code ?? 'Kursi';
     for (const m of completed) {
       if (notifiedIds.has(m.id)) continue;
       notifiedIds.add(m.id);
-      if (!document.hidden || !notificationsEnabled()) continue;
-      const seat = result.seats.find(s => s.code === m.seat);
-      const body = (m.text || 'Balasan baru').slice(0, 120);
-      try {
-        new Notification(`${seat?.name ?? m.seat ?? 'Kursi'} membalas`, { body, tag: m.id });
-      } catch { /* notifikasi tidak tersedia */ }
+      showDesktopAlert('done', `${seatName(m.seat)} membalas`, (m.text || 'Balasan baru').slice(0, 120), m.id);
+    }
+    for (const m of failed) {
+      if (notifiedErrorIds.has(m.id)) continue;
+      notifiedErrorIds.add(m.id);
+      showDesktopAlert('error', `${seatName(m.seat)} gagal membalas`, (m.error || m.text || 'Terjadi kesalahan').slice(0, 120), m.id);
+    }
+    for (const a of approvals) {
+      if (notifiedApprovalIds.has(a.id)) continue;
+      notifiedApprovalIds.add(a.id);
+      showDesktopAlert('approval', 'Persetujuan menunggu', `${a.seatName}: ${a.detail}`.slice(0, 120), a.id);
     }
   }
 

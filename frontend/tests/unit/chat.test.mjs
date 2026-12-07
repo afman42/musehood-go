@@ -17,6 +17,7 @@ const source = readFileSync(join(libDir, 'chat.svelte.ts'), 'utf8');
 const compiled = compileModule(stripTypeScriptTypes(source), { filename: 'chat.svelte.js' }).js.code
   .replace(/from\s+['"]\.\/api['"]/g, "from '../../../src/lib/api.ts'")
   .replace(/from\s+['"]\.\/types['"]/g, "from '../../../src/lib/types.ts'")
+  .replace(/from\s+['"]\.\/desktopNotify['"]/g, "from '../../../src/lib/desktopNotify.ts'")
   .replace(/from\s+['"]\.\/format['"]/g, "from '../../../src/lib/format.ts'");
 writeFileSync(join(tmpDir, 'chat.mjs'), compiled);
 const { createChat, seenCount, unreadCount, notificationsEnabled, NOTIFY_KEY } = await import('./.tmp/chat.mjs');
@@ -488,6 +489,21 @@ function stubNotifyEnv({ permission = 'granted', enabled = true } = {}) {
   return shown;
 }
 
+// AudioContext palsu: mencatat frekuensi tiap nada yang dimulai.
+function stubAudio() {
+  const tones = [];
+  globalThis.AudioContext = class {
+    constructor() { this.currentTime = 0; this.destination = {}; this.state = 'running'; }
+    resume() { return Promise.resolve(); }
+    createOscillator() {
+      const osc = { type: '', _freq: 0, frequency: { setValueAtTime: (v) => { osc._freq = v; } }, connect() {}, start() { tones.push(osc._freq); }, stop() {} };
+      return osc;
+    }
+    createGain() { return { gain: { setValueAtTime() {}, exponentialRampToValueAtTime() {} }, connect() {} }; }
+  };
+  return tones;
+}
+
 test('maybeNotify: hanya saat tab tersembunyi + izin granted + toggle aktif', async () => {
   stubFetch();
   const shown = stubNotifyEnv();
@@ -552,6 +568,68 @@ test('maybeNotify: id pesan terhapus dibuang dari notifiedIds', async () => {
     assert.equal(shown.length, 2);
   } finally {
     globalThis.document.hidden = false;
+  }
+});
+
+test('maybeNotify: kursi error + persetujuan menunggu ikut berbunyi saat tab tersembunyi', async () => {
+  stubFetch();
+  const shown = stubNotifyEnv();
+  const tones = stubAudio();
+  const seatDone = (id, text) => ({ id, authorType: 'seat', seat: 'M01', status: 'completed', text });
+  stateBody.messages = [seatDone('n1', 'lama')];
+  stateBody.pendingApprovals = [];
+  const chat = createChat({});
+  await chat.refresh(); // priming
+  assert.equal(shown.length, 0);
+  globalThis.document.hidden = true;
+  globalThis.document.hasFocus = () => false;
+  try {
+    // Kursi error: banner + nada error (330 turun ke 220).
+    stateBody.messages = [...stateBody.messages, { id: 'e1', authorType: 'seat', seat: 'M01', status: 'error', text: '', error: 'gateway 401' }];
+    await chat.refresh();
+    assert.equal(shown.length, 1);
+    assert.match(shown[0].title, /Plamo gagal membalas/);
+    assert.equal(shown[0].opts.body, 'gateway 401');
+    assert.deepEqual(tones, [330, 220]);
+    // Persetujuan menunggu: banner + nada persetujuan (523 dua ketuk).
+    stateBody.pendingApprovals = [{ id: 'a1', seatCode: 'M01', seatName: 'Plamo', kind: 'shell', detail: 'rm -rf /tmp/x', createdAt: '' }];
+    await chat.refresh();
+    assert.equal(shown.length, 2);
+    assert.equal(shown[1].title, 'Persetujuan menunggu');
+    assert.match(shown[1].opts.body, /Plamo: rm -rf \/tmp\/x/);
+    assert.deepEqual(tones, [330, 220, 523, 523]);
+    // Refresh ulang tanpa kejadian baru: tidak dobel.
+    await chat.refresh();
+    assert.equal(shown.length, 2);
+    assert.equal(tones.length, 4);
+  } finally {
+    globalThis.document.hidden = false;
+    delete globalThis.document.hasFocus;
+  }
+});
+
+test('maybeNotify: tab terlihat tapi tidak fokus tetap notifikasi; tab fokus diam', async () => {
+  stubFetch();
+  const shown = stubNotifyEnv();
+  stubAudio();
+  const seatDone = (id, text) => ({ id, authorType: 'seat', seat: 'M01', status: 'completed', text });
+  stateBody.messages = [seatDone('n1', 'lama')];
+  stateBody.pendingApprovals = [];
+  const chat = createChat({});
+  await chat.refresh(); // priming
+  globalThis.document.hidden = false;
+  globalThis.document.hasFocus = () => false;
+  try {
+    stateBody.messages = [...stateBody.messages, seatDone('n2', 'jendela tidak fokus')];
+    await chat.refresh();
+    assert.equal(shown.length, 1);
+    // Tab fokus: balasan berikutnya diam.
+    globalThis.document.hasFocus = () => true;
+    stateBody.messages = [...stateBody.messages, seatDone('n3', 'sedang dilihat')];
+    await chat.refresh();
+    assert.equal(shown.length, 1);
+  } finally {
+    delete globalThis.document.hasFocus;
   }
 });
 
