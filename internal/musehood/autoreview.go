@@ -2,6 +2,7 @@ package musehood
 
 import (
 	"context"
+	"log/slog"
 	"strings"
 )
 
@@ -43,7 +44,13 @@ func (a *App) autoReviewReply(ctx context.Context, member seat, text string) (st
 	cfg := a.data.Settings
 	if model := reviewerCopy.modelForTask("chat"); model != "" {
 		var resolved string
-		cfg, resolved = a.data.resolveModelProviderLocked(cfg, model)
+		var err error
+		cfg, resolved, err = a.data.resolveModelProviderLocked(cfg, model)
+		if err != nil {
+			slog.Warn("tinjauan otomatis dilewati: alias model tidak dikenal", "seat", reviewer.Code, "model", model, "error", err)
+			a.mu.Unlock()
+			return "", false
+		}
 		reviewerCopy.Model = &resolved
 	}
 	dataCopy := a.data

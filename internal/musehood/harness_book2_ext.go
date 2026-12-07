@@ -541,7 +541,12 @@ func (a *App) resolveVerifierSeatLocked(authorCode string) (seat, settings, bool
 		cfg := a.data.Settings
 		if model := verifier.modelForTask("tools"); model != "" {
 			var resolved string
-			cfg, resolved = a.data.resolveModelProviderLocked(cfg, model)
+			var err error
+			cfg, resolved, err = a.data.resolveModelProviderLocked(cfg, model)
+			if err != nil {
+				slog.Warn("verifikasi dilewati: alias model tidak dikenal", "seat", verifier.Code, "model", model, "error", err)
+				continue
+			}
 			verifier.Model = &resolved
 		}
 		return verifier, cfg, true

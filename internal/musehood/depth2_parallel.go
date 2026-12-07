@@ -9,6 +9,7 @@ package musehood
 import (
 	"context"
 	"fmt"
+	"log/slog"
 	"strings"
 )
 
@@ -105,7 +106,15 @@ func (a *App) advanceParallelLocked(j *job) {
 		}
 		if model := member.modelForTask(task); model != "" {
 			var resolved string
-			cfg, resolved = a.data.resolveModelProviderLocked(cfg, model)
+			var err error
+			cfg, resolved, err = a.data.resolveModelProviderLocked(cfg, model)
+			if err != nil {
+				m.Error = err.Error()
+				s.Status = "completed"
+				m.Status = "error"
+				m.StatusText = ""
+				continue
+			}
 			member.Model = &resolved
 		}
 		history := a.gatewayMessages(member, a.data, j)
@@ -114,7 +123,11 @@ func (a *App) advanceParallelLocked(j *job) {
 		}
 		var fallbacks []fallbackAttempt
 		for _, fb := range member.fallbackChain() {
-			fbCfg, resolved := a.data.resolveModelProviderLocked(a.data.Settings, fb)
+			fbCfg, resolved, err := a.data.resolveModelProviderLocked(a.data.Settings, fb)
+			if err != nil {
+				slog.Warn("model fallback dilewati: alias tidak dikenal", "seat", member.Code, "model", fb, "error", err)
+				continue
+			}
 			fbMember := member
 			fbMember.Model = &resolved
 			fallbacks = append(fallbacks, fallbackAttempt{fbCfg, fbMember})

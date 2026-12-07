@@ -3,6 +3,8 @@ package musehood
 import (
 	"crypto/rand"
 	"encoding/hex"
+	"fmt"
+	"log/slog"
 	"net/url"
 	"slices"
 	"strings"
@@ -88,24 +90,35 @@ func (d *data) providerConfig(base settings, p gatewayProvider) settings {
 // resolveModelProviderLocked memeriksa awalan "alias/" pada nama model kursi.
 // Bila awalan cocok dengan alias provider terdaftar, panggilan gateway memakai
 // konfigurasi provider itu dan nama model tanpa awalan — jadi model kursi
-// ditulis "alias/model" dan alias menentukan providernya. Tanpa kecocokan,
-// model dikirim apa adanya ke provider aktif (kompatibel mundur: nama model
-// yang mengandung "/" seperti "deepseek/deepseek-v4-flash" tetap utuh selama
-// awalannya bukan alias provider mana pun). Pemanggil wajib memegang a.mu.
-func (d *data) resolveModelProviderLocked(cfg settings, model string) (settings, string) {
+// ditulis "alias/model" dan alias menentukan providernya. Bila awalan bukan
+// alias mana pun, model TIDAK lagi diam-diam dikirim utuh ke provider aktif
+// (Fix 8): nama model ber-slash yang memang ada di daftar /v1/models
+// provider aktif tetap lolos utuh, tetapi bila daftar itu sudah dikenal dan
+// model tidak ada di dalamnya, kembalikan error jelas (kemungkinan besar
+// alias salah ketik). Bila daftar model belum pernah diambil, tidak ada yang
+// bisa memverifikasi — lolos seperti lama dengan peringatan log (fail-open).
+// Pemanggil wajib memegang a.mu.
+func (d *data) resolveModelProviderLocked(cfg settings, model string) (settings, string, error) {
 	prefix, rest, found := strings.Cut(model, "/")
 	if !found || prefix == "" || rest == "" {
-		return cfg, model
+		return cfg, model, nil
 	}
 	for i := range d.Providers {
 		if d.Providers[i].Disabled {
 			continue
 		}
 		if d.Providers[i].Alias != "" && d.Providers[i].Alias == prefix {
-			return d.providerConfig(cfg, d.Providers[i]), rest
+			return d.providerConfig(cfg, d.Providers[i]), rest, nil
 		}
 	}
-	return cfg, model
+	if d.Connection != nil && len(d.Connection.Models) > 0 {
+		if slices.Contains(d.Connection.Models, model) {
+			return cfg, model, nil
+		}
+		return cfg, model, fmt.Errorf("alias %q tidak dikenal dan model %q tidak ada di daftar model provider aktif %q; periksa awalan alias/model kursi", prefix, model, cfg.ProviderName)
+	}
+	slog.Warn("alias model tidak dikenal dan daftar model provider aktif belum pernah diambil; dikirim utuh ke provider aktif", "model", model, "provider", cfg.ProviderName)
+	return cfg, model, nil
 }
 
 func (d *data) providerView(p gatewayProvider) gatewayProviderView {

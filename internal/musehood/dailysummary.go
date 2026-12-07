@@ -2,6 +2,7 @@ package musehood
 
 import (
 	"fmt"
+	"log/slog"
 	"strings"
 	"time"
 )
@@ -120,9 +121,14 @@ func (a *App) runDailySummary(date string) {
 		cfg = a.data.Settings
 		if model := integratorCopy.modelForTask("summary"); model != "" {
 			var resolved string
-			cfg, resolved = a.data.resolveModelProviderLocked(cfg, model)
-			integratorCopy.Model = &resolved
-			gatewayReady = true
+			var err error
+			cfg, resolved, err = a.data.resolveModelProviderLocked(cfg, model)
+			if err != nil {
+				slog.Warn("ringkasan harian lewat gateway dilewati: alias model tidak dikenal", "seat", integrator.Code, "model", model, "error", err)
+			} else {
+				integratorCopy.Model = &resolved
+				gatewayReady = true
+			}
 		}
 	}
 	dataCopy := a.data

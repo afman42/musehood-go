@@ -166,12 +166,15 @@ func (a *App) runHubDelegation(id string) {
 	member := a.data.findSeat(delegation.ToSeat)
 	var memberCopy seat
 	cfg := a.data.Settings
+	var resolveErr error
 	if member != nil {
 		memberCopy = *member
 		if model := memberCopy.modelForTask("chat"); model != "" {
 			var resolved string
-			cfg, resolved = a.data.resolveModelProviderLocked(cfg, model)
-			memberCopy.Model = &resolved
+			cfg, resolved, resolveErr = a.data.resolveModelProviderLocked(cfg, model)
+			if resolveErr == nil {
+				memberCopy.Model = &resolved
+			}
 		}
 	}
 	task := delegation.Task
@@ -224,6 +227,10 @@ func (a *App) runHubDelegation(id string) {
 
 	if member == nil {
 		finish("", "Kursi tujuan delegasi tidak ditemukan.")
+		return
+	}
+	if resolveErr != nil {
+		finish("", resolveErr.Error())
 		return
 	}
 	if memberCopy.Provider != "gateway" {

@@ -40,20 +40,20 @@ func TestProviderDisabled(t *testing.T) {
 	// Resolusi alias/model melewati provider nonaktif: model "cd/apa"
 	// tidak diarahkan ke provider cadangan.
 	f.app.mu.Lock()
-	cfg, model := f.app.data.resolveModelProviderLocked(f.app.data.Settings, "cd/model-uji")
+	cfg, model, err := f.app.data.resolveModelProviderLocked(f.app.data.Settings, "cd/model-uji")
 	f.app.mu.Unlock()
-	if model != "cd/model-uji" || cfg.BaseURL == "https://cadangan.invalid/v1" {
-		t.Fatalf("resolusi alias nonaktif = model %q baseUrl %q", model, cfg.BaseURL)
+	if err != nil || model != "cd/model-uji" || cfg.BaseURL == "https://cadangan.invalid/v1" {
+		t.Fatalf("resolusi alias nonaktif = model %q baseUrl %q err=%v", model, cfg.BaseURL, err)
 	}
 
 	// Aktifkan kembali (disabled=false): resolusi alias bekerja lagi dan
 	// provider bisa diaktifkan.
 	f.api("POST", "/api/providers/"+secondID, object{"disabled": false}, 200)
 	f.app.mu.Lock()
-	cfg, model = f.app.data.resolveModelProviderLocked(f.app.data.Settings, "cd/model-uji")
+	cfg, model, err = f.app.data.resolveModelProviderLocked(f.app.data.Settings, "cd/model-uji")
 	f.app.mu.Unlock()
-	if model != "model-uji" || cfg.BaseURL != "https://cadangan.invalid/v1" {
-		t.Fatalf("resolusi alias aktif = model %q baseUrl %q", model, cfg.BaseURL)
+	if err != nil || model != "model-uji" || cfg.BaseURL != "https://cadangan.invalid/v1" {
+		t.Fatalf("resolusi alias aktif = model %q baseUrl %q err=%v", model, cfg.BaseURL, err)
 	}
 	f.api("POST", "/api/providers/"+secondID+"/activate", object{}, 200)
 	if providerByID(t, providerList(t, f), secondID)["active"] != true {

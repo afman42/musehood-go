@@ -4,6 +4,7 @@ import (
 	"cmp"
 	"context"
 	"encoding/json"
+	"log/slog"
 	"slices"
 	"strings"
 	"time"
@@ -135,7 +136,11 @@ func (a *App) seatModelsLocked() map[string][]string {
 		if raw == "" {
 			return
 		}
-		cfg, resolved := a.data.resolveModelProviderLocked(a.data.Settings, raw)
+		cfg, resolved, err := a.data.resolveModelProviderLocked(a.data.Settings, raw)
+		if err != nil {
+			slog.Warn("model kursi dilewati di peta kesehatan: alias tidak dikenal", "model", raw, "error", err)
+			return
+		}
 		providerID := ""
 		for _, p := range a.data.Providers {
 			if p.BaseURL == cfg.BaseURL {
@@ -388,8 +393,10 @@ func (a *App) seatHealthLocked(s seat) *providerHealth {
 	// menjawab /models sementara model kursi mati. Model mati harus
 	// terlihat bahkan sebelum cek provider pertama mengisi a.health.
 	if s.Model != nil {
-		_, resolved := a.data.resolveModelProviderLocked(a.data.Settings, *s.Model)
-		if mh, found := a.modelHealthOf(p.ID, resolved); found && !mh.OK {
+		_, resolved, err := a.data.resolveModelProviderLocked(a.data.Settings, *s.Model)
+		if err != nil {
+			slog.Warn("kesehatan per model dilewati: alias tidak dikenal", "seat", s.Code, "model", *s.Model, "error", err)
+		} else if mh, found := a.modelHealthOf(p.ID, resolved); found && !mh.OK {
 			mh.OK = false
 			mh.Error = "Model " + resolved + " tidak sehat: " + mh.Error
 			mh.Circuit = a.breakerState(p.BaseURL)

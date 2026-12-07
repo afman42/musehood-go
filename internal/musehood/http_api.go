@@ -896,8 +896,11 @@ func (a *App) testModel(ctx context.Context, model string) (int, json.RawMessage
 	}
 	a.mu.Lock()
 	cfg := a.data.Settings
-	cfg, testName := a.data.resolveModelProviderLocked(cfg, model)
+	cfg, testName, err := a.data.resolveModelProviderLocked(cfg, model)
 	a.mu.Unlock()
+	if err != nil {
+		return 0, nil, problem(400, err.Error())
+	}
 	latency, reply, err := a.testOneModel(ctx, cfg, testName)
 	if err != nil {
 		return 0, nil, err

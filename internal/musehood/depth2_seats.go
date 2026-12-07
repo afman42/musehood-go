@@ -201,7 +201,11 @@ func (a *App) autoMemoryAfterSummaryLocked(roomID, summary string) {
 		if taskModel == "" {
 			continue
 		}
-		cfg, resolved := a.data.resolveModelProviderLocked(a.data.Settings, taskModel)
+		cfg, resolved, err := a.data.resolveModelProviderLocked(a.data.Settings, taskModel)
+		if err != nil {
+			slog.Warn("ringkasan otomatis kursi dilewati: alias model tidak dikenal", "seat", member.Code, "model", taskModel, "error", err)
+			continue
+		}
 		member.Model = &resolved
 		targets = append(targets, target{cfg, member, a.systemPrompt(member, a.data)})
 	}

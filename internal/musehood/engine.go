@@ -430,7 +430,15 @@ func (a *App) advanceLocked(j *job) {
 		}
 		if taskModel != "" {
 			var resolved string
-			cfg, resolved = a.data.resolveModelProviderLocked(cfg, taskModel)
+			var err error
+			cfg, resolved, err = a.data.resolveModelProviderLocked(cfg, taskModel)
+			if err != nil {
+				// Alias tidak dikenal: gagalkan langkah dengan pesan jelas,
+				// jangan diam-diam mengirim ke provider aktif (Fix 8).
+				m.Error = err.Error()
+				a.finishStepLocked(j, s, m)
+				continue
+			}
 			member.Model = &resolved
 		}
 		if s.Kind == "image" {
@@ -463,7 +471,11 @@ func (a *App) advanceLocked(j *job) {
 			// sebelum goroutine berjalan tanpa mutex.
 			var fallbacks []fallbackAttempt
 			for _, fb := range member.fallbackChain() {
-				fbCfg, resolved := a.data.resolveModelProviderLocked(a.data.Settings, fb)
+				fbCfg, resolved, err := a.data.resolveModelProviderLocked(a.data.Settings, fb)
+				if err != nil {
+					slog.Warn("model fallback dilewati: alias tidak dikenal", "seat", member.Code, "model", fb, "error", err)
+					continue
+				}
 				fbMember := member
 				fbMember.Model = &resolved
 				fallbacks = append(fallbacks, fallbackAttempt{fbCfg, fbMember})
