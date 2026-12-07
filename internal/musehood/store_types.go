@@ -405,6 +405,12 @@ type message struct {
 	Votes int `json:"votes,omitempty"`
 	// ToolsUsed mencatat tool yang dipakai kursi gateway untuk pesan ini.
 	ToolsUsed []string `json:"toolsUsed,omitempty"`
+	// Sources mencatat potongan dokumen ruang yang dipakai balasan ini
+	// (fitur 33): tiap entri menunjuk dokumen + nomor potongan yang
+	// benar-benar disisipkan ke prompt kursi, beserta skor relevansinya.
+	// Kind "sitasi" berarti kursi menulis sitasi [nama#nomor] itu;
+	// "kutipan" berarti balasan mengutip teks potongan itu kata per kata.
+	Sources []messageSource `json:"sources,omitempty"`
 	// ToolCalls mencatat detail tiap pemanggilan tool (nama, argumen ringkas,
 	// pratinjau hasil) untuk kartu hasil tool di tampilan.
 	ToolCalls []toolCallRecord `json:"toolCalls,omitempty"`
@@ -476,6 +482,19 @@ type step struct {
 	QueuedAt  string `json:"queuedAt,omitempty"`
 	Label     string `json:"label,omitempty"`
 }
+
+// messageSource adalah satu potongan dokumen yang dipakai sebuah balasan.
+// Chunk memakai nomor 1-based di dalam dokumennya; Text menyimpan isi
+// potongan agar sitasi tetap bisa dibuka walau dokumen sudah dihapus.
+type messageSource struct {
+	DocID   string `json:"docId"`
+	DocName string `json:"docName"`
+	Chunk   int    `json:"chunk"`
+	Score   int    `json:"score"`
+	Kind    string `json:"kind"`
+	Text    string `json:"text,omitempty"`
+}
+
 type job struct {
 	ID          string `json:"id"`
 	Prompt      string `json:"prompt"`
@@ -491,6 +510,10 @@ type job struct {
 	BranchID string `json:"branchId,omitempty"`
 	// Candidates adalah ID pesan jawaban yang dinilai pada pekerjaan voting.
 	Candidates []string `json:"candidates,omitempty"`
+	// docSources adalah potongan dokumen yang disisipkan ke prompt
+	// langkah terakhir pekerjaan ini (fitur 33). Hanya di memori,
+	// tidak disimpan: dipakai untuk memvalidasi sitasi balasan.
+	docSources []scoredChunk
 }
 type activeTask struct {
 	JobID         string  `json:"jobId"`

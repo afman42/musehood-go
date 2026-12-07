@@ -58,6 +58,8 @@ func (a *App) api(w http.ResponseWriter, r *http.Request) (int, json.RawMessage,
 				want = http.MethodPost
 			} else if len(parts) == 2 && parts[1] == "documents" && (r.Method == http.MethodGet || r.Method == http.MethodPost) {
 				want = r.Method
+			} else if len(parts) == 3 && parts[1] == "documents" && r.Method == http.MethodGet {
+				want = http.MethodGet
 			} else if len(parts) == 3 && parts[1] == "participants" && parts[2] == "remove" && r.Method == http.MethodPost {
 				want = http.MethodPost
 			} else if len(parts) == 4 && parts[1] == "documents" && parts[3] == "delete" && r.Method == http.MethodPost {
@@ -921,6 +923,13 @@ func (a *App) api(w http.ResponseWriter, r *http.Request) (int, json.RawMessage,
 					return a.respondLocked(200, func() (any, error) { return a.listDocumentsLocked(parts[0]) })
 				}
 				return a.uploadDocument(w, r, parts[0])
+			}
+			if len(parts) == 3 && parts[1] == "documents" && parts[2] == "search" {
+				query := r.URL.Query().Get("q")
+				return a.respondLocked(200, func() (any, error) { return a.searchDocumentsLocked(parts[0], query) })
+			}
+			if len(parts) == 3 && parts[1] == "documents" {
+				return a.respondLocked(200, func() (any, error) { return a.getDocumentLocked(parts[0], parts[2]) })
 			}
 			if len(parts) == 4 && parts[1] == "documents" && parts[3] == "delete" {
 				return a.respondLocked(200, func() (any, error) { return map[string]bool{"ok": true}, a.deleteDocumentLocked(parts[0], parts[2]) })

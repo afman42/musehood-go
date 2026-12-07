@@ -923,6 +923,12 @@ func (a *App) runLocked(j *job, s *step, member seat, m *message, worker bool, r
 				if crossNote != "" {
 					m.Text = a.redactLocked(strings.TrimSpace(m.Text + "\n\n" + crossNote))
 				}
+				// Sitasi dokumen (fitur 33): hanya potongan yang
+				// disisipkan ke prompt langkah ini yang bisa tercatat
+				// sebagai sumber balasan; sitasi karangan dibuang.
+				if !worker && s.Kind != "image" && s.Kind != "vote" {
+					m.Sources = documentSources(m.Text, j.docSources)
+				}
 				if !worker && s.Kind == "image" {
 					m.Text = a.redactLocked("Gambar untuk " + a.data.Owner.Name + ": " + reply.Text)
 				}

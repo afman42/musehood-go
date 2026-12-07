@@ -153,11 +153,21 @@ func (a *App) gatewayMessages(s seat, d data, j *job) []gatewayMessage {
 	// system prompt dipangkas ke anggarannya sendiri sebelum digabung,
 	// agar satu lapisan besar tidak menelan lapisan lain.
 	system := trimToTokenBudget(a.systemPrompt(s, d), layerBudgets.System, "sistem")
-	// Konteks dokumen terlampir (fitur 26): chunk paling relevan dengan
-	// pesan pemilik terakhir disisipkan ke system prompt.
+	// Konteks dokumen terlampir (fitur 26, sitasi fitur 33): chunk paling
+	// relevan dengan pesan pemilik terakhir disisipkan ke system prompt,
+	// masing-masing berlabel [nama-dokumen#nomor-potongan] agar kursi
+	// bisa menyitasi sumbernya. Potongan yang disisipkan dicatat di
+	// job agar sitasi balasan bisa divalidasi saat balasan selesai.
 	if j.RoomID != "" {
-		if chunks := relevantDocumentChunks(d, j.RoomID, j.Prompt, 3); len(chunks) > 0 {
-			system += wrapFragment("documents", 6, "Dokumen terlampir (kutipan yang relevan dengan permintaan; gunakan sebagai sumber bila membantu):\n"+trimToTokenBudget(strings.Join(chunks, "\n---\n"), layerBudgets.Documents, "dokumen"))
+		scored := relevantDocumentChunksScored(d, j.RoomID, j.Prompt, 3)
+		j.docSources = scored
+		if len(scored) > 0 {
+			var docs strings.Builder
+			docs.WriteString("Dokumen terlampir (kutipan yang relevan dengan permintaan; gunakan sebagai sumber bila membantu):\nBila jawabanmu memakai isi salah satu kutipan di bawah, cantumkan sitasi [nama-dokumen#nomor-potongan] tepat setelah kalimat yang memakai isi itu. Hanya sitasi potongan yang tertulis di bawah; jangan mengarang sitasi.\n")
+			for _, c := range scored {
+				fmt.Fprintf(&docs, "\n[Sumber: %s#%d]\n%s\n", c.DocName, c.ChunkIndex+1, c.Text)
+			}
+			system += wrapFragment("documents", 6, trimToTokenBudget(docs.String(), layerBudgets.Documents, "dokumen"))
 		}
 	}
 	if d.Settings.toolsOn() {
