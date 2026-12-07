@@ -129,9 +129,6 @@ Tool proyek coding bekerja pada proyek bernama. Awali argumen dengan baris "proj
 - export_project: ekspor proyek sebagai zip yang bisa diunduh. Argumen: kosongkan.
 - import_project: impor proyek dari zip di folder uploads. Argumen: nama file zip. Menimpa proyek lama memerlukan persetujuan pemilik.
 - env_file: kelola file .env proyek. Argumen: "list", "get <KUNCI>" (nilai ter-mask), "set <KUNCI>=<nilai>", atau "delete <KUNCI>".
-- worktree_create: buat git worktree proyek pada branch "wt-<nama>" di folder <proyek>-wt/<nama> (proyek harus sudah punya commit). Argumen: nama worktree.
-- worktree_list: daftar worktree proyek. Argumen: kosongkan.
-- worktree_remove: hapus worktree proyek. Argumen: nama worktree; tambahkan "force" untuk menghapus worktree kotor (persetujuan pemilik).
 - ast_grep: cari pola sintaks (AST) lintas proyek dengan ast-grep, mis. "fmt.Println($$$)" atau "func $NAME() { $$$ }". Baris 1 argumen: pola; baris 2 (opsional): bahasa (go, python, javascript, typescript, rust, java, c, cpp, html, css, json, yaml); baris 3 (opsional): glob file.
 - ast_edit: codemod struktural ast-grep. Baris 1: pola lama; baris 2: pola baru; baris 3 (opsional): bahasa; baris 4 (opsional): "apply" untuk menerapkan (tanpa apply hanya pratinjau diff; apply memerlukan persetujuan pemilik).
 - lsp_definition: cari definisi simbol memakai language server. Baris 1: path file; baris 2: baris (1-based); baris 3: kolom (1-based).
@@ -885,12 +882,6 @@ func (a *App) runToolInner(ctx context.Context, cfg settings, s seat, name, arg 
 		return a.toolImportProject(ctx, s, arg), ""
 	case "env_file":
 		return a.toolEnvFile(arg), ""
-	case "worktree_create":
-		return a.toolWorktreeCreate(ctx, arg), ""
-	case "worktree_list":
-		return a.toolWorktreeList(ctx, arg), ""
-	case "worktree_remove":
-		return a.toolWorktreeRemove(ctx, s, arg), ""
 	case "ast_grep":
 		return a.toolASTGrep(ctx, arg), ""
 	case "ast_edit":

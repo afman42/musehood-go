@@ -33,7 +33,7 @@ var readOnlyTools = map[string]bool{
 	"list_tree": true, "read_file_lines": true, "search_code": true, "find_files": true,
 	"outline": true, "find_references": true, "dependency_graph": true,
 	"todo_scan": true, "complexity_report": true, "env_file": true,
-	"worktree_list": true, "ast_grep": true,
+	"ast_grep":       true,
 	"lsp_definition": true, "lsp_references": true, "lsp_diagnostics": true,
 	"github_read": true, "github_search": true, "github_actions": true,
 	"hub_processes": true, "hub_inbox": true, "hub_delegation": true, "memory_recall": true, "memory_reflect": true,

@@ -154,9 +154,6 @@ Tool coding bekerja pada **proyek bernama** di folder `projects/<nama>/` di dire
 | `export_project` | Zip proyek ke `exports/` dan kembalikan URL unduhan `/exports/<nama>.zip` |
 | `import_project` | Impor zip dari `uploads/` menjadi proyek (penjaga zip-slip; menimpa proyek lama = persetujuan) |
 | `env_file` | Kelola `.env` proyek: `list`/`get` (nilai ter-mask)/`set`/`delete`; nilai tidak masuk log audit tool |
-| `worktree_create` | `git worktree add` di `projects/<proyek>-wt/<nama>` dengan branch `wt-<nama>` (proyek harus punya minimal 1 commit) |
-| `worktree_list` | Daftar worktree proyek (path + branch) |
-| `worktree_remove` | Hapus worktree proyek; `force` = persetujuan pemilik (kind `delete`) |
 
 Tool eksekusi proyek memakai sandbox bubblewrap yang sama dengan `run_code` (user `nobody`, tanpa jaringan, folder proyek ter-bind rw, toolchain Go ter-bind read-only di `/goroot`), dengan batas cgroup lebih longgar (1 GB memori) dan timeout 120–180 detik. `run_server` adalah pengecualian: namespace jaringan tidak diputus agar server bisa dijangkau di 127.0.0.1, tetapi filesystem tetap terisolasi dan `HOST=127.0.0.1` dipaksakan. Tool git menulis menjalankan `git` langsung di folder proyek dengan identitas `musehood-go <musehood@local>`.
 

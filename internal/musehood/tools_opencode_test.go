@@ -1,7 +1,7 @@
 package musehood
 
 // Tes tool gaya OpenCode (28 Nov 2026): ask_question, spawn_subagent /
-// check_subagent, execute (Code Mode RPC), worktree git, browser
+// check_subagent, execute (Code Mode RPC), browser
 // headless, dan dukungan MCP stdio.
 
 import (
@@ -209,65 +209,6 @@ func TestExecuteCodeMode(t *testing.T) {
 	out, _ = f.app.runTool(ctx, toolCfg(f), s, "execute", `throw new Error("ledakan uji");`, true)
 	if !strings.Contains(out, "ledakan uji") {
 		t.Fatalf("error JS harus diteruskan, dapat %q", out)
-	}
-}
-
-// --- worktree git ---
-
-func TestWorktreeTools(t *testing.T) {
-	f := setup(t, nil)
-	ctx := context.Background()
-	model := "plain"
-	s := seat{Code: "M02", Name: "GLM", Model: &model}
-	cfg := toolCfg(f)
-	// Proyek tanpa commit: worktree_create harus menolak dengan jelas.
-	out, _ := f.app.runTool(ctx, cfg, s, "worktree_create", "project:wtuji\ncabang-a", true)
-	if !strings.Contains(out, "belum punya commit") {
-		t.Fatalf("proyek tanpa commit harus ditolak, dapat %q", out)
-	}
-	// Buat commit awal langsung lewat git proyek.
-	dir, err := f.app.ensureProject("wtuji")
-	if err != nil {
-		t.Fatal(err)
-	}
-	if err := os.WriteFile(filepath.Join(dir, "a.txt"), []byte("isi awal\n"), 0o644); err != nil {
-		t.Fatal(err)
-	}
-	if err := f.app.ensureProjectGit(ctx, dir); err != nil {
-		t.Fatal(err)
-	}
-	if out, err := f.app.runProjectGit(ctx, dir, "add", "-A"); err != nil {
-		t.Fatalf("git add: %s", out)
-	}
-	if out, err := f.app.runProjectGit(ctx, dir, "commit", "-q", "-m", "awal"); err != nil {
-		t.Fatalf("git commit: %s", out)
-	}
-	out, _ = f.app.runTool(ctx, cfg, s, "worktree_create", "project:wtuji\ncabang-a", true)
-	if !strings.Contains(out, "dibuat") {
-		t.Fatalf("worktree_create harus berhasil, dapat %q", out)
-	}
-	if _, err := os.Stat(filepath.Join(f.app.worktreeDir("wtuji", "cabang-a"), "a.txt")); err != nil {
-		t.Fatalf("file proyek harus ada di worktree: %v", err)
-	}
-	out, _ = f.app.runTool(ctx, cfg, s, "worktree_list", "project:wtuji", true)
-	if !strings.Contains(out, "cabang-a") {
-		t.Fatalf("worktree_list harus memuat cabang-a, dapat %q", out)
-	}
-	out, _ = f.app.runTool(ctx, cfg, s, "worktree_create", "project:wtuji\ncabang-a", true)
-	if !strings.HasPrefix(out, "Error") {
-		t.Fatalf("worktree ganda harus Error, dapat %q", out)
-	}
-	out, _ = f.app.runTool(ctx, cfg, s, "worktree_remove", "project:wtuji\ncabang-a", true)
-	if !strings.Contains(out, "dihapus") {
-		t.Fatalf("worktree_remove harus berhasil, dapat %q", out)
-	}
-	out, _ = f.app.runTool(ctx, cfg, s, "worktree_remove", "project:wtuji\ncabang-a", true)
-	if !strings.Contains(out, "tidak ditemukan") {
-		t.Fatalf("hapus worktree yang sudah hilang harus melaporkan tidak ditemukan, dapat %q", out)
-	}
-	out, _ = f.app.runTool(ctx, cfg, s, "worktree_create", "project:wtuji\nNama Buruk", true)
-	if !strings.HasPrefix(out, "Error") {
-		t.Fatalf("nama worktree invalid harus Error, dapat %q", out)
 	}
 }
 
