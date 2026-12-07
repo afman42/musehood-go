@@ -1,7 +1,11 @@
 package musehood
 
 import (
+	"bytes"
+	"encoding/json"
 	"errors"
+	"os"
+	"path/filepath"
 	"reflect"
 	"strings"
 	"testing"
@@ -146,10 +150,139 @@ type failStore struct{ err error }
 func (failStore) load() (data, error) { return data{}, errors.New("muat gagal") }
 func (s failStore) save(data) error   { return s.err }
 
-// TestMemoryToolsRollbackOnSaveError: toolMemoryRetain, toolMemoryEdit
-// (update/delete), dan toolLearn harus memutar balik mutasi memorinya
-// bila saveLocked gagal — sebelumnya ketiganya tidak memutar balik
-// sama sekali.
+// --- Fix 2: data.json korup → pulih otomatis dari cadangan terbaru ---
+
+// writeJSONTo menulis value sebagai JSON ke path (dipakai tes pemulihan).
+func writeJSONTo(t *testing.T, path string, value any) {
+	t.Helper()
+	raw, err := json.MarshalIndent(value, "", "  ")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(path, append(raw, '\n'), 0o600); err != nil {
+		t.Fatal(err)
+	}
+}
+
+func TestLoadDataRecoversFromNewestBackup(t *testing.T) {
+	dir := t.TempDir()
+	// Cadangan (rahasia sudah dikosongkan seperti backupJSONLocked).
+	backup := defaultData()
+	backup.Rooms[0].Name = "Utama-Pulih"
+	backup.Providers = []gatewayProvider{{ID: "prov-1", Name: "hc", Alias: "hc", BaseURL: "https://x", APIKey: ""}}
+	if err := os.MkdirAll(filepath.Join(dir, "backups"), 0o700); err != nil {
+		t.Fatal(err)
+	}
+	writeJSONTo(t, filepath.Join(dir, "backups", "backup-20261207-050000.json"), backup)
+	// data.json korup: JSON sintaks valid tapi gagal validasi (kursi < 7),
+	// dengan rahasia yang harus diselamatkan.
+	corrupt := defaultData()
+	corrupt.Settings.PINHash = "garam:hash-palsu"
+	corrupt.Settings.APIKey = "kunci-palsu"
+	corrupt.Settings.GitHubToken = "gh-palsu"
+	corrupt.Providers = []gatewayProvider{{ID: "prov-1", Name: "hc", Alias: "hc", BaseURL: "https://x", APIKey: "kunci-provider"}}
+	corrupt.Seats = corrupt.Seats[:6]
+	corruptRaw, err := json.Marshal(corrupt)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(dir, "data.json"), corruptRaw, 0o600); err != nil {
+		t.Fatal(err)
+	}
+	d, err := loadData(dir)
+	if err != nil {
+		t.Fatalf("loadData harus pulih dari cadangan, dapat error: %v", err)
+	}
+	if d.Rooms[0].Name != "Utama-Pulih" {
+		t.Fatalf("data pulih harus dari cadangan, dapat ruang %q", d.Rooms[0].Name)
+	}
+	// Rahasia dari berkas korup diselamatkan (cadangan mengosongkannya).
+	if d.Settings.PINHash != "garam:hash-palsu" {
+		t.Errorf("PINHash harus diselamatkan dari berkas korup, dapat %q", d.Settings.PINHash)
+	}
+	if d.Settings.APIKey != "kunci-palsu" {
+		t.Errorf("APIKey harus diselamatkan, dapat %q", d.Settings.APIKey)
+	}
+	if d.Settings.GitHubToken != "gh-palsu" {
+		t.Errorf("GitHubToken harus diselamatkan, dapat %q", d.Settings.GitHubToken)
+	}
+	if len(d.Providers) != 1 || d.Providers[0].APIKey != "kunci-provider" {
+		t.Errorf("APIKey provider harus diselamatkan, dapat %+v", d.Providers)
+	}
+	// Berkas korup dikarantina (bukan ditimpa diam-diam) dan data.json
+	// kini berisi data pulih.
+	entries, err := os.ReadDir(dir)
+	if err != nil {
+		t.Fatal(err)
+	}
+	quarantined := false
+	for _, e := range entries {
+		if strings.HasPrefix(e.Name(), "data.json.corrupt-") {
+			quarantined = true
+			raw, err := os.ReadFile(filepath.Join(dir, e.Name()))
+			if err != nil {
+				t.Fatal(err)
+			}
+			if !bytes.Equal(raw, corruptRaw) {
+				t.Error("berkas karantina harus berisi bytes data.json yang korup")
+			}
+		}
+	}
+	if !quarantined {
+		t.Error("data.json korup harus dikarantina ke data.json.corrupt-<waktu>")
+	}
+	if _, err := loadData(dir); err != nil {
+		t.Fatalf("muat ulang sesudah pulih harus jalan: %v", err)
+	}
+}
+
+func TestLoadDataCorruptWithoutBackupFails(t *testing.T) {
+	dir := t.TempDir()
+	if err := os.WriteFile(filepath.Join(dir, "data.json"), []byte("{tidak valid"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := loadData(dir); err == nil {
+		t.Fatal("data.json korup tanpa cadangan harus tetap error")
+	}
+}
+
+func TestLoadDataCorruptBackupAlsoFails(t *testing.T) {
+	dir := t.TempDir()
+	if err := os.MkdirAll(filepath.Join(dir, "backups"), 0o700); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(dir, "backups", "backup-20261208-050000.json"), []byte("{rusak"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(dir, "data.json"), []byte("{rusak juga"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := loadData(dir); err == nil {
+		t.Fatal("data.json korup + cadangan korup harus tetap error")
+	}
+}
+
+func TestLoadDataValidUnchanged(t *testing.T) {
+	dir := t.TempDir()
+	want := defaultData()
+	writeJSONTo(t, filepath.Join(dir, "data.json"), want)
+	d, err := loadData(dir)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if d.Rooms[0].Name != want.Rooms[0].Name {
+		t.Fatalf("data valid harus dibaca apa adanya: %+v", d.Rooms[0])
+	}
+	entries, err := os.ReadDir(dir)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, e := range entries {
+		if strings.HasPrefix(e.Name(), "data.json.corrupt-") {
+			t.Fatalf("data valid tidak boleh membuat karantina: %s", e.Name())
+		}
+	}
+}
 func TestMemoryToolsRollbackOnSaveError(t *testing.T) {
 	app := &App{dir: t.TempDir(), store: failStore{err: errors.New("disk penuh (simulasi)")}, data: data{
 		Memories: []durableMemory{{ID: "mem1", Text: "fakta A", Tags: []string{"t1"}, SeatCode: "M01"}},

@@ -6,6 +6,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"log/slog"
 	"maps"
 	"os"
 	"path/filepath"
@@ -59,7 +60,165 @@ func loadData(dir string) (data, error) {
 	if err != nil {
 		return data{}, err
 	}
-	return parseData(raw)
+	d, err := parseData(raw)
+	if err == nil {
+		return d, nil
+	}
+	// data.json korup: pulihkan dari cadangan terbaru di backups/,
+	// jangan langsung menyerah. Berkas korup dikarantina (bukan
+	// ditimpa diam-diam) dan data pulih langsung ditulis kembali agar
+	// restart berikut tidak mulai dari data kosong.
+	recovered, backupName, recErr := tryRecoverFromBackups(dir, raw)
+	if recErr != nil {
+		return data{}, err
+	}
+	quarantine := filepath.Join(dir, "data.json.corrupt-"+time.Now().Format(autoBackupLayout))
+	if rerr := os.Rename(filepath.Join(dir, "data.json"), quarantine); rerr != nil {
+		if werr := os.WriteFile(quarantine, raw, 0o600); werr != nil {
+			slog.Error("data.json korup tidak bisa dikarantina", "error", werr)
+		}
+	} else {
+		slog.Warn("data.json korup dikarantina", "karantina", quarantine, "cadangan", backupName)
+	}
+	if werr := writeJSONFile(filepath.Join(dir, "data.json"), recovered); werr != nil {
+		slog.Error("data pulih gagal ditulis kembali ke data.json", "error", werr)
+	}
+	return recovered, nil
+}
+
+// tryRecoverFromBackups mencoba memulihkan data dari cadangan terbaru
+// di <dir>/backups saat berkas utama korup. Nama berkas cadangan
+// berformat waktu sehingga urutan nama adalah urutan kronologis;
+// cadangan yang tidak lolos validasi dilewati ke yang lebih lama.
+// Rahasia diselamatkan dari bytes korup bila masih bisa dibaca.
+func tryRecoverFromBackups(dir string, corruptRaw []byte) (data, string, error) {
+	entries, err := os.ReadDir(filepath.Join(dir, "backups"))
+	if err != nil {
+		return data{}, "", err
+	}
+	names := []string{}
+	for _, e := range entries {
+		if e.IsDir() {
+			continue
+		}
+		if strings.HasPrefix(e.Name(), "backup-") && strings.HasSuffix(e.Name(), ".json") {
+			names = append(names, e.Name())
+		}
+	}
+	slices.Sort(names)
+	var lastErr error
+	for i := len(names) - 1; i >= 0; i-- {
+		raw, err := os.ReadFile(filepath.Join(dir, "backups", names[i]))
+		if err != nil {
+			lastErr = err
+			continue
+		}
+		d, err := parseData(raw)
+		if err != nil {
+			lastErr = err
+			continue
+		}
+		salvaged := salvageSecrets(corruptRaw, &d)
+		slog.Warn("data utama korup; dipulihkan dari cadangan", "cadangan", names[i], "rahasiaDiselamatkan", salvaged)
+		if d.WorkerToken == "" {
+			slog.Warn("token pekerja tidak terselamatkan; token baru dibuat saat start — pekerja Muse perlu token baru")
+		}
+		return d, names[i], nil
+	}
+	if lastErr == nil {
+		lastErr = errors.New("tidak ada cadangan di backups/")
+	}
+	return data{}, "", lastErr
+}
+
+// salvageSecrets mengisi rahasia yang dikosongkan cadangan dari berkas
+// korup, bila berkas itu masih JSON sintaks valid (mis. gagal validasi
+// karena urutan kursi, bukan karena terpotong). Bila JSON-nya sendiri
+// rusak, tidak ada yang bisa diselamatkan dan pemulihan jalan dengan
+// rahasia kosong — pemilik harus mengisi ulang PIN/kunci. Mengembalikan
+// daftar nama rahasia yang berhasil diselamatkan (untuk log).
+func salvageSecrets(corruptRaw []byte, d *data) []string {
+	var raw struct {
+		Settings struct {
+			APIKey           string `json:"apiKey"`
+			PINHash          string `json:"pinHash"`
+			TOTPSecret       string `json:"totpSecret"`
+			TOTPLastCounter  uint64 `json:"totpLastCounter"`
+			APIToken         string `json:"apiToken"`
+			TelegramBotToken string `json:"telegramBotToken"`
+			GitHubToken      string `json:"githubToken"`
+			MCPServers       []struct {
+				Name    string            `json:"name"`
+				Env     map[string]string `json:"env"`
+				Headers map[string]string `json:"headers"`
+			} `json:"mcpServers"`
+		} `json:"settings"`
+		Providers []struct {
+			ID     string `json:"id"`
+			APIKey string `json:"apiKey"`
+		} `json:"providers"`
+		WorkerToken string `json:"workerToken"`
+	}
+	if json.Unmarshal(corruptRaw, &raw) != nil {
+		return nil
+	}
+	salvaged := []string{}
+	fill := func(name string, dst *string, src string) {
+		if *dst == "" && src != "" {
+			*dst = src
+			salvaged = append(salvaged, name)
+		}
+	}
+	fill("apiKey", &d.Settings.APIKey, raw.Settings.APIKey)
+	fill("pinHash", &d.Settings.PINHash, raw.Settings.PINHash)
+	fill("totpSecret", &d.Settings.TOTPSecret, raw.Settings.TOTPSecret)
+	fill("apiToken", &d.Settings.APIToken, raw.Settings.APIToken)
+	fill("telegramBotToken", &d.Settings.TelegramBotToken, raw.Settings.TelegramBotToken)
+	fill("githubToken", &d.Settings.GitHubToken, raw.Settings.GitHubToken)
+	fill("workerToken", &d.WorkerToken, raw.WorkerToken)
+	if d.Settings.TOTPLastCounter == 0 && raw.Settings.TOTPLastCounter != 0 {
+		d.Settings.TOTPLastCounter = raw.Settings.TOTPLastCounter
+		salvaged = append(salvaged, "totpLastCounter")
+	}
+	for _, rp := range raw.Providers {
+		for i := range d.Providers {
+			if d.Providers[i].ID == rp.ID {
+				fill("provider:"+rp.ID, &d.Providers[i].APIKey, rp.APIKey)
+			}
+		}
+	}
+	for _, rs := range raw.Settings.MCPServers {
+		for i := range d.Settings.MCPServers {
+			if d.Settings.MCPServers[i].Name != rs.Name {
+				continue
+			}
+			for key, value := range rs.Env {
+				if value == "" {
+					continue
+				}
+				if d.Settings.MCPServers[i].Env == nil {
+					d.Settings.MCPServers[i].Env = map[string]string{}
+				}
+				if d.Settings.MCPServers[i].Env[key] == "" {
+					d.Settings.MCPServers[i].Env[key] = value
+					salvaged = append(salvaged, "mcp:"+rs.Name+":"+key)
+				}
+			}
+			for key, value := range rs.Headers {
+				if value == "" {
+					continue
+				}
+				if d.Settings.MCPServers[i].Headers == nil {
+					d.Settings.MCPServers[i].Headers = map[string]string{}
+				}
+				if d.Settings.MCPServers[i].Headers[key] == "" {
+					d.Settings.MCPServers[i].Headers[key] = value
+					salvaged = append(salvaged, "mcp:"+rs.Name+":"+key)
+				}
+			}
+		}
+	}
+	return salvaged
 }
 
 // parseData memvalidasi dan memigrasi blob JSON data (dipakai backend

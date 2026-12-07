@@ -10,8 +10,10 @@ package musehood
 import (
 	"database/sql"
 	"encoding/json"
+	"log/slog"
 	"os"
 	"path/filepath"
+	"time"
 
 	_ "modernc.org/sqlite"
 )
@@ -66,7 +68,27 @@ func (s *sqliteStore) load() (data, error) {
 	if err != nil {
 		return data{}, err
 	}
-	return parseData([]byte(raw))
+	d, err := parseData([]byte(raw))
+	if err == nil {
+		return d, nil
+	}
+	// Blob data.db korup: pulihkan dari cadangan seperti jalur JSON.
+	// Blob korup dikarantina ke berkas agar tidak hilang tanpa jejak,
+	// lalu data pulih langsung ditulis kembali ke baris kv.
+	recovered, backupName, recErr := tryRecoverFromBackups(s.dir, []byte(raw))
+	if recErr != nil {
+		return data{}, err
+	}
+	quarantine := filepath.Join(s.dir, "data.db.corrupt-"+time.Now().Format(autoBackupLayout)+".json")
+	if werr := os.WriteFile(quarantine, []byte(raw), 0o600); werr != nil {
+		slog.Error("blob data.db korup tidak bisa dikarantina", "error", werr)
+	} else {
+		slog.Warn("blob data.db korup dikarantina", "karantina", quarantine, "cadangan", backupName)
+	}
+	if serr := s.save(recovered); serr != nil {
+		slog.Error("data pulih gagal ditulis kembali ke data.db", "error", serr)
+	}
+	return recovered, nil
 }
 
 func (s *sqliteStore) save(d data) error {

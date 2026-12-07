@@ -171,3 +171,59 @@ func TestStoreRestorePreservesProviderKeys(t *testing.T) {
 		t.Fatalf("restore job rusak: mau 400, dapat %d", status)
 	}
 }
+
+// TestSQLiteStoreRecoversFromBackup: blob data.db korup dipulihkan dari
+// cadangan terbaru; blob korup dikarantina dan baris kv ditulis ulang.
+func TestSQLiteStoreRecoversFromBackup(t *testing.T) {
+	dir := t.TempDir()
+	store, err := openSQLiteStore(dir)
+	if err != nil {
+		t.Fatal(err)
+	}
+	good := defaultData()
+	good.Rooms[0].Name = "Utama-Pulih"
+	if err := store.save(good); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.MkdirAll(filepath.Join(dir, "backups"), 0o700); err != nil {
+		t.Fatal(err)
+	}
+	raw, err := json.Marshal(good)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(dir, "backups", "backup-20261208-050000.json"), append(raw, '\n'), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := store.db.Exec(`UPDATE kv SET value = '{rusak' WHERE key = 'data'`); err != nil {
+		t.Fatal(err)
+	}
+	d, err := store.load()
+	if err != nil {
+		t.Fatalf("sqlite load harus pulih dari cadangan: %v", err)
+	}
+	if d.Rooms[0].Name != "Utama-Pulih" {
+		t.Fatalf("data pulih harus dari cadangan, dapat ruang %q", d.Rooms[0].Name)
+	}
+	entries, err := os.ReadDir(dir)
+	if err != nil {
+		t.Fatal(err)
+	}
+	quarantined := false
+	for _, e := range entries {
+		if strings.HasPrefix(e.Name(), "data.db.corrupt-") {
+			quarantined = true
+		}
+	}
+	if !quarantined {
+		t.Error("blob data.db korup harus dikarantina ke data.db.corrupt-<waktu>.json")
+	}
+	// Muat ulang: baris kv kini berisi data pulih.
+	d2, err := store.load()
+	if err != nil {
+		t.Fatalf("muat ulang sesudah pulih harus jalan: %v", err)
+	}
+	if d2.Rooms[0].Name != "Utama-Pulih" {
+		t.Fatalf("muat ulang harus membaca data pulih, dapat %q", d2.Rooms[0].Name)
+	}
+}

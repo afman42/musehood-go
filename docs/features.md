@@ -473,7 +473,7 @@ Perbaikan celah terbuka dari `docs/review-2026-12-01.md`, disetujui Arman 1 Des 
 - **Batas belanja harian per provider** (`dailyLimitUsd`): biaya hari ini dari token tercatat × harga provider; panggilan model baru ditolak bila batas tercapai (chat, streaming, tool native). Streaming tidak tercatat tokennya — jujur tidak ikut terhitung.
 - **TOTP faktor kedua** (RFC 6238, stdlib saja): login PIN + kode 6 digit; setup/enable/disable via Pengaturan → Keamanan; secret tidak keluar lewat state/backup. Tanpa QR (entri manual).
 - **`GET /healthz`** publik untuk monitoring uptime eksternal (hanya status + versi).
-- **Backup otomatis harian** ke `backups/` (7 terakhir, isi sama dengan cadangan manual), saklar `autoBackupEnabled` bawaan aktif.
+- **Backup otomatis harian** ke `backups/` (7 terakhir, isi sama dengan cadangan manual), saklar `autoBackupEnabled` bawaan aktif. Bila `data.json` (atau blob `data.db`) korup saat start, server pulih otomatis dari cadangan terbaru: berkas korup dikarantina (`data.json.corrupt-<waktu>` / `data.db.corrupt-<waktu>.json`), rahasia diselamatkan dari berkas korup bila masih terbaca, dan data pulih langsung ditulis kembali — tanpa cadangan yang valid server tetap menolak start seperti sebelumnya.
 
 ## PWA, tema, dan bahasa
 
