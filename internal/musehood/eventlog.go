@@ -1,6 +1,8 @@
 package musehood
 
 import (
+	"bytes"
+	"encoding/csv"
 	"encoding/json"
 	"fmt"
 	"net/http"
@@ -47,10 +49,13 @@ const (
 var eventLogMaxBytes int64 = 10 << 20
 
 // eventLogEntry adalah satu catatan proses. OK kosong (nil) berarti
-// peristiwa tidak punya status berhasil/gagal.
+// peristiwa tidak punya status berhasil/gagal. Level diisi saat dibaca,
+// bukan saat ditulis: error bila OK=false, warn bila jenisnya
+// provider_retry (panggilan yang gagal lalu diulang), info untuk sisanya.
 type eventLogEntry struct {
 	Time       string         `json:"time"`
 	Kind       string         `json:"kind"`
+	Level      string         `json:"level,omitempty"`
 	SeatCode   string         `json:"seatCode,omitempty"`
 	SeatName   string         `json:"seatName,omitempty"`
 	Room       string         `json:"room,omitempty"`
@@ -58,6 +63,17 @@ type eventLogEntry struct {
 	OK         *bool          `json:"ok,omitempty"`
 	DurationMs int64          `json:"durationMs,omitempty"`
 	Detail     map[string]any `json:"detail,omitempty"`
+}
+
+// eventLogLevel menurunkan level satu entri dari status dan jenisnya.
+func eventLogLevel(entry eventLogEntry) string {
+	if entry.OK != nil && !*entry.OK {
+		return "error"
+	}
+	if entry.Kind == "provider_retry" {
+		return "warn"
+	}
+	return "info"
 }
 
 func boolPtr(v bool) *bool { return &v }
@@ -249,27 +265,76 @@ func (a *App) closeEventLog() {
 	}
 }
 
+// eventLogFilter adalah saringan baca log proses: jenis, kursi, level,
+// dan teks bebas (tidak peka huruf besar/kecil; dicari di waktu, jenis,
+// kursi, ruang, ringkasan, dan isi detail).
+type eventLogFilter struct {
+	kind  string
+	seat  string
+	level string
+	query string
+}
+
+// eventLogMatches melaporkan apakah satu entri lolos saringan.
+func eventLogMatches(entry eventLogEntry, filter eventLogFilter) bool {
+	if filter.kind != "" && !strings.EqualFold(entry.Kind, filter.kind) {
+		return false
+	}
+	if filter.seat != "" && !strings.EqualFold(entry.SeatCode, filter.seat) && !strings.EqualFold(entry.SeatName, filter.seat) {
+		return false
+	}
+	if filter.level != "" && eventLogLevel(entry) != filter.level {
+		return false
+	}
+	if filter.query != "" {
+		needle := strings.ToLower(filter.query)
+		var text strings.Builder
+		text.WriteString(entry.Time)
+		text.WriteString(" ")
+		text.WriteString(entry.Kind)
+		text.WriteString(" ")
+		text.WriteString(entry.SeatCode)
+		text.WriteString(" ")
+		text.WriteString(entry.SeatName)
+		text.WriteString(" ")
+		text.WriteString(entry.Room)
+		text.WriteString(" ")
+		text.WriteString(entry.Summary)
+		for key, value := range entry.Detail {
+			text.WriteString(" ")
+			text.WriteString(key)
+			text.WriteString(" ")
+			text.WriteString(fmt.Sprint(value))
+		}
+		if !strings.Contains(strings.ToLower(text.String()), needle) {
+			return false
+		}
+	}
+	return true
+}
+
 // readEventLog membaca entri log proses terbaru dulu dari file-file di
-// folder logs/, dengan filter opsional jenis dan kursi. Membaca dari
-// file terbaru ke belakang sampai limit tercapai.
-func (a *App) readEventLog(limit int, kindFilter, seatFilter string) []eventLogEntry {
+// folder logs/, dengan saringan opsional. Mengembalikan satu halaman
+// (lewati offset entri, ambil paling banyak limit) beserta jumlah
+// semua entri yang lolos saringan, agar panel bisa memberi nomor
+// halaman yang jelas. Semua file tetap dipindai sampai habis agar
+// totalnya benar; file dibaca dari yang terbaru ke belakang.
+func (a *App) readEventLog(limit, offset int, filter eventLogFilter) ([]eventLogEntry, int) {
 	dir := a.eventLogDir()
 	names, err := filepath.Glob(filepath.Join(dir, "events-*.jsonl"))
 	if err != nil || len(names) == 0 {
-		return []eventLogEntry{}
+		return []eventLogEntry{}, 0
 	}
 	sort.Sort(sort.Reverse(sort.StringSlice(names)))
 	entries := []eventLogEntry{}
+	total := 0
 	for _, path := range names {
-		if len(entries) >= limit {
-			break
-		}
 		raw, err := os.ReadFile(path)
 		if err != nil {
 			continue
 		}
 		lines := strings.Split(strings.TrimRight(string(raw), "\n"), "\n")
-		for i := len(lines) - 1; i >= 0 && len(entries) < limit; i-- {
+		for i := len(lines) - 1; i >= 0; i-- {
 			if strings.TrimSpace(lines[i]) == "" {
 				continue
 			}
@@ -277,23 +342,24 @@ func (a *App) readEventLog(limit int, kindFilter, seatFilter string) []eventLogE
 			if err := json.Unmarshal([]byte(lines[i]), &entry); err != nil {
 				continue
 			}
-			if kindFilter != "" && !strings.EqualFold(entry.Kind, kindFilter) {
+			if !eventLogMatches(entry, filter) {
 				continue
 			}
-			if seatFilter != "" && !strings.EqualFold(entry.SeatCode, seatFilter) && !strings.EqualFold(entry.SeatName, seatFilter) {
+			entry.Level = eventLogLevel(entry)
+			total++
+			if total <= offset || len(entries) >= limit {
 				continue
 			}
 			entries = append(entries, entry)
 		}
 	}
-	return entries
+	return entries, total
 }
 
-// eventLogEndpoint menyajikan log proses: entri terbaru dulu, dengan
-// filter opsional ?kind=<jenis> dan ?seat=<kode|nama> (tidak peka huruf
-// besar/kecil), serta ?limit= (bawaan 100, maks eventLogMaxLimit).
-func (a *App) eventLogEndpoint(w http.ResponseWriter, r *http.Request) (int, json.RawMessage, error) {
-	limit := 100
+// parseEventLogQuery membaca saringan dan batas halaman dari query
+// permintaan log proses. Nilai level yang tidak dikenal ditolak.
+func parseEventLogQuery(r *http.Request) (limit, offset int, filter eventLogFilter, err error) {
+	limit = 100
 	if raw := r.URL.Query().Get("limit"); raw != "" {
 		if n, err := strconv.Atoi(raw); err == nil && n > 0 {
 			limit = n
@@ -302,8 +368,86 @@ func (a *App) eventLogEndpoint(w http.ResponseWriter, r *http.Request) (int, jso
 	if limit > eventLogMaxLimit {
 		limit = eventLogMaxLimit
 	}
-	kindFilter := strings.TrimSpace(r.URL.Query().Get("kind"))
-	seatFilter := strings.TrimSpace(r.URL.Query().Get("seat"))
-	entries := a.readEventLog(limit, kindFilter, seatFilter)
-	return 200, mustJSON(map[string]any{"entries": entries}), nil
+	if raw := r.URL.Query().Get("offset"); raw != "" {
+		if n, err := strconv.Atoi(raw); err == nil && n > 0 {
+			offset = n
+		}
+	}
+	filter = eventLogFilter{
+		kind:  strings.TrimSpace(r.URL.Query().Get("kind")),
+		seat:  strings.TrimSpace(r.URL.Query().Get("seat")),
+		level: strings.ToLower(strings.TrimSpace(r.URL.Query().Get("level"))),
+		query: strings.TrimSpace(r.URL.Query().Get("q")),
+	}
+	switch filter.level {
+	case "", "info", "warn", "error":
+	default:
+		return 0, 0, filter, problem(400, "Level log tidak dikenal (info, warn, atau error).")
+	}
+	return limit, offset, filter, nil
+}
+
+// eventLogEndpoint menyajikan log proses: entri terbaru dulu, dengan
+// filter opsional ?kind=<jenis>, ?seat=<kode|nama>, ?level=<info|warn|
+// error> (tidak peka huruf besar/kecil), pencarian bebas ?q=<teks>,
+// serta ?limit= (bawaan 100, maks eventLogMaxLimit) dan ?offset=
+// untuk halaman. Jawaban membawa total entri yang lolos saringan.
+func (a *App) eventLogEndpoint(w http.ResponseWriter, r *http.Request) (int, json.RawMessage, error) {
+	limit, offset, filter, err := parseEventLogQuery(r)
+	if err != nil {
+		return 0, nil, err
+	}
+	entries, total := a.readEventLog(limit, offset, filter)
+	return 200, mustJSON(map[string]any{"entries": entries, "total": total, "limit": limit, "offset": offset}), nil
+}
+
+// exportEventLog mengunduh log proses yang lolos saringan sebagai
+// berkas: ?format=jsonl (bawaan, satu entri JSON per baris) atau
+// ?format=csv. Batas unduhan sama dengan batas baca (maks
+// eventLogMaxLimit entri).
+func (a *App) exportEventLog(w http.ResponseWriter, r *http.Request) {
+	format := strings.ToLower(strings.TrimSpace(r.URL.Query().Get("format")))
+	if format == "" {
+		format = "jsonl"
+	}
+	if format != "jsonl" && format != "csv" {
+		a.writeJSON(w, r, 0, nil, problem(400, "Format ekspor tidak dikenal (jsonl atau csv)."))
+		return
+	}
+	limit, _, filter, err := parseEventLogQuery(r)
+	if err != nil {
+		a.writeJSON(w, r, 0, nil, err)
+		return
+	}
+	entries, _ := a.readEventLog(limit, 0, filter)
+	day := time.Now().Format("2006-01-02")
+	if format == "csv" {
+		var buf bytes.Buffer
+		writer := csv.NewWriter(&buf)
+		_ = writer.Write([]string{"time", "kind", "level", "seatCode", "seatName", "room", "summary", "ok", "durationMs"})
+		for _, entry := range entries {
+			ok := ""
+			if entry.OK != nil {
+				ok = strconv.FormatBool(*entry.OK)
+			}
+			_ = writer.Write([]string{entry.Time, entry.Kind, entry.Level, entry.SeatCode, entry.SeatName, entry.Room, entry.Summary, ok, strconv.FormatInt(entry.DurationMs, 10)})
+		}
+		writer.Flush()
+		w.Header().Set("Content-Disposition", `attachment; filename="events-`+day+`.csv"`)
+		w.Header().Set("Content-Type", "text/csv; charset=utf-8")
+		w.Write(buf.Bytes())
+		return
+	}
+	var buf bytes.Buffer
+	for _, entry := range entries {
+		raw, err := json.Marshal(entry)
+		if err != nil {
+			continue
+		}
+		buf.Write(raw)
+		buf.WriteByte('\n')
+	}
+	w.Header().Set("Content-Disposition", `attachment; filename="events-`+day+`.jsonl"`)
+	w.Header().Set("Content-Type", "application/x-ndjson; charset=utf-8")
+	w.Write(buf.Bytes())
 }

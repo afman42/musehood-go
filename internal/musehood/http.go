@@ -474,6 +474,10 @@ func (a *App) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		a.exportChat(w, r)
 		return
 	}
+	if r.URL.Path == "/api/event-log/export" {
+		a.exportEventLog(w, r)
+		return
+	}
 	if r.URL.Path == "/api/backup" {
 		a.backup(w, r)
 		return

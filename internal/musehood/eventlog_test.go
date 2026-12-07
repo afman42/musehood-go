@@ -2,6 +2,9 @@ package musehood
 
 import (
 	"context"
+	"encoding/json"
+	"net/http"
+	"net/http/httptest"
 	"os"
 	"path/filepath"
 	"strings"
@@ -160,6 +163,147 @@ func TestEventLogToolHook(t *testing.T) {
 	}
 	if !strings.Contains(entries[0]["summary"].(string), "current_time") || entries[0]["ok"] != true {
 		t.Fatalf("entri tool salah: %v", entries[0])
+	}
+}
+
+// TestEventLogSearchLevelPagination: pencarian teks bebas, filter
+// level, dan halaman (limit/offset + total) di endpoint log proses.
+func TestEventLogSearchLevelPagination(t *testing.T) {
+	f := setup(t, nil)
+	f.app.logEvent(eventLogEntry{Kind: "tool", SeatCode: "M01", SeatName: "Plamo", Summary: "tool current_time", OK: boolPtr(true)})
+	f.app.logEvent(eventLogEntry{Kind: "tool", SeatCode: "M01", SeatName: "Plamo", Summary: "tool web_search gagal", OK: boolPtr(false)})
+	f.app.logEvent(eventLogEntry{Kind: "provider_retry", Summary: "provider rs gagal, coba lagi"})
+	f.app.logEvent(eventLogEntry{Kind: "git", Summary: "git commit demo", OK: boolPtr(true)})
+
+	// 4 entri ditulis + 1 entri "server mulai" dari New().
+	all := f.api("GET", "/api/event-log?limit=100", nil, 200)
+	if all["total"] != float64(5) {
+		t.Fatalf("total = %v, mau 5", all["total"])
+	}
+	if len(asObjects(all["entries"])) != 5 {
+		t.Fatalf("entri = %d, mau 5", len(asObjects(all["entries"])))
+	}
+
+	search := eventEntries(t, f, "?q=web_search")
+	if len(search) != 1 || search[0]["summary"] != "tool web_search gagal" {
+		t.Fatalf("cari web_search salah: %v", search)
+	}
+	searchUpper := eventEntries(t, f, "?q=WEB_SEARCH")
+	if len(searchUpper) != 1 {
+		t.Fatalf("cari WEB_SEARCH (huruf besar) = %d, mau 1", len(searchUpper))
+	}
+	bySeat := eventEntries(t, f, "?q=plamo")
+	if len(bySeat) != 2 {
+		t.Fatalf("cari plamo (nama kursi) = %d, mau 2", len(bySeat))
+	}
+
+	errors := eventEntries(t, f, "?level=error")
+	if len(errors) != 1 || errors[0]["summary"] != "tool web_search gagal" {
+		t.Fatalf("level=error salah: %v", errors)
+	}
+	if errors[0]["level"] != "error" {
+		t.Fatalf("level entri gagal = %v, mau error", errors[0]["level"])
+	}
+	warns := eventEntries(t, f, "?level=warn")
+	if len(warns) != 1 || warns[0]["kind"] != "provider_retry" {
+		t.Fatalf("level=warn salah: %v", warns)
+	}
+	infos := eventEntries(t, f, "?level=info")
+	if len(infos) != 3 {
+		t.Fatalf("level=info = %d, mau 3 (2 sukses + server mulai)", len(infos))
+	}
+	// Gabungan level + jenis tetap jalan.
+	toolErrors := eventEntries(t, f, "?level=error&kind=tool")
+	if len(toolErrors) != 1 {
+		t.Fatalf("level=error&kind=tool = %d, mau 1", len(toolErrors))
+	}
+	f.api("GET", "/api/event-log?level=bogus", nil, 400)
+
+	// Halaman: 2 per halaman, terbaru dulu.
+	page1 := f.api("GET", "/api/event-log?limit=2&offset=0", nil, 200)
+	if page1["total"] != float64(5) || len(asObjects(page1["entries"])) != 2 {
+		t.Fatalf("halaman 1 salah: total=%v entri=%d", page1["total"], len(asObjects(page1["entries"])))
+	}
+	if asObjects(page1["entries"])[0]["summary"] != "git commit demo" {
+		t.Fatalf("halaman 1 bukan entri terbaru: %v", asObjects(page1["entries"])[0])
+	}
+	page2 := f.api("GET", "/api/event-log?limit=2&offset=2", nil, 200)
+	if len(asObjects(page2["entries"])) != 2 || page2["total"] != float64(5) {
+		t.Fatalf("halaman 2 salah: %v", page2)
+	}
+	page3 := f.api("GET", "/api/event-log?limit=2&offset=4", nil, 200)
+	if len(asObjects(page3["entries"])) != 1 {
+		t.Fatalf("halaman 3 = %d entri, mau 1", len(asObjects(page3["entries"])))
+	}
+	// Dua halaman tidak tumpang tindih.
+	seen := map[string]bool{}
+	for _, page := range []object{page1, page2, page3} {
+		for _, e := range asObjects(page["entries"]) {
+			key := e["summary"].(string)
+			if seen[key] {
+				t.Fatalf("entri %q muncul di dua halaman", key)
+			}
+			seen[key] = true
+		}
+	}
+}
+
+// TestEventLogExport: unduh log terfilter sebagai JSONL dan CSV,
+// serta penolakan format yang tidak dikenal.
+func TestEventLogExport(t *testing.T) {
+	f := setup(t, nil)
+	f.app.logEvent(eventLogEntry{Kind: "tool", SeatCode: "M01", SeatName: "Plamo", Summary: "tool current_time", OK: boolPtr(true), DurationMs: 3})
+	f.app.logEvent(eventLogEntry{Kind: "tool", SeatCode: "M01", SeatName: "Plamo", Summary: "tool web_search gagal", OK: boolPtr(false)})
+	f.app.logEvent(eventLogEntry{Kind: "git", Summary: "git commit demo", OK: boolPtr(true)})
+
+	export := func(query string) *httptest.ResponseRecorder {
+		req := httptest.NewRequest(http.MethodGet, "/api/event-log/export"+query, nil)
+		req.Host = "localhost"
+		rec := httptest.NewRecorder()
+		f.app.ServeHTTP(rec, req)
+		return rec
+	}
+
+	jsonl := export("?format=jsonl&kind=tool")
+	if jsonl.Code != 200 {
+		t.Fatalf("ekspor jsonl = %d: %s", jsonl.Code, jsonl.Body.String())
+	}
+	if got := jsonl.Header().Get("Content-Disposition"); !strings.Contains(got, ".jsonl") {
+		t.Fatalf("disposisi jsonl salah: %q", got)
+	}
+	lines := strings.Split(strings.TrimRight(jsonl.Body.String(), "\n"), "\n")
+	if len(lines) != 2 {
+		t.Fatalf("ekspor jsonl = %d baris, mau 2: %q", len(lines), jsonl.Body.String())
+	}
+	var first map[string]any
+	if err := json.Unmarshal([]byte(lines[0]), &first); err != nil {
+		t.Fatalf("baris jsonl bukan JSON: %v", err)
+	}
+	if first["summary"] != "tool web_search gagal" || first["level"] != "error" {
+		t.Fatalf("baris jsonl pertama salah: %v", first)
+	}
+
+	csvOut := export("?format=csv&level=error")
+	if csvOut.Code != 200 {
+		t.Fatalf("ekspor csv = %d: %s", csvOut.Code, csvOut.Body.String())
+	}
+	if got := csvOut.Header().Get("Content-Type"); !strings.Contains(got, "text/csv") {
+		t.Fatalf("tipe csv salah: %q", got)
+	}
+	csvLines := strings.Split(strings.TrimRight(csvOut.Body.String(), "\n"), "\n")
+	if len(csvLines) != 2 {
+		t.Fatalf("ekspor csv = %d baris, mau 2 (kepala + 1 entri): %q", len(csvLines), csvOut.Body.String())
+	}
+	if csvLines[0] != "time,kind,level,seatCode,seatName,room,summary,ok,durationMs" {
+		t.Fatalf("kepala csv salah: %q", csvLines[0])
+	}
+	if !strings.Contains(csvLines[1], "tool web_search gagal") || !strings.Contains(csvLines[1], "error") {
+		t.Fatalf("baris csv salah: %q", csvLines[1])
+	}
+
+	bad := export("?format=xml")
+	if bad.Code != 400 {
+		t.Fatalf("format xml = %d, mau 400: %s", bad.Code, bad.Body.String())
 	}
 }
 

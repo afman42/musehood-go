@@ -252,7 +252,8 @@ func TestFallbackSkipsKnownDeadModel(t *testing.T) {
 	// Dan lewatan itu tercatat di log proses (model ditulis tanpa
 	// awalan alias sesudah resolusi provider).
 	found := false
-	for _, entry := range app.readEventLog(500, "", "") {
+	entries, _ := app.readEventLog(500, 0, eventLogFilter{})
+	for _, entry := range entries {
 		if strings.Contains(entry.Summary, "model-cadangan") && strings.Contains(entry.Summary, "dilewati") {
 			found = true
 		}
