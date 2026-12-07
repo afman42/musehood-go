@@ -123,20 +123,6 @@ func TestUpdateRoom(t *testing.T) {
 	f.api("POST", "/api/rooms/"+id, object{"name": "  "}, 400)
 }
 
-func TestVoteOnlyQueueAnswersRejected(t *testing.T) {
-	f := setup(t, nil)
-	// Jadikan M01 kursi antrean juga, lalu diskusi dijawab dua kursi antrean.
-	f.api("POST", "/api/settings", object{"seats": []object{{"code": "M01", "provider": "muse"}}}, 200)
-	f.api("POST", "/api/message", object{"text": "@Muse @Plamo halo antrean"}, 202)
-	for range 2 {
-		q := f.pending("chat")
-		f.api("POST", "/api/queue/muse/"+q["id"].(string), object{"text": "jawaban antrean"}, 200)
-	}
-	f.finish(3)
-	// Kandidat ada dua, tetapi tidak ada pemilih gateway.
-	f.api("POST", "/api/vote", object{}, 409)
-}
-
 func TestPresetApplyNameCollisionRejected(t *testing.T) {
 	f := setup(t, nil)
 	preset := f.api("POST", "/api/presets", object{"name": "Tabrakan"}, 201)
@@ -259,48 +245,6 @@ func TestPresetsSaveApplyDelete(t *testing.T) {
 	f.api("DELETE", "/api/presets/"+id, nil, 200)
 	if got := asObjects(f.api("GET", "/api/presets", nil, 200)["presets"]); len(got) != 0 {
 		t.Fatalf("preset tidak terhapus: %v", got)
-	}
-}
-
-func TestVoteBestAnswer(t *testing.T) {
-	f := setup(t, func(w http.ResponseWriter, r *http.Request) {
-		var body struct {
-			Model    string
-			Messages []struct{ Content string }
-		}
-		json.NewDecoder(r.Body).Decode(&body)
-		joined := ""
-		for _, m := range body.Messages {
-			joined += m.Content + "\n"
-		}
-		reply := "jawaban " + body.Model
-		if strings.Contains(joined, "Jawaban kandidat") {
-			reply = "M01 jawaban paling konkret dan lengkap."
-		}
-		json.NewEncoder(w).Encode(object{"choices": []object{{"message": object{"content": reply}}}})
-	})
-	f.api("POST", "/api/vote", object{}, 409)
-
-	f.api("POST", "/api/message", object{"text": "@Opus @Plamo diskusi dulu"}, 202)
-	f.finish(3)
-	f.api("POST", "/api/vote", object{}, 202)
-	// 3 pesan diskusi + 2 pesan suara + 1 ringkasan integrator.
-	msgs := f.finish(6)
-	var winner object
-	summary := false
-	for _, m := range msgs {
-		if m["bestAnswer"] == true {
-			winner = m
-		}
-		if m["label"] == voteLabel && strings.Contains(m["text"].(string), "Hasil voting") {
-			summary = true
-		}
-	}
-	if winner == nil || winner["seat"] != "M01" || winner["votes"].(float64) != 1 {
-		t.Fatalf("pemenang voting salah: %v", winner)
-	}
-	if !summary {
-		t.Fatal("ringkasan voting tidak ada")
 	}
 }
 

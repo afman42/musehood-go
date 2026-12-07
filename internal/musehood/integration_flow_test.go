@@ -224,54 +224,6 @@ func TestIntegrationCustomShellTool(t *testing.T) {
 	}
 }
 
-func TestIntegrationVoteFlow(t *testing.T) {
-	f := setup(t, func(w http.ResponseWriter, r *http.Request) {
-		call := decodeCall(r)
-		if strings.Contains(call.System, "menilai jawaban") {
-			if strings.Contains(call.User, "Kursimu adalah M01") {
-				chatJSON(w, "M02 lebih baik.")
-			} else {
-				chatJSON(w, "M01 lebih baik.")
-			}
-			return
-		}
-		chatJSON(w, "jawaban "+call.Model)
-	})
-	setSeatModel(t, f, "M01", "model-a", nil)
-	setSeatModel(t, f, "M02", "model-b", nil)
-	f.api("POST", "/api/message", object{"text": "@Plamo @GLM diskusi"}, 202)
-	f.wait(func(s object) bool {
-		done := 0
-		for _, item := range s["messages"].([]any) {
-			m := item.(map[string]any)
-			if (m["seat"] == "M01" || m["seat"] == "M02") && m["status"] == "completed" {
-				done++
-			}
-		}
-		return done == 2
-	})
-	f.api("POST", "/api/vote", object{}, 202)
-	final := f.wait(func(s object) bool {
-		for _, item := range s["messages"].([]any) {
-			m := item.(map[string]any)
-			if strings.Contains(m["text"].(string), "Hasil voting") {
-				return true
-			}
-		}
-		return false
-	})
-	best := 0
-	for _, item := range final["messages"].([]any) {
-		m := item.(map[string]any)
-		if m["bestAnswer"] == true {
-			best++
-		}
-	}
-	if best != 2 {
-		t.Fatalf("seri harus menandai 2 jawaban terbaik, dapat %d", best)
-	}
-}
-
 func TestIntegrationRoomIsolation(t *testing.T) {
 	f := setup(t, nil)
 	setSeatModel(t, f, "M01", "plain", nil)

@@ -60,7 +60,7 @@ export type Message = {
   id: string; createdAt: string; authorType: 'owner' | 'seat'; seat?: string;
   text: string; status: string; label?: string; demo?: boolean; statusText?: string; error?: string; imageUrl?: string;
   attachment?: Attachment; replyTo?: string; editedAt?: string; reactions?: Reaction[] | null;
-  roomId?: string; pinned?: boolean; votes?: number; bestAnswer?: boolean; toolsUsed?: string[];
+  roomId?: string; pinned?: boolean; toolsUsed?: string[];
   toolCalls?: ToolCallRecord[];
   rollout?: RolloutRecord;
   branchId?: string; tags?: string[];

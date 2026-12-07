@@ -35,7 +35,6 @@
   import type MentionDialogType from '../../lib/MentionDialog.svelte';
   import type SeatInfoDialogType from '../../lib/SeatInfoDialog.svelte';
   import type ScheduleDialogType from '../../lib/ScheduleDialog.svelte';
-  import type DebateDialogType from '../../lib/DebateDialog.svelte';
   import type ABTestDialogType from '../../lib/ABTestDialog.svelte';
   import type ShortcutHelpDialogType from '../../lib/ShortcutHelpDialog.svelte';
   import type RoomDialogType from '../../lib/RoomDialog.svelte';
@@ -50,7 +49,6 @@
   let mentionDialog = $state<ReturnType<typeof MentionDialogType>>();
   let seatInfoDialog = $state<ReturnType<typeof SeatInfoDialogType>>();
   let scheduleDialog = $state<ReturnType<typeof ScheduleDialogType>>();
-  let debateDialog = $state<ReturnType<typeof DebateDialogType>>();
   let abDialog = $state<ReturnType<typeof ABTestDialogType>>();
   let shortcutHelp = $state<ReturnType<typeof ShortcutHelpDialogType>>();
   let roomDialog = $state<ReturnType<typeof RoomDialogType>>();
@@ -63,7 +61,6 @@
   let MentionDialog = $state.raw<typeof MentionDialogType | undefined>(undefined);
   let SeatInfoDialog = $state.raw<typeof SeatInfoDialogType | undefined>(undefined);
   let ScheduleDialog = $state.raw<typeof ScheduleDialogType | undefined>(undefined);
-  let DebateDialog = $state.raw<typeof DebateDialogType | undefined>(undefined);
   let ABTestDialog = $state.raw<typeof ABTestDialogType | undefined>(undefined);
   let ShortcutHelpDialog = $state.raw<typeof ShortcutHelpDialogType | undefined>(undefined);
   let RoomDialog = $state.raw<typeof RoomDialogType | undefined>(undefined);
@@ -97,12 +94,6 @@
     await openLazyDialog(dialogLoading, 'Jadwal',
       async () => { ScheduleDialog ??= (await import('../../lib/ScheduleDialog.svelte')).default; },
       () => { scheduleDialog?.open(draft.text); });
-  }
-
-  async function openDebate() {
-    await openLazyDialog(dialogLoading, 'Debat',
-      async () => { DebateDialog ??= (await import('../../lib/DebateDialog.svelte')).default; },
-      () => { debateDialog?.open(); });
   }
 
   async function openABTest() {
@@ -177,7 +168,6 @@
   const emojis = ['👍', '❤️', '😂', '😮', '😢', '🙏', '🔥', '👏'];
   let submitting = $state(false);
   let asking = $state(false);
-  let voting = $state(false);
   let replyTo = $state<Message>();
   let editingId = $state('');
   let editText = $state('');
@@ -298,13 +288,6 @@
     return `@${name} Buat gambar: ${text}`;
   }
 
-  async function startVote() {
-    voting = true;
-    forceScroll = true;
-    await run(() => chat.startVote());
-    voting = false;
-  }
-
   async function switchRoom(id: string) {
     if (!current || id === current.activeRoomId) return;
     forceScroll = true;
@@ -390,16 +373,6 @@
     } catch (error) {
       chat.notify(errorText(error), true);
     }
-  }
-
-  async function startDebate(seatA: string, seatB: string, topic: string) {
-    try {
-      await chat.startDebate(seatA, seatB, topic);
-    } catch (error) {
-      chat.notify(errorText(error), true);
-      throw error;
-    }
-    chat.notify('Debat dimulai.');
   }
 
   async function startABTest(question: string, modelA: string, modelB: string) {
@@ -555,18 +528,17 @@
   {#if current?.pendingQuestions?.length}
     <QuestionBanner questions={current.pendingQuestions} onAnswer={(id, answer) => chat.answerQuestion(id, answer).catch(e => chat.notify(errorText(e), true))} />
   {/if}
-  <Composer bind:this={composer} bind:text={draft.text} {submitting} {asking} {voting} uploadingImage={uploads.uploadingImage} uploadingFile={uploads.uploadingFile} uploadProgress={uploads.progress}
+  <Composer bind:this={composer} bind:text={draft.text} {submitting} {asking} uploadingImage={uploads.uploadingImage} uploadingFile={uploads.uploadingFile} uploadProgress={uploads.progress}
     {replyTo} replyAuthorName={replyTo ? authorName(replyTo) : ''} pendingImage={uploads.pendingImage} pendingFile={uploads.pendingFile}
    
     participants={current?.rooms.find((room) => room.id === current.activeRoomId)?.participants ?? []}
     ownerName={current?.owner.name ?? ''} bind:author
-    onSend={send} onVote={startVote}
+    onSend={send}
     onOpenMention={() => { if (current) void openMention(); }}
     onImagePrompt={() => composer?.setText(imagePromptText(draft.text))}
     onUploadImage={() => imageInput.click()} onUploadFile={() => fileInput.click()}
     onCancelReply={() => replyTo = undefined} onCancelImage={() => uploads.pendingImage = ''} onCancelFile={() => uploads.pendingFile = null}
     onSchedule={() => void openSchedule()}
-    onDebate={() => void openDebate()}
     onABTest={() => void openABTest()} />
 </main>
 {/if}
@@ -587,9 +559,6 @@
 {/if}
 {#if RoomDialog}
   <RoomDialog bind:this={roomDialog} seats={current?.seats ?? []} notice={chat.notice} onCreate={createRoom} />
-{/if}
-{#if DebateDialog}
-  <DebateDialog bind:this={debateDialog} seats={current?.seats ?? []} notice={chat.notice} onStart={startDebate} />
 {/if}
 {#if ABTestDialog}
   <ABTestDialog bind:this={abDialog} current={chat.current} notice={chat.notice} onStart={startABTest} />

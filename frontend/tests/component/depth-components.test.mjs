@@ -27,29 +27,6 @@ const bubbleProps = {
   onRerun: noop, onFork: noop, onExport: noop,
 };
 
-test('DebateDialog: dua select hanya kursi gateway, tombol mulai nonaktif', async () => {
-  const html = await renderComponent('DebateDialog', {
-    seats: [museSeat, seat, seat2], notice: undefined, onStart: async () => {},
-  });
-  assert.match(html, /id="debateDialog"/);
-  assert.match(html, /aria-labelledby="debateTitle"/);
-  assert.match(html, /Pihak pro/);
-  assert.match(html, /Pihak kontra/);
-  // Kursi antrean Muse tidak ikut pilihan debat.
-  assert.ok(!html.includes('Muse (MUSE)'), 'kursi muse tidak boleh jadi peserta debat');
-  assert.equal((html.match(/Plamo \(M01\)/g) || []).length, 2);
-  assert.equal((html.match(/GLM \(M02\)/g) || []).length, 2);
-  // Topik kosong + kursi belum dipilih: tombol mulai nonaktif.
-  assert.match(html, /<button class="primary-button" type="submit" disabled[^>]*>Mulai Debat<\/button>/);
-});
-
-test('DebateDialog: kurang dari dua kursi gateway menampilkan petunjuk', async () => {
-  const html = await renderComponent('DebateDialog', {
-    seats: [museSeat, seat], notice: undefined, onStart: async () => {},
-  });
-  assert.match(html, /Debat butuh minimal dua kursi gateway/);
-});
-
 test('ShortcutHelpDialog: semua binding terdaftar dengan kbd', async () => {
   const html = await renderComponent('ShortcutHelpDialog', {});
   assert.match(html, /id="shortcutHelpDialog"/);
@@ -118,12 +95,12 @@ test('MessageBubble: pemilih reaksi terbuka berisi 8 emoji', async () => {
   }
 });
 
-test('MessageBubble: label tahap debat tampil sebagai final-label', async () => {
+test('MessageBubble: label hasil akhir tampil sebagai final-label', async () => {
   const html = await renderComponent('MessageBubble', {
     ...bubbleProps,
-    message: { ...baseMessage, label: 'Debat — Pro' },
+    message: { ...baseMessage, label: 'Ringkasan Ruang' },
   });
-  assert.match(html, /final-label">Debat — Pro<\/div>/);
+  assert.match(html, /final-label">Ringkasan Ruang<\/div>/);
   assert.match(html, /message-final/);
 });
 

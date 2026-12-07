@@ -701,18 +701,16 @@ test('PIN: state 401 -> pinRequired, login membuka, logout menutup', async () =>
   assert.ok(localCalls.some(c => c.url === '/api/login' && c.body.pin === '1234'));
 });
 
-test('aksi debat/rerun/fork/regenerate memanggil route yang benar', async () => {
+test('aksi rerun/fork/regenerate memanggil route yang benar', async () => {
   stubFetch();
   const chat = createChat({});
   await chat.refresh();
   calls = [];
-  await chat.startDebate('M01', 'M02', 'Kopi vs teh');
   await chat.rerunMessage({ id: 'm9' });
   await chat.forkMessage({ id: 'm9' });
   await chat.regenerateMessage({ id: 'm8' });
   const posts = calls.filter(c => c.method === 'POST').map(c => [c.url, c.body]);
   assert.deepEqual(posts, [
-    ['/api/debate', { seatA: 'M01', seatB: 'M02', topic: 'Kopi vs teh', roomId: 'r2' }],
     ['/api/message/m9/rerun', {}],
     ['/api/message/m9/fork', {}],
     ['/api/message/m8/regenerate', {}],

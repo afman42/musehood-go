@@ -12,7 +12,6 @@ const dict: Record<string, Record<Locale, string>> = {
   composerPlaceholder: { id: 'Tulis pesan ke grup… (@nama untuk memanggil kursi)', en: 'Write a message to the group… (@name to call a seat)' },
   send: { id: 'Kirim', en: 'Send' },
   sending: { id: 'Mengirim…', en: 'Sending…' },
-  vote: { id: '⭐ Voting Jawaban', en: '⭐ Vote Answers' },
   mention: { id: '@ Sebut', en: '@ Mention' },
   image: { id: '🖼 Gambar', en: '🖼 Image' },
   uploadImage: { id: '📷 Unggah Gambar', en: '📷 Upload Image' },

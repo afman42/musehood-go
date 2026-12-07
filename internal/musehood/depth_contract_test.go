@@ -171,34 +171,6 @@ func TestContractPersonasShape(t *testing.T) {
 	assertErrorShape(t, status, raw, status)
 }
 
-func TestContractDebateValidation(t *testing.T) {
-	f := setup(t, nil)
-	cases := []struct {
-		name string
-		body object
-		want int
-	}{
-		{"kursi sama", object{"seatA": "M01", "seatB": "M01", "topic": "Topik"}, 400},
-		{"kursi antrean muse", object{"seatA": "MUSE", "seatB": "M02", "topic": "Topik"}, 400},
-		{"kursi tak dikenal", object{"seatA": "M01", "seatB": "ZZZ", "topic": "Topik"}, 404},
-		{"topik kosong", object{"seatA": "M01", "seatB": "M02", "topic": ""}, 400},
-		{"topik spasi", object{"seatA": "M01", "seatB": "M02", "topic": "   "}, 400},
-		{"ruang tak dikenal", object{"seatA": "M01", "seatB": "M02", "topic": "Topik", "roomId": "room-ngawur"}, 400},
-	}
-	for _, c := range cases {
-		status, raw := rawRequest(t, f, "POST", "/api/debate", mustJSON(c.body), nil)
-		if status != c.want {
-			t.Fatalf("%s: status %d mau %d: %s", c.name, status, c.want, raw)
-		}
-		assertErrorShape(t, status, raw, c.want)
-	}
-	// Sah: 202 dengan jobId.
-	out := f.api("POST", "/api/debate", object{"seatA": "M01", "seatB": "M02", "topic": "Topik kontrak"}, 202)
-	if jobID, _ := out["jobId"].(string); jobID == "" {
-		t.Fatalf("respons debat harus memuat jobId: %v", out)
-	}
-}
-
 func TestContractSkillInstallShape(t *testing.T) {
 	oldFetch := skillFetchURL
 	skillFetchURL = func(ctx context.Context, rawURL string) ([]byte, error) {

@@ -472,12 +472,6 @@ export function createChat(hooks: ChatHooks = {}) {
     await refresh();
   }
 
-  async function startVote() {
-    await api('/api/vote', { roomId: current?.activeRoomId ?? '' });
-    notify('Voting dimulai — kursi gateway sedang menilai jawaban terakhir.');
-    await refresh();
-  }
-
   async function activateRoom(id: string) {
     await api(`/api/rooms/${id}/activate`, {});
     await refresh();
@@ -571,10 +565,6 @@ export function createChat(hooks: ChatHooks = {}) {
 
   async function setMessageTags(message: Message, tags: string[]) {
     await mutate(`/api/message/${message.id}/tags`, { tags });
-  }
-
-  async function startDebate(seatA: string, seatB: string, topic: string) {
-    await mutate('/api/debate', { seatA, seatB, topic, roomId: current?.activeRoomId ?? '' });
   }
 
   async function listScheduled(): Promise<ScheduledMessage[]> {
@@ -753,7 +743,6 @@ export function createChat(hooks: ChatHooks = {}) {
     startPolling,
     sendMessage,
     summarizeRoom,
-    startVote,
     activateRoom,
     createRoom,
     togglePin,
@@ -773,7 +762,6 @@ export function createChat(hooks: ChatHooks = {}) {
     branchMessage,
     switchBranch,
     setMessageTags,
-    startDebate,
     listScheduled,
     createScheduled,
     updateScheduled,

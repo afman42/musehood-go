@@ -27,15 +27,14 @@ test('MessageBubble: teks, nama penulis, dan waktu tampil', async () => {
   assert.match(html, /author-name/);
 });
 
-test('MessageBubble: chip tool dan badge jawaban terbaik', async () => {
+test('MessageBubble: chip tool', async () => {
   const html = await renderComponent('MessageBubble', {
     ...bubbleProps,
-    message: { ...baseMessage, toolsUsed: ['cuaca', 'run_code'], bestAnswer: true, votes: 2 },
+    message: { ...baseMessage, toolsUsed: ['cuaca', 'run_code'] },
   });
   assert.match(html, /tool-chip/);
   assert.match(html, /cuaca/);
   assert.match(html, /run_code/);
-  assert.match(html, /best/i);
 });
 
 test('MessageBubble: chip sumber dokumen tampil beserta labelnya', async () => {
@@ -257,10 +256,10 @@ test('SearchBar: jumlah hasil dan navigasi tampil', async () => {
 });
 
 const composerProps = {
-  text: '', submitting: false, asking: false, voting: false,
+  text: '', submitting: false, asking: false,
   uploadingImage: false, uploadingFile: false, uploadProgress: null,
   replyTo: undefined, replyAuthorName: '', pendingImage: '', pendingFile: null,
-  onSend: noop, onProgress: noop, onVote: noop, onOpenMention: noop,
+  onSend: noop, onProgress: noop, onOpenMention: noop,
   onImagePrompt: noop, onUploadImage: noop, onUploadFile: noop,
   onCancelReply: noop, onCancelImage: noop, onCancelFile: noop, onSchedule: noop,
 };

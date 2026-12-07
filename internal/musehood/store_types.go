@@ -401,8 +401,6 @@ type message struct {
 	RoomID string `json:"roomId,omitempty"`
 	// Pinned menandai pesan tersemat pemilik.
 	Pinned bool `json:"pinned,omitempty"`
-	// Votes dan BestAnswer diisi hasil voting jawaban terbaik.
-	Votes int `json:"votes,omitempty"`
 	// ToolsUsed mencatat tool yang dipakai kursi gateway untuk pesan ini.
 	ToolsUsed []string `json:"toolsUsed,omitempty"`
 	// Sources mencatat potongan dokumen ruang yang dipakai balasan ini
@@ -417,8 +415,7 @@ type message struct {
 	// Rollout adalah catatan persisten balasan ini (putaran, tool,
 	// pemulihan, verifikasi) untuk diperiksa/diputar ulang lewat
 	// /api/rollout (Book 2 bab 3).
-	Rollout    *rolloutRecord `json:"rollout,omitempty"`
-	BestAnswer bool           `json:"bestAnswer,omitempty"`
+	Rollout *rolloutRecord `json:"rollout,omitempty"`
 	// BranchID adalah branch percakapan pesan ini (fitur 14). Kosong
 	// berarti branch utama "main".
 	BranchID string `json:"branchId,omitempty"`
@@ -505,8 +502,6 @@ type job struct {
 	RoomID string `json:"roomId,omitempty"`
 	// BranchID adalah branch percakapan pekerjaan ini (fitur 14).
 	BranchID string `json:"branchId,omitempty"`
-	// Candidates adalah ID pesan jawaban yang dinilai pada pekerjaan voting.
-	Candidates []string `json:"candidates,omitempty"`
 	// docSources adalah potongan dokumen yang disisipkan ke prompt
 	// langkah terakhir pekerjaan ini (fitur 33). Hanya di memori,
 	// tidak disimpan: dipakai untuk memvalidasi sitasi balasan.

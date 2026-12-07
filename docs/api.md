@@ -57,7 +57,6 @@ Backend memeriksa file setiap 750 ms. Selama menunggu, chat menampilkan indikato
 | POST | `/api/questions/{id}` | `{answer}` untuk menjawab pertanyaan kursi (`ask_question`) |
 | GET/POST | `/api/mcp-servers` | Daftar server MCP (nilai env/header tidak ditampilkan) / tambah-ubah server (lokal stdio: `command`/`args`/`env`/`cwd`; remote streamable HTTP: `url`/`headers`; `disabled`, `timeoutSec`) |
 | POST | `/api/mcp-servers/{name}/delete` | Hapus server MCP |
-| POST | `/api/vote` | Voting jawaban terbaik diskusi terakhir |
 | GET | `/api/stats` | Statistik pemakaian per kursi/model |
 | GET | `/api/search?q=…` | Pencarian lintas ruang; filter `seat`, `room`, `from`, `to`, `hasImage=1` |
 | GET | `/api/skills` | Daftar skill yang tersedia (nama, deskripsi, sumber: lokal/skills.sh/claude) |
@@ -84,7 +83,6 @@ Backend memeriksa file setiap 750 ms. Selama menunggu, chat menampilkan indikato
 | GET | `/api/roles` | Daftar preset peran kursi |
 | POST | `/api/abtest` (+ `/pick`) | Uji A/B dua model/kursi; pilih pemenang |
 | GET/POST | `/api/ollama/detect` / `/api/ollama/add` | Deteksi server Ollama lokal/LAN; tambahkan sebagai provider |
-| POST | `/api/debate` | Debat dua kursi (pro/kontra/rebuttal/kesimpulan) |
 | GET | `/api/export?message=…` | Ekspor satu diskusi (format: html/json/md/pdf; tanpa `message` = ekspor per topik/ruang dengan filter pencarian) |
 | POST | `/api/git/push` | Push HEAD proyek ke origin dari panel Git (persetujuan pemilik) |
 | GET | `/api/tool-log` | Log audit pemakaian tool (filter `?seat=`, `?tool=`, `?limit=`) |

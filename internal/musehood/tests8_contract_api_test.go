@@ -12,7 +12,7 @@ import (
 
 // --- Pendalaman tes 8 kategori (29 Nov 2026): Contract + API ---
 
-// TestContractToolsShape115: GET /api/tools mengembalikan 119 tool
+// TestContractToolsShape115: GET /api/tools mengembalikan 112 tool
 // bawaan (118 sebelumnya + http_test untuk uji server lokal)
 // + daftar custom/mcp.
 func TestContractToolsShape115(t *testing.T) {
@@ -22,8 +22,8 @@ func TestContractToolsShape115(t *testing.T) {
 	if !ok {
 		t.Fatalf("builtin bukan array: %T", out["builtin"])
 	}
-	if len(builtin) != 119 {
-		t.Fatalf("jumlah builtin = %d, mau 119", len(builtin))
+	if len(builtin) != 112 {
+		t.Fatalf("jumlah builtin = %d, mau 112", len(builtin))
 	}
 	names := map[string]bool{}
 	for _, n := range builtin {

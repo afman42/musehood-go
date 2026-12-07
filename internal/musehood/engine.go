@@ -19,7 +19,6 @@ type seatMentionPattern struct {
 }
 
 const finalLabel = "Hasil Akhir - Integrasi"
-const voteLabel = "Voting Jawaban Terbaik"
 
 // integratorSeat adalah kursi integrator untuk ringkasan dan tinjauan.
 // Bawaan "MUSE"; dapat diganti lewat Pengaturan.
@@ -162,58 +161,6 @@ func (a *App) saveJobLocked() {
 	}
 }
 
-// submitDebateLocked membuat pekerjaan debat dua kursi (fitur 15):
-// A pro → B kontra → A sanggahan → B sanggahan → integrator kesimpulan.
-func (a *App) submitDebateLocked(seatA, seatB, topic, roomID string) (*job, error) {
-	topic = strings.TrimSpace(topic)
-	if topic == "" || jsLength(topic) > 2000 {
-		return nil, problem(400, "Topik debat wajib diisi, maksimal 2.000 karakter.")
-	}
-	if seatA == seatB {
-		return nil, problem(400, "Dua kursi debat harus berbeda.")
-	}
-	aSeat := a.data.findSeat(seatA)
-	bSeat := a.data.findSeat(seatB)
-	if aSeat == nil || bSeat == nil {
-		return nil, problem(404, "Kursi debat tidak ditemukan.")
-	}
-	if aSeat.Provider != "gateway" || bSeat.Provider != "gateway" {
-		return nil, problem(400, "Kursi debat harus kursi gateway.")
-	}
-	r := a.data.activeRoom()
-	if roomID != "" {
-		r = a.data.findRoom(roomID)
-		if r == nil {
-			return nil, problem(400, "Ruang tidak ditemukan.")
-		}
-	}
-	if r == nil {
-		return nil, problem(500, "Ruang bawaan tidak tersedia.")
-	}
-	topic = a.redactLocked(topic)
-	steps := []step{
-		{Seat: seatA, Kind: "debate-pro", Label: "Debat — Pro"},
-		{Seat: seatB, Kind: "debate-contra", Label: "Debat — Kontra"},
-		{Seat: seatA, Kind: "debate-rebuttal", Label: "Debat — Sanggahan"},
-		{Seat: seatB, Kind: "debate-rebuttal", Label: "Debat — Sanggahan"},
-		{Seat: a.integratorSeat(), Kind: "debate-summary", Label: "Debat — Kesimpulan"},
-	}
-	for i := range steps {
-		steps[i].Status = "pending"
-	}
-	j := &job{ID: uuid(), Prompt: "Debat: " + topic, Kind: "debate", CreatedAt: now(), Status: "processing", Steps: steps, RoomID: r.ID, BranchID: r.activeBranch()}
-	ownerText := fmt.Sprintf("Debat: %s (@%s vs @%s)", topic, aSeat.Name, bSeat.Name)
-	previous := a.data
-	a.data.Jobs = append(a.data.Jobs, j)
-	a.data.Messages = append(a.data.Messages, &message{ID: uuid(), CreatedAt: now(), AuthorType: "owner", JobID: j.ID, Text: ownerText, Status: "completed", RoomID: r.ID, BranchID: r.activeBranch()})
-	if err := a.saveLocked(); err != nil {
-		a.data = previous
-		return nil, err
-	}
-	a.advanceLocked(j)
-	return j, nil
-}
-
 func (a *App) tickLocked() {
 	a.runSchedulesLocked()
 	a.autoCompactLocked()
@@ -234,9 +181,6 @@ func (a *App) messageLocked(j *job, s *step, member seat) *message {
 	}
 	if s.Kind == "roomsum" {
 		m.Label = summaryLabel
-	}
-	if s.Kind == "vote" {
-		m.Label = voteLabel
 	}
 	if s.Label != "" {
 		m.Label = s.Label
@@ -270,25 +214,6 @@ func chainInstruction(prevName string) string {
 	return "Instruksi tambahan: tanggapi secara eksplisit balasan " + prevName + " sebelumnya (sebut namanya), lalu lanjutkan kontribusimu."
 }
 
-// debateInstruction adalah instruksi peran untuk tahap debat (fitur 15).
-func debateInstruction(kind, topic string) string {
-	switch kind {
-	case "debate-pro":
-		return "Kamu pihak PRO dalam debat ini. Argumenkan posisi mendukung topik berikut dengan argumen terkuatmu: " + topic
-	case "debate-contra":
-		return "Kamu pihak KONTRA dalam debat ini. Bantah argumen pihak pro sebelumnya dan argumenkan posisi menolak topik berikut: " + topic
-	case "debate-rebuttal":
-		return "Sanggah argumen lawan sebelumnya dan perkuat posisimu dalam debat tentang: " + topic
-	case "debate-summary":
-		return "Buat kesimpulan debat tentang \"" + topic + "\": rangkum argumen kedua pihak, nilai argumen yang terkuat, dan beri penilaian akhir yang seimbang."
-	}
-	return ""
-}
-
-func debateTopic(j *job) string {
-	return strings.TrimPrefix(j.Prompt, "Debat: ")
-}
-
 func (a *App) enqueueLocked(j *job, s *step, member seat, m *message) error {
 	q := queueRequest{ID: uuid(), Seat: member.Code, Kind: s.Kind, Prompt: a.systemPrompt(member, a.data) + "\n\n", Context: contextFor(a.data, j), CreatedAt: now()}
 	if s.Kind == "summary" {
@@ -296,9 +221,6 @@ func (a *App) enqueueLocked(j *job, s *step, member seat, m *message) error {
 	}
 	if _, prevName, ok := a.chainPrevLocked(j); ok {
 		q.Prompt += chainInstruction(prevName) + "\n"
-	}
-	if strings.HasPrefix(s.Kind, "debate-") {
-		q.Prompt += debateInstruction(s.Kind, debateTopic(j)) + "\n"
 	}
 	q.Prompt += j.Prompt
 	if err := writeJSONFile(a.queuePath("requests", q.ID), a.safeLocked(q)); err != nil {
@@ -371,9 +293,6 @@ func (a *App) completeJobLocked(j *job) {
 			delete(a.budgetNoted, key)
 		}
 	}
-	if j.Kind == "vote" {
-		a.tallyVotesLocked(j)
-	}
 	// Sesi subagent: posting ringkasan hasil ke ruang induk.
 	a.postSubagentSummaryLocked(j)
 	// Masukan send_input yang diantrekan (tanpa interrupt) dijalankan
@@ -382,163 +301,6 @@ func (a *App) completeJobLocked(j *job) {
 	a.saveJobLocked()
 }
 
-// voteChoice memilih kandidat yang disebut paling awal dalam teks suara
-// (kode kursi atau nama tampil), selain jawaban pemilih sendiri.
-func (a *App) voteChoiceLocked(text string, j *job, voter string) string {
-	lower := strings.ToLower(text)
-	bestID := ""
-	bestAt := -1
-	for _, id := range j.Candidates {
-		cand := a.findMessageLocked(id)
-		if cand == nil || cand.Seat == voter {
-			continue
-		}
-		at := strings.Index(lower, strings.ToLower(cand.Seat))
-		if s := a.data.findSeat(cand.Seat); s != nil {
-			if nameAt := strings.Index(lower, strings.ToLower(s.Name)); nameAt >= 0 && (at < 0 || nameAt < at) {
-				at = nameAt
-			}
-		}
-		if at >= 0 && (bestAt < 0 || at < bestAt) {
-			bestAt, bestID = at, id
-		}
-	}
-	return bestID
-}
-
-func (a *App) tallyVotesLocked(j *job) {
-	counts := map[string]int{}
-	for _, s := range j.Steps {
-		voteMsg := a.findMessageLocked(s.MessageID)
-		if voteMsg == nil || voteMsg.Status != "completed" {
-			continue
-		}
-		if choice := a.voteChoiceLocked(voteMsg.Text, j, s.Seat); choice != "" {
-			counts[choice]++
-		}
-	}
-	best := 0
-	for _, id := range j.Candidates {
-		if counts[id] > best {
-			best = counts[id]
-		}
-	}
-	lines := []string{}
-	winners := []string{}
-	for _, id := range j.Candidates {
-		cand := a.findMessageLocked(id)
-		if cand == nil {
-			continue
-		}
-		cand.Votes = counts[id]
-		cand.BestAnswer = best > 0 && counts[id] == best
-		name := cand.Seat
-		if s := a.data.findSeat(cand.Seat); s != nil {
-			name = s.Name
-		}
-		lines = append(lines, fmt.Sprintf("%s (%s): %d suara", name, cand.Seat, counts[id]))
-		if cand.BestAnswer {
-			winners = append(winners, name)
-		}
-	}
-	summary := "Hasil voting jawaban terbaik — " + strings.Join(lines, " · ") + "."
-	if len(winners) > 0 {
-		summary += " Jawaban terbaik: " + strings.Join(winners, ", ") + "."
-	} else {
-		summary += " Tidak ada suara yang terbaca."
-	}
-	a.data.Messages = append(a.data.Messages, &message{ID: uuid(), CreatedAt: now(), AuthorType: "seat", Seat: a.integratorSeat(), JobID: j.ID, Text: summary, Status: "completed", Label: voteLabel, RoomID: j.RoomID})
-}
-
-// voteMessagesLocked menyusun prompt penilaian untuk satu kursi pemilih.
-func (a *App) voteMessagesLocked(voter seat, j *job) []gatewayMessage {
-	var list strings.Builder
-	for _, id := range j.Candidates {
-		cand := a.findMessageLocked(id)
-		if cand == nil {
-			continue
-		}
-		name := cand.Seat
-		if s := a.data.findSeat(cand.Seat); s != nil {
-			name = s.Name
-		}
-		fmt.Fprintf(&list, "[%s] %s: %s\n\n", cand.Seat, name, cand.Text)
-	}
-	instruction := "Kamu menilai jawaban-jawaban kursi lain untuk permintaan pemilik. Pilih SATU jawaban terbaik (jangan pilih jawabanmu sendiri). Balas HANYA dengan kode kursi jawaban terbaik (mis. M01) diikuti satu kalimat alasan singkat."
-	return []gatewayMessage{
-		{"system", a.systemPrompt(voter, a.data) + " " + instruction},
-		{"user", "Permintaan pemilik: " + j.Prompt + "\n\nJawaban kandidat:\n" + list.String() + "Kursimu adalah " + voter.Code + " (" + voter.Name + "). Jangan memilih jawabanmu sendiri."},
-	}
-}
-
-// submitVoteLocked memulai voting jawaban terbaik untuk diskusi terakhir
-// yang selesai di ruang ini. Pemilih adalah kursi gateway yang ikut menjawab.
-func (a *App) submitVoteLocked(roomID string) (*job, error) {
-	r := a.data.activeRoom()
-	if roomID != "" {
-		r = a.data.findRoom(roomID)
-		if r == nil {
-			return nil, problem(400, "Ruang tidak ditemukan.")
-		}
-	}
-	if r == nil {
-		return nil, problem(500, "Ruang bawaan tidak tersedia.")
-	}
-	var target *job
-	var candidates []*message
-	for i := len(a.data.Jobs) - 1; i >= 0; i-- {
-		j := a.data.Jobs[i]
-		if j.RoomID != r.ID || j.Status != "completed" || j.Kind == "vote" {
-			continue
-		}
-		found := []*message{}
-		for _, m := range a.data.Messages {
-			if m.JobID == j.ID && m.AuthorType == "seat" && m.Status == "completed" && strings.TrimSpace(m.Text) != "" && m.Label != finalLabel {
-				found = append(found, m)
-			}
-		}
-		if len(found) >= 2 {
-			target, candidates = j, found
-			break
-		}
-	}
-	if target == nil {
-		return nil, problem(409, "Belum ada diskusi dengan minimal dua jawaban kursi untuk divoting di ruang ini.")
-	}
-	voters := []string{}
-	seen := map[string]bool{}
-	for _, m := range candidates {
-		if seen[m.Seat] {
-			continue
-		}
-		seen[m.Seat] = true
-		if s := a.data.findSeat(m.Seat); s != nil && s.Provider == "gateway" {
-			voters = append(voters, m.Seat)
-		}
-	}
-	if len(voters) == 0 {
-		return nil, problem(409, "Tidak ada kursi gateway yang bisa ikut voting.")
-	}
-	previous := a.data
-	ids := []string{}
-	for _, m := range candidates {
-		m.Votes = 0
-		m.BestAnswer = false
-		ids = append(ids, m.ID)
-	}
-	steps := []step{}
-	for _, code := range voters {
-		steps = append(steps, step{Seat: code, Kind: "vote", Status: "pending"})
-	}
-	j := &job{ID: uuid(), Prompt: target.Prompt, Kind: "vote", CreatedAt: now(), Status: "processing", Steps: steps, RoomID: r.ID, BranchID: r.activeBranch(), Candidates: ids}
-	a.data.Jobs = append(a.data.Jobs, j)
-	if err := a.saveLocked(); err != nil {
-		a.data = previous
-		return nil, err
-	}
-	a.advanceLocked(j)
-	return j, nil
-}
 func appendError(existing, extra string) string {
 	if existing == "" {
 		return extra
@@ -694,22 +456,10 @@ func (a *App) advanceLocked(j *job) {
 				image, err := a.generateImage(ctx, cfg, member, prompt)
 				return workerReply{ImageURL: image, Text: subject}, err
 			})
-		} else if s.Kind == "vote" {
-			history := a.voteMessagesLocked(member, j)
-			for i := range history {
-				history[i].Content = a.redactLocked(history[i].Content)
-			}
-			a.runLocked(j, s, member, m, false, func(ctx context.Context) (workerReply, error) {
-				text, err := a.chat(ctx, cfg, member, history)
-				return workerReply{Text: text}, err
-			})
 		} else {
 			history := a.gatewayMessages(member, a.data, j)
 			if _, prevName, ok := a.chainPrevLocked(j); ok {
 				history = append(history, gatewayMessage{Role: "user", Content: chainInstruction(prevName)})
-			}
-			if strings.HasPrefix(s.Kind, "debate-") {
-				history = append(history, gatewayMessage{Role: "user", Content: debateInstruction(s.Kind, debateTopic(j))})
 			}
 			for i := range history {
 				history[i].Content = a.redactLocked(history[i].Content)

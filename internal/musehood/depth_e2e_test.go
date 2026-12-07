@@ -62,51 +62,6 @@ func TestE2EPINFullFlow(t *testing.T) {
 	}
 }
 
-func TestE2EDebateWithQueueIntegrator(t *testing.T) {
-	capture := &captureGateway{}
-	f := setup(t, capture.handler())
-	// Integrator bawaan MUSE (kursi antrean) — kesimpulan lewat antrean.
-	f.api("POST", "/api/debate", object{"seatA": "M01", "seatB": "M02", "topic": "Hujan itu baik"}, 202)
-
-	// Tunggu 4 tahap gateway selesai, lalu kesimpulan masuk antrean Muse.
-	_ = f.wait(func(s object) bool { return completedSeatReplies(s) >= 4 })
-	pending := f.pending("debate-summary")
-	if pending["seat"] != "MUSE" {
-		t.Fatalf("kesimpulan harus di antrean MUSE: %v", pending)
-	}
-	if prompt, _ := pending["prompt"].(string); !strings.Contains(prompt, "kesimpulan debat") {
-		t.Fatalf("prompt kesimpulan kehilangan instruksi: %q", prompt)
-	}
-	f.api("POST", "/api/queue/muse/"+pending["id"].(string), object{"text": "Kesimpulan: kedua pihak seimbang."}, 200)
-	state := f.wait(func(s object) bool { return completedSeatReplies(s) >= 5 })
-
-	wantLabels := []string{"Debat — Pro", "Debat — Kontra", "Debat — Sanggahan", "Debat — Sanggahan", "Debat — Kesimpulan"}
-	wantSeats := []string{"M01", "M02", "M01", "M02", "MUSE"}
-	seatMsgs := []map[string]any{}
-	for _, m := range messagesOf(state) {
-		if m["authorType"] == "seat" {
-			seatMsgs = append(seatMsgs, m)
-		}
-	}
-	if len(seatMsgs) != 5 {
-		t.Fatalf("debat harus 5 balasan, dapat %d", len(seatMsgs))
-	}
-	for i, m := range seatMsgs {
-		if m["label"] != wantLabels[i] || m["seat"] != wantSeats[i] || m["status"] != "completed" {
-			t.Fatalf("langkah %d = label %v seat %v status %v", i, m["label"], m["seat"], m["status"])
-		}
-	}
-	if seatMsgs[4]["text"] != "Kesimpulan: kedua pihak seimbang." {
-		t.Fatalf("teks kesimpulan = %v", seatMsgs[4]["text"])
-	}
-	// Job selesai.
-	for _, j := range asObjects(state["jobs"]) {
-		if j["status"] != "completed" {
-			t.Fatalf("job debat belum selesai: %v", j)
-		}
-	}
-}
-
 func TestE2EInstalledSkillInfluencesReply(t *testing.T) {
 	oldFetch := skillFetchURL
 	skillFetchURL = func(ctx context.Context, rawURL string) ([]byte, error) {

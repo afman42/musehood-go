@@ -23,8 +23,6 @@ func TestAPIMethodMatrixDepthEndpoints(t *testing.T) {
 		{"DELETE", "/api/personas"},
 		{"POST", "/api/tool-log"},
 		{"PUT", "/api/tool-log"},
-		{"GET", "/api/debate"},
-		{"DELETE", "/api/debate"},
 		{"GET", "/api/skills/install"},
 		{"PUT", "/api/skills/install"},
 		{"POST", "/api/export"},
@@ -70,7 +68,6 @@ func TestAPIBrokenBodyDepthEndpoints(t *testing.T) {
 	cases := []struct{ method, path string }{
 		{"POST", "/api/login"},
 		{"POST", "/api/pin"},
-		{"POST", "/api/debate"},
 		{"POST", "/api/skills/install"},
 		{"POST", "/api/seats/M01/persona"},
 		{"POST", "/api/rooms/room-x/archive"},
@@ -88,14 +85,12 @@ func TestAPIBrokenBodyDepthEndpoints(t *testing.T) {
 		assertErrorShape(t, status, raw, 400)
 	}
 	// Body JSON valid tapi tipe salah juga 400.
-	status, raw := rawRequest(t, f, "POST", "/api/debate", []byte(`{"seatA":123}`), nil)
-	assertErrorShape(t, status, raw, 400)
-	status, raw = rawRequest(t, f, "POST", "/api/login", []byte(`{"pin":123}`), nil)
+	status, raw := rawRequest(t, f, "POST", "/api/login", []byte(`{"pin":123}`), nil)
 	assertErrorShape(t, status, raw, 400)
 	status, raw = rawRequest(t, f, "POST", "/api/rooms/room-x/archive", []byte(`{"archived":"ya"}`), nil)
 	assertErrorShape(t, status, raw, 400)
 	// Body kosong pada endpoint yang butuh field: 400/404 {error}, bukan panic/500.
-	for _, path := range []string{"/api/login", "/api/pin", "/api/debate", "/api/skills/install", "/api/seats/M01/persona"} {
+	for _, path := range []string{"/api/login", "/api/pin", "/api/skills/install", "/api/seats/M01/persona"} {
 		status, raw := rawRequest(t, f, "POST", path, nil, nil)
 		if status == 500 || status == 200 {
 			t.Errorf("POST %s body kosong: status %d %s", path, status, raw)
@@ -112,8 +107,6 @@ func TestAPIUnknownIDsDepthEndpoints(t *testing.T) {
 		want         int
 	}{
 		{"POST", "/api/seats/ZZZ/persona", object{"personaId": "programmer"}, 404},
-		{"POST", "/api/debate", object{"seatA": "ZZZ", "seatB": "M02", "topic": "T"}, 404},
-		{"POST", "/api/debate", object{"seatA": "M01", "seatB": "ZZZ", "topic": "T"}, 404},
 		{"POST", "/api/providers/tidak-ada/health", object{}, 404},
 		{"POST", "/api/providers/tidak-ada/latency-test", object{}, 404},
 		{"POST", "/api/rooms/tidak-ada/archive", object{"archived": true}, 404},
@@ -158,9 +151,6 @@ func TestAPIConflictsDepthEndpoints(t *testing.T) {
 	}
 	status, raw = rawRequest(t, f, "POST", "/api/message/"+seatMsg["id"].(string)+"/rerun", mustJSON(object{}), nil)
 	assertErrorShape(t, status, raw, 403)
-	// Debat kursi antrean (MUSE): 400.
-	status, raw = rawRequest(t, f, "POST", "/api/debate", mustJSON(object{"seatA": "MUSE", "seatB": "M01", "topic": "T"}), nil)
-	assertErrorShape(t, status, raw, 400)
 }
 
 func TestAPICookieSecurityHeaders(t *testing.T) {
@@ -250,7 +240,6 @@ func TestAPIStateRequiresPINExact(t *testing.T) {
 		{"GET", "/api/skills"},
 		{"GET", "/api/tools"},
 		{"POST", "/api/message"},
-		{"POST", "/api/debate"},
 		{"POST", "/api/pin"},
 		{"POST", "/api/logout"},
 		{"GET", "/api/backup"},

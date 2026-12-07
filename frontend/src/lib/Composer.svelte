@@ -6,16 +6,15 @@
   import type { Attachment, Message } from './types';
 
   let {
-    text = $bindable(''), submitting, asking, voting, uploadingImage, uploadingFile, uploadProgress,
+    text = $bindable(''), submitting, asking, uploadingImage, uploadingFile, uploadProgress,
     replyTo, replyAuthorName, pendingImage, pendingFile,
     participants = [], ownerName = '', author = $bindable(''),
-    onSend, onVote, onOpenMention, onImagePrompt, onUploadImage, onUploadFile,
-    onCancelReply, onCancelImage, onCancelFile, onSchedule, onDebate, onABTest,
+    onSend, onOpenMention, onImagePrompt, onUploadImage, onUploadFile,
+    onCancelReply, onCancelImage, onCancelFile, onSchedule, onABTest,
   }: {
     text?: string;
     submitting: boolean;
     asking: boolean;
-    voting: boolean;
     uploadingImage: boolean;
     uploadingFile: boolean;
     uploadProgress: number | null;
@@ -27,7 +26,6 @@
     ownerName?: string;
     author?: string;
     onSend: (event: SubmitEvent) => void;
-    onVote: () => void;
     onOpenMention: () => void;
     onImagePrompt: () => void;
     onUploadImage: () => void;
@@ -36,7 +34,6 @@
     onCancelImage: () => void;
     onCancelFile: () => void;
     onSchedule: () => void;
-    onDebate: () => void;
     onABTest: () => void;
   } = $props();
 
@@ -135,9 +132,7 @@
   {/if}
   <div class="action-chips" aria-label="Aksi cepat">
     <button id="mentionButton" class="action-chip" type="button" onclick={onOpenMention}>@ Kursi</button>
-    <button id="voteButton" class="action-chip" type="button" onclick={onVote} disabled={voting}>★ {voting ? 'Memulai voting…' : t('vote').replace('⭐ ', '')}</button>
     <button id="scheduleButton" class="action-chip" type="button" onclick={onSchedule}>{t('schedule')}</button>
-    <button id="debateButton" class="action-chip" type="button" onclick={onDebate}>⚖ Debat</button>
     <button id="abTestButton" class="action-chip" type="button" onclick={onABTest}>🅰🅱 Uji A/B</button>
     {#if participants.length}
       <select id="authorSelect" class="template-select" aria-label="Nama pengirim" bind:value={author}>

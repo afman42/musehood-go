@@ -25,7 +25,7 @@ func (a *App) api(w http.ResponseWriter, r *http.Request) (int, json.RawMessage,
 			return 0, nil, problem(405, "Metode tidak diizinkan untuk endpoint ini.")
 		}
 		want = r.Method
-	case "/api/settings", "/api/message", "/api/test-connection", "/api/test-model", "/api/clear", "/api/upload-avatar", "/api/upload-image", "/api/upload-file", "/api/seats", "/api/vote", "/api/login", "/api/logout", "/api/lock", "/api/pin", "/api/totp/setup", "/api/totp/enable", "/api/totp/disable", "/api/debate", "/api/skills/install", "/api/update/apply", "/api/external-token/regenerate", "/api/external/message", "/api/abtest", "/api/ollama/detect", "/api/ollama/add", "/api/review", "/api/commit-workflow", "/api/autoresearch", "/api/git/stage", "/api/git/commit", "/api/git/push", "/api/debug/launch", "/api/debug/breakpoint", "/api/debug/breakpoint/remove", "/api/debug/breakpoint/toggle", "/api/debug/step", "/api/debug/evaluate", "/api/debug/watch", "/api/debug/watch/remove", "/api/debug/stop":
+	case "/api/settings", "/api/message", "/api/test-connection", "/api/test-model", "/api/clear", "/api/upload-avatar", "/api/upload-image", "/api/upload-file", "/api/seats", "/api/login", "/api/logout", "/api/lock", "/api/pin", "/api/totp/setup", "/api/totp/enable", "/api/totp/disable", "/api/skills/install", "/api/update/apply", "/api/external-token/regenerate", "/api/external/message", "/api/abtest", "/api/ollama/detect", "/api/ollama/add", "/api/review", "/api/commit-workflow", "/api/autoresearch", "/api/git/stage", "/api/git/commit", "/api/git/push", "/api/debug/launch", "/api/debug/breakpoint", "/api/debug/breakpoint/remove", "/api/debug/breakpoint/toggle", "/api/debug/step", "/api/debug/evaluate", "/api/debug/watch", "/api/debug/watch/remove", "/api/debug/stop":
 		want = http.MethodPost
 	default:
 		if strings.HasPrefix(path, "/api/queue/muse/") && !strings.Contains(strings.TrimPrefix(path, "/api/queue/muse/"), "/") {
@@ -190,23 +190,6 @@ func (a *App) api(w http.ResponseWriter, r *http.Request) (int, json.RawMessage,
 		return a.gitUI(w, r)
 	case "/api/debug/state", "/api/debug/launch", "/api/debug/breakpoint", "/api/debug/breakpoint/remove", "/api/debug/breakpoint/toggle", "/api/debug/step", "/api/debug/evaluate", "/api/debug/watch", "/api/debug/watch/remove", "/api/debug/stop":
 		return a.debugUI(w, r)
-	case "/api/debate":
-		var body struct {
-			SeatA  string `json:"seatA"`
-			SeatB  string `json:"seatB"`
-			Topic  string `json:"topic"`
-			RoomID string `json:"roomId"`
-		}
-		if err := readObject(w, r, &body); err != nil {
-			return 0, nil, err
-		}
-		return a.respondLocked(202, func() (any, error) {
-			j, err := a.submitDebateLocked(body.SeatA, body.SeatB, body.Topic, body.RoomID)
-			if err != nil {
-				return nil, err
-			}
-			return a.jobResponseLocked(j), nil
-		})
 	case "/api/personas":
 		return a.respondLocked(200, func() (any, error) {
 			return map[string]any{"personas": builtinPersonas}, nil
@@ -470,22 +453,6 @@ func (a *App) api(w http.ResponseWriter, r *http.Request) (int, json.RawMessage,
 			Tag:             query.Get("tag"),
 		}
 		return a.respondLocked(200, func() (any, error) { return a.searchLocked(query.Get("q"), filters), nil })
-	case "/api/vote":
-		var body struct {
-			RoomID string `json:"roomId"`
-		}
-		if r.ContentLength > 0 {
-			if err := readObject(w, r, &body); err != nil {
-				return 0, nil, err
-			}
-		}
-		return a.respondLocked(202, func() (any, error) {
-			j, err := a.submitVoteLocked(body.RoomID)
-			if err != nil {
-				return nil, err
-			}
-			return a.jobResponseLocked(j), nil
-		})
 	case "/api/providers":
 		if r.Method == http.MethodGet {
 			return a.respondLocked(200, func() (any, error) {
