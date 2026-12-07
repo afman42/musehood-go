@@ -6,6 +6,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"maps"
 	"os"
 	"path/filepath"
 	"regexp"
@@ -321,4 +322,268 @@ func writeJSONFile(file string, value any) error {
 func (a *App) saveLocked() error {
 	a.markFTDirty()
 	return a.persistLocked(a.data)
+}
+
+// clone menyalin data secara dalam: tiap slice, map, dan pointer disalin
+// sendiri agar salinan tidak berbagi penyimpanan dengan aslinya. Dipakai
+// snapshot rollback gagal-simpan: `previous := a.data` hanya menyalin
+// header, sehingga mutasi elemen (isi pesan, memori kursi, entri map)
+// tidak bisa dibatalkan walau a.data dikembalikan. Satu-satunya yang
+// tidak disalin adalah job.docSources — data memori per langkah yang
+// diturunkan ulang saat langkah berikutnya jalan.
+func (d data) clone() data {
+	out := d
+	out.Seats = cloneSeats(d.Seats)
+	out.Settings = d.Settings.clone()
+	out.Providers = slices.Clone(d.Providers)
+	out.Messages = cloneMessages(d.Messages)
+	out.Jobs = cloneJobs(d.Jobs)
+	if d.Connection != nil {
+		c := *d.Connection
+		c.Models = slices.Clone(c.Models)
+		out.Connection = &c
+	}
+	out.Rooms = cloneRooms(d.Rooms)
+	out.Presets = clonePresets(d.Presets)
+	out.Stats = cloneStats(d.Stats)
+	out.Scheduled = slices.Clone(d.Scheduled)
+	out.ToolLog = slices.Clone(d.ToolLog)
+	out.DailyUsage = cloneDailyUsage(d.DailyUsage)
+	out.ProviderDailyUsage = cloneDailyUsage(d.ProviderDailyUsage)
+	out.SkillUsage = maps.Clone(d.SkillUsage)
+	out.LoginLog = slices.Clone(d.LoginLog)
+	out.TelegramPrefsByChat = maps.Clone(d.TelegramPrefsByChat)
+	out.Documents = cloneDocuments(d.Documents)
+	out.Memories = cloneMemories(d.Memories)
+	out.HubMessages = slices.Clone(d.HubMessages)
+	out.Delegations = slices.Clone(d.Delegations)
+	return out
+}
+
+func cloneBoolPtr(p *bool) *bool {
+	if p == nil {
+		return nil
+	}
+	return ptr(*p)
+}
+
+func cloneIntPtr(p *int) *int {
+	if p == nil {
+		return nil
+	}
+	return ptr(*p)
+}
+
+func cloneSeats(in []seat) []seat {
+	if in == nil {
+		return nil
+	}
+	out := slices.Clone(in)
+	for i := range out {
+		if out[i].Model != nil {
+			out[i].Model = ptr(*out[i].Model)
+		}
+		if out[i].AutoMemory != nil {
+			out[i].AutoMemory = ptr(*out[i].AutoMemory)
+		}
+		if out[i].Health != nil {
+			h := *out[i].Health
+			out[i].Health = &h
+		}
+		out[i].FallbackModels = slices.Clone(out[i].FallbackModels)
+		out[i].DisabledTools = slices.Clone(out[i].DisabledTools)
+		out[i].Skills = slices.Clone(out[i].Skills)
+	}
+	return out
+}
+
+func (s settings) clone() settings {
+	out := s
+	out.ToolsEnabled = cloneBoolPtr(s.ToolsEnabled)
+	out.CodeToolEnabled = cloneBoolPtr(s.CodeToolEnabled)
+	out.SkillsEnabled = cloneBoolPtr(s.SkillsEnabled)
+	out.StreamingEnabled = cloneBoolPtr(s.StreamingEnabled)
+	out.ResponseCacheEnabled = cloneBoolPtr(s.ResponseCacheEnabled)
+	out.ChainReplies = cloneBoolPtr(s.ChainReplies)
+	out.WebhookEnabled = cloneBoolPtr(s.WebhookEnabled)
+	out.ToolHooks = cloneBoolPtr(s.ToolHooks)
+	out.AutoReview = cloneBoolPtr(s.AutoReview)
+	out.DailySummaryEnabled = cloneBoolPtr(s.DailySummaryEnabled)
+	out.AutoBackupEnabled = cloneBoolPtr(s.AutoBackupEnabled)
+	out.EventLogEnabled = cloneBoolPtr(s.EventLogEnabled)
+	out.ModelHealthMinutes = cloneIntPtr(s.ModelHealthMinutes)
+	out.MemoryEnabled = cloneBoolPtr(s.MemoryEnabled)
+	out.OnDemandTools = cloneBoolPtr(s.OnDemandTools)
+	out.NativeToolsEnabled = cloneBoolPtr(s.NativeToolsEnabled)
+	out.LoadBalanceProviders = cloneBoolPtr(s.LoadBalanceProviders)
+	out.ParallelMode = cloneBoolPtr(s.ParallelMode)
+	out.CrossVerifyEnabled = cloneBoolPtr(s.CrossVerifyEnabled)
+	out.MCPServers = cloneMCPServers(s.MCPServers)
+	out.LSPServers = maps.Clone(s.LSPServers)
+	out.ToolPolicies = maps.Clone(s.ToolPolicies)
+	out.ShellRules = slices.Clone(s.ShellRules)
+	return out
+}
+
+func cloneMCPServers(in []mcpServerConfig) []mcpServerConfig {
+	if in == nil {
+		return nil
+	}
+	out := slices.Clone(in)
+	for i := range out {
+		out[i].Args = slices.Clone(out[i].Args)
+		out[i].Env = maps.Clone(out[i].Env)
+		out[i].Headers = maps.Clone(out[i].Headers)
+	}
+	return out
+}
+
+func cloneMessages(in []*message) []*message {
+	if in == nil {
+		return nil
+	}
+	out := make([]*message, len(in))
+	for i, m := range in {
+		if m == nil {
+			continue
+		}
+		c := *m
+		c.Reactions = slices.Clone(m.Reactions)
+		c.ToolsUsed = slices.Clone(m.ToolsUsed)
+		c.Sources = slices.Clone(m.Sources)
+		c.ToolCalls = slices.Clone(m.ToolCalls)
+		c.Tags = slices.Clone(m.Tags)
+		if m.Attachment != nil {
+			a := *m.Attachment
+			c.Attachment = &a
+		}
+		if m.Rollout != nil {
+			r := *m.Rollout
+			r.ToolsUsed = slices.Clone(m.Rollout.ToolsUsed)
+			r.FilesChanged = slices.Clone(m.Rollout.FilesChanged)
+			if m.Rollout.CrossVerify != nil {
+				cv := *m.Rollout.CrossVerify
+				cv.Tools = slices.Clone(m.Rollout.CrossVerify.Tools)
+				r.CrossVerify = &cv
+			}
+			c.Rollout = &r
+		}
+		out[i] = &c
+	}
+	return out
+}
+
+func cloneJobs(in []*job) []*job {
+	if in == nil {
+		return nil
+	}
+	out := make([]*job, len(in))
+	for i, j := range in {
+		if j == nil {
+			continue
+		}
+		c := *j
+		c.Steps = slices.Clone(j.Steps)
+		c.docSources = nil
+		out[i] = &c
+	}
+	return out
+}
+
+func cloneRooms(in []room) []room {
+	if in == nil {
+		return nil
+	}
+	out := slices.Clone(in)
+	for i := range out {
+		out[i].SeatCodes = slices.Clone(out[i].SeatCodes)
+		out[i].SeatOrder = slices.Clone(out[i].SeatOrder)
+		out[i].DisabledTools = slices.Clone(out[i].DisabledTools)
+		out[i].PendingInputs = slices.Clone(out[i].PendingInputs)
+		out[i].Checkpoints = slices.Clone(out[i].Checkpoints)
+		out[i].Todos = slices.Clone(out[i].Todos)
+	}
+	return out
+}
+
+func clonePresets(in []seatPreset) []seatPreset {
+	if in == nil {
+		return nil
+	}
+	out := slices.Clone(in)
+	for i := range out {
+		seats := slices.Clone(out[i].Seats)
+		for k := range seats {
+			if seats[k].Model != nil {
+				seats[k].Model = ptr(*seats[k].Model)
+			}
+			seats[k].FallbackModels = slices.Clone(seats[k].FallbackModels)
+			seats[k].DisabledTools = slices.Clone(seats[k].DisabledTools)
+			seats[k].Skills = slices.Clone(seats[k].Skills)
+		}
+		out[i].Seats = seats
+	}
+	return out
+}
+
+func cloneStats(in map[string]*usageStat) map[string]*usageStat {
+	if in == nil {
+		return nil
+	}
+	out := make(map[string]*usageStat, len(in))
+	for k, v := range in {
+		if v == nil {
+			out[k] = nil
+			continue
+		}
+		c := *v
+		out[k] = &c
+	}
+	return out
+}
+
+func cloneDailyUsage(in map[string]map[string]*dailyUsage) map[string]map[string]*dailyUsage {
+	if in == nil {
+		return nil
+	}
+	out := make(map[string]map[string]*dailyUsage, len(in))
+	for date, perSeat := range in {
+		if perSeat == nil {
+			out[date] = nil
+			continue
+		}
+		inner := make(map[string]*dailyUsage, len(perSeat))
+		for code, u := range perSeat {
+			if u == nil {
+				inner[code] = nil
+				continue
+			}
+			c := *u
+			inner[code] = &c
+		}
+		out[date] = inner
+	}
+	return out
+}
+
+func cloneDocuments(in []roomDocument) []roomDocument {
+	if in == nil {
+		return nil
+	}
+	out := slices.Clone(in)
+	for i := range out {
+		out[i].Chunks = slices.Clone(out[i].Chunks)
+	}
+	return out
+}
+
+func cloneMemories(in []durableMemory) []durableMemory {
+	if in == nil {
+		return nil
+	}
+	out := slices.Clone(in)
+	for i := range out {
+		out[i].Tags = slices.Clone(out[i].Tags)
+	}
+	return out
 }

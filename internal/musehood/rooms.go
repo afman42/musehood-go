@@ -148,7 +148,7 @@ func (a *App) createRoomLocked(input roomInput) (any, error) {
 		}
 	}
 	r := room{ID: newRoomID(), Name: name, CreatedAt: now(), SeatCodes: codes, SeatOrder: order, Icon: icon, Color: color, DisabledTools: disabledTools}
-	previous := a.data
+	previous := a.data.clone()
 	a.data.Rooms = append(a.data.Rooms, r)
 	a.data.ActiveRoomID = r.ID
 	if err := a.saveLocked(); err != nil {
@@ -163,7 +163,7 @@ func (a *App) updateRoomLocked(id string, input roomInput) (any, error) {
 	if r == nil {
 		return nil, problem(404, "Ruang tidak ditemukan.")
 	}
-	previous := a.data
+	previous := a.data.clone()
 	next := *r
 	if input.Name != nil {
 		name, err := validateRoomName(*input.Name)
@@ -231,7 +231,7 @@ func (a *App) activateRoomLocked(id string) (any, error) {
 	if r == nil {
 		return nil, problem(404, "Ruang tidak ditemukan.")
 	}
-	previous := a.data
+	previous := a.data.clone()
 	a.data.ActiveRoomID = id
 	// Mengaktifkan ruang arsip memulihkannya agar tetap terlihat di bilah ruang.
 	r.Archived = false
@@ -252,7 +252,7 @@ func (a *App) archiveRoomLocked(id string, archived bool) (any, error) {
 	if archived && id == a.data.ActiveRoomID {
 		return nil, problem(400, "Ruang aktif tidak dapat diarsipkan.")
 	}
-	previous := a.data
+	previous := a.data.clone()
 	r.Archived = archived
 	if err := a.saveLocked(); err != nil {
 		a.data = previous
@@ -268,7 +268,7 @@ func (a *App) deleteRoomLocked(id string) (any, error) {
 	if len(a.data.Rooms) <= 1 {
 		return nil, problem(400, "Ruang terakhir tidak dapat dihapus.")
 	}
-	previous := a.data
+	previous := a.data.clone()
 	queueIDs := map[string]bool{}
 	for _, j := range a.data.Jobs {
 		if j.RoomID != id {
@@ -336,7 +336,7 @@ func (a *App) createPresetLocked(name string) (any, error) {
 		}
 		p.Seats = append(p.Seats, ps)
 	}
-	previous := a.data
+	previous := a.data.clone()
 	a.data.Presets = append(a.data.Presets, p)
 	if err := a.saveLocked(); err != nil {
 		a.data = previous
@@ -412,7 +412,7 @@ func (a *App) deletePresetLocked(id string) (any, error) {
 	if !found {
 		return nil, problem(404, "Preset tidak ditemukan.")
 	}
-	previous := a.data
+	previous := a.data.clone()
 	a.data.Presets = kept
 	if err := a.saveLocked(); err != nil {
 		a.data = previous

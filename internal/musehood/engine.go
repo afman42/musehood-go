@@ -128,7 +128,7 @@ func (a *App) submitLocked(text, replyTo, imageURL string, att *attachment, room
 		steps[i].Status = "pending"
 	}
 	j := &job{ID: uuid(), Prompt: text, Kind: kind, CreatedAt: now(), Status: "processing", Steps: steps, RoomID: r.ID, BranchID: r.activeBranch()}
-	previous := a.data
+	previous := a.data.clone()
 	a.data.Jobs = append(a.data.Jobs, j)
 	a.data.Messages = append(a.data.Messages, &message{ID: uuid(), CreatedAt: now(), AuthorType: "owner", JobID: j.ID, Text: text, Status: "completed", ReplyTo: replyTo, ImageURL: imageURL, Attachment: att, RoomID: r.ID, BranchID: r.activeBranch()})
 	if err := a.saveLocked(); err != nil {
@@ -670,7 +670,7 @@ func (a *App) clearLocked(roomID string) error {
 	if r == nil {
 		return problem(500, "Ruang bawaan tidak tersedia.")
 	}
-	previous := a.data
+	previous := a.data.clone()
 	keptMessages := make([]*message, 0, len(a.data.Messages))
 	for _, m := range a.data.Messages {
 		if m.RoomID != r.ID {

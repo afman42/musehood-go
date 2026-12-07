@@ -79,7 +79,7 @@ func (a *App) applyPersonaLocked(code, personaID string) (any, error) {
 	if s == nil {
 		return nil, problem(404, "Kursi tidak ditemukan.")
 	}
-	previous := a.data
+	previous := a.data.clone()
 	s.Role = p.Role
 	s.Prompt = p.Prompt
 	s.DisabledTools = append([]string{}, p.DisabledTools...)

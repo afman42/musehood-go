@@ -224,7 +224,7 @@ func (a *App) truncateAndRerunLocked(msg *message) (*job, error) {
 			removedJobs[m.JobID] = true
 		}
 	}
-	previous := a.data
+	previous := a.data.clone()
 	keptMessages := make([]*message, 0, len(a.data.Messages))
 	for i, m := range a.data.Messages {
 		if i > idx && m.RoomID == roomID && m.branchID() == branch {
@@ -323,7 +323,7 @@ func (a *App) forkMessageLocked(id string) (any, error) {
 			break
 		}
 	}
-	previous := a.data
+	previous := a.data.clone()
 	a.data.Rooms = append(a.data.Rooms, forked)
 	a.data.Messages = append(a.data.Messages, copied...)
 	a.data.ActiveRoomID = forked.ID
@@ -426,12 +426,16 @@ func (a *App) editMessageLocked(id, text string) (*job, error) {
 	if text == "" || jsLength(text) > 20000 {
 		return nil, problem(400, "Pesan wajib berisi teks, maksimal 20.000 karakter.")
 	}
-	previousText, previousEditedAt := msg.Text, msg.EditedAt
+	// Snapshot sebelum mutasi: truncateAndRerunLocked mengambil
+	// snapshotnya sendiri sesudah teks diubah, jadi tanpa snapshot di
+	// sini teks baru ikut tersimpan di snapshot itu dan rollback
+	// tidak mengembalikan teks lama.
+	previous := a.data.clone()
 	msg.Text = a.redactLocked(text)
 	msg.EditedAt = now()
 	j, err := a.truncateAndRerunLocked(msg)
 	if err != nil {
-		msg.Text, msg.EditedAt = previousText, previousEditedAt
+		a.data = previous
 		return nil, err
 	}
 	return j, nil
@@ -474,7 +478,7 @@ func (a *App) branchMessageLocked(id string) (any, error) {
 			break
 		}
 	}
-	previous := a.data
+	previous := a.data.clone()
 	previousBranch := src.ActiveBranch
 	a.data.Messages = append(a.data.Messages, copied...)
 	src.ActiveBranch = branch

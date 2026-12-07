@@ -73,7 +73,7 @@ func (a *App) spawnSubagentLocked(parentRoomID, targetSeatCode, prompt string) (
 		ID: uuid(), Prompt: prompt, Kind: "subagent", CreatedAt: now(),
 		Status: "processing", Steps: steps, RoomID: r.ID, BranchID: "main",
 	}
-	previous := a.data
+	previous := a.data.clone()
 	a.data.Rooms = append(a.data.Rooms, r)
 	a.data.Jobs = append(a.data.Jobs, j)
 	a.data.Messages = append(a.data.Messages, &message{

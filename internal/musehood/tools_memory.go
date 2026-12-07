@@ -136,6 +136,7 @@ func (a *App) toolMemoryRetain(cfg settings, s seat, arg string) string {
 	}
 	a.mu.Lock()
 	defer a.mu.Unlock()
+	previous := a.data.clone()
 	// Memori masuk lagi ke prompt; nilai rahasia yang dikenal aplikasi
 	// tidak boleh tersimpan mentah.
 	text = a.redactLocked(text)
@@ -146,6 +147,7 @@ func (a *App) toolMemoryRetain(cfg settings, s seat, arg string) string {
 		a.data.Memories = a.data.Memories[len(a.data.Memories)-maxDurableMemories:]
 	}
 	if err := a.saveLocked(); err != nil {
+		a.data = previous
 		return "Error: gagal menyimpan memori."
 	}
 	if scope == "seat" {
@@ -179,6 +181,7 @@ func (a *App) toolMemoryEdit(cfg settings, arg string) string {
 	rest = strings.TrimSpace(rest)
 	a.mu.Lock()
 	defer a.mu.Unlock()
+	previous := a.data.clone()
 	switch command {
 	case "summarize":
 		n := a.summarizeMemoriesLockedForce()
@@ -186,6 +189,7 @@ func (a *App) toolMemoryEdit(cfg settings, arg string) string {
 			return "Tidak ada memori lama yang cukup untuk diringkas (memori segar tidak disentuh)."
 		}
 		if err := a.saveLocked(); err != nil {
+			a.data = previous
 			return "Error: gagal menyimpan."
 		}
 		return fmt.Sprintf("%d memori lama diringkas menjadi entri ringkasan.", n)
@@ -194,6 +198,7 @@ func (a *App) toolMemoryEdit(cfg settings, arg string) string {
 			if a.data.Memories[i].ID == rest {
 				a.data.Memories = append(a.data.Memories[:i], a.data.Memories[i+1:]...)
 				if err := a.saveLocked(); err != nil {
+					a.data = previous
 					return "Error: gagal menyimpan."
 				}
 				return "Memori dihapus."
@@ -211,6 +216,7 @@ func (a *App) toolMemoryEdit(cfg settings, arg string) string {
 			if a.data.Memories[i].ID == id {
 				a.data.Memories[i].Text = a.redactLocked(text)
 				if err := a.saveLocked(); err != nil {
+					a.data = previous
 					return "Error: gagal menyimpan."
 				}
 				return "Memori diperbarui."
@@ -262,6 +268,7 @@ func (a *App) toolLearn(cfg settings, s seat, arg string) string {
 	}
 	// Simpan sebagai memori durable bertag "learned".
 	a.mu.Lock()
+	previous := a.data.clone()
 	// Memori dan file skill masuk lagi ke prompt; nilai rahasia yang
 	// dikenal aplikasi tidak boleh tersimpan mentah.
 	title = a.redactLocked(title)
@@ -276,6 +283,9 @@ func (a *App) toolLearn(cfg settings, s seat, arg string) string {
 		a.data.Memories = a.data.Memories[len(a.data.Memories)-maxDurableMemories:]
 	}
 	saveErr := a.saveLocked()
+	if saveErr != nil {
+		a.data = previous
+	}
 	a.mu.Unlock()
 	if saveErr != nil {
 		return "Error: gagal menyimpan pelajaran."

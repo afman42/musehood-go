@@ -206,7 +206,7 @@ func (a *App) restore(w http.ResponseWriter, r *http.Request) {
 		cancel()
 		delete(a.running, j)
 	}
-	previous := a.data
+	previous := a.data.clone()
 	a.data = incoming
 	if err := a.saveLocked(); err != nil {
 		a.data = previous

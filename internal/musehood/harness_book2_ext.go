@@ -413,7 +413,7 @@ func (a *App) startSubagentFollowUpLocked(r *room, seatCode, prompt string) (*jo
 		ID: uuid(), Prompt: prompt, Kind: "subagent", CreatedAt: now(),
 		Status: "processing", Steps: steps, RoomID: r.ID, BranchID: "main",
 	}
-	previous := a.data
+	previous := a.data.clone()
 	a.data.Jobs = append(a.data.Jobs, j)
 	a.data.Messages = append(a.data.Messages, &message{
 		ID: uuid(), CreatedAt: now(), AuthorType: "owner", JobID: j.ID,
