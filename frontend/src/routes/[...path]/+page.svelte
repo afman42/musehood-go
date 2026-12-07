@@ -182,7 +182,6 @@
   let editingId = $state('');
   let editText = $state('');
   let reactFor = $state('');
-  let selectedTemplate = $state('');
   // Nama pengirim terpilih (fitur 21): '' = pemilik.
   let author = $state('');
   // Pesan lokal (hasil /bantu) yang tidak dikirim ke server (fitur 34).
@@ -262,7 +261,6 @@
       pendingImage: uploads.pendingImage,
       pendingFile: uploads.pendingFile,
       replyToId: replyTo?.id,
-      selectedTemplate,
       author,
     });
     if (plan.kind === 'ignore') return;
@@ -559,7 +557,7 @@
   {/if}
   <Composer bind:this={composer} bind:text={draft.text} {submitting} {asking} {voting} uploadingImage={uploads.uploadingImage} uploadingFile={uploads.uploadingFile} uploadProgress={uploads.progress}
     {replyTo} replyAuthorName={replyTo ? authorName(replyTo) : ''} pendingImage={uploads.pendingImage} pendingFile={uploads.pendingFile}
-    templates={current?.templates ?? []} bind:selectedTemplate
+   
     participants={current?.rooms.find((room) => room.id === current.activeRoomId)?.participants ?? []}
     ownerName={current?.owner.name ?? ''} bind:author
     onSend={send} onVote={startVote}

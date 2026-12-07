@@ -83,7 +83,6 @@ export type EventLogEntry = { time: string; kind: string; level?: string; seatCo
 export type Persona = { id: string; name: string; role: string; prompt: string; disabledTools?: string[]; skills?: string[] };
 export type ReactionStats = { total: Record<string, number>; bySeat: Record<string, Record<string, number>> };
 export type LatencyResult = { model: string; ok: boolean; latencyMs: number; error?: string };
-export type DiscussionTemplate = { id: string; name: string; seats: string[]; instruction?: string; createdAt: string };
 export type ScheduledMessage = {
   id: string; roomId: string; text: string; sendAt?: string;
   recur?: string; timeOfDay?: string; weekday?: number; intervalHours?: number; intervalMinutes?: number; repeat?: string;
@@ -105,7 +104,6 @@ export type State = {
   group: Identity; owner: Identity; seats: Seat[]; settings: Settings; providers: GatewayProvider[]; messages: Message[];
   presence: { present: number; total: number }; connection: Connection | null;
   rooms: Room[]; activeRoomId: string; presets?: SeatPreset[]; stats?: Record<string, UsageStat>;
-  templates?: DiscussionTemplate[]; scheduled?: ScheduledMessage[];
   pendingApprovals?: Approval[];
   pendingQuestions?: Question[];
   reactions?: ReactionStats;

@@ -19,7 +19,7 @@ func (a *App) api(w http.ResponseWriter, r *http.Request) (int, json.RawMessage,
 	switch path {
 	case "/api/state", "/api/queue/muse", "/api/stats", "/api/search", "/api/skills", "/api/tools", "/api/tool-log", "/api/event-log", "/api/personas", "/api/update/check", "/api/roles", "/api/memories", "/api/rollout", "/api/rollouts", "/api/git/projects", "/api/git/status", "/api/git/diff", "/api/git/log", "/api/debug/state":
 		want = http.MethodGet
-	case "/api/providers", "/api/rooms", "/api/presets", "/api/scheduled", "/api/templates", "/api/mcp-servers":
+	case "/api/providers", "/api/rooms", "/api/presets", "/api/scheduled", "/api/mcp-servers":
 		if r.Method != http.MethodGet && r.Method != http.MethodPost {
 			w.Header().Set("Allow", "GET, POST")
 			return 0, nil, problem(405, "Metode tidak diizinkan untuk endpoint ini.")
@@ -121,15 +121,6 @@ func (a *App) api(w http.ResponseWriter, r *http.Request) (int, json.RawMessage,
 				want = http.MethodPost
 			} else {
 				return 0, nil, problem(404, "Endpoint API tidak ditemukan.")
-			}
-		} else if strings.HasPrefix(path, "/api/templates/") && !strings.Contains(strings.TrimPrefix(path, "/api/templates/"), "/") {
-			if r.Method == http.MethodDelete {
-				want = http.MethodDelete
-			} else if r.Method == http.MethodPost {
-				want = http.MethodPost
-			} else {
-				w.Header().Set("Allow", "POST, DELETE")
-				return 0, nil, problem(405, "Metode tidak diizinkan untuk endpoint ini.")
 			}
 		} else if strings.HasPrefix(path, "/api/scheduled/") && !strings.Contains(strings.TrimPrefix(path, "/api/scheduled/"), "/") {
 			if r.Method == http.MethodDelete {
@@ -294,21 +285,6 @@ func (a *App) api(w http.ResponseWriter, r *http.Request) (int, json.RawMessage,
 			return 0, nil, err
 		}
 		return a.respondLocked(201, func() (any, error) { return a.createPresetLocked(body.Name) })
-	case "/api/templates":
-		if r.Method == http.MethodGet {
-			return a.respondLocked(200, func() (any, error) {
-				items := a.data.Templates
-				if items == nil {
-					items = []discussionTemplate{}
-				}
-				return map[string]any{"templates": items}, nil
-			})
-		}
-		var input templateInput
-		if err := readObject(w, r, &input); err != nil {
-			return 0, nil, err
-		}
-		return a.respondLocked(201, func() (any, error) { return a.createTemplateLocked(input) })
 	case "/api/scheduled":
 		if r.Method == http.MethodGet {
 			return a.respondLocked(200, func() (any, error) {
@@ -541,45 +517,15 @@ func (a *App) api(w http.ResponseWriter, r *http.Request) (int, json.RawMessage,
 			ImageURL   string      `json:"imageUrl"`
 			Attachment *attachment `json:"attachment"`
 			RoomID     string      `json:"roomId"`
-			TemplateID string      `json:"templateId"`
 			Author     string      `json:"author"`
 		}
 		if err := readObject(w, r, &body); err != nil {
 			return 0, nil, err
 		}
-		if body.TemplateID == "" {
-			// @file + !cmd ala opencode/pi diperluas sebelum masuk
-			// antrean (di luar kunci: !cmd menjalankan proses).
-			body.Text = a.expandOwnerMessage(r.Context(), body.Text)
-		}
+		// @file + !cmd ala opencode/pi diperluas sebelum masuk
+		// antrean (di luar kunci: !cmd menjalankan proses).
+		body.Text = a.expandOwnerMessage(r.Context(), body.Text)
 		return a.respondLocked(202, func() (any, error) {
-			if body.TemplateID == "" {
-				// Slash command: /<nama-template> <teks> menjalankan
-				// template diskusi bernama itu (padanan custom
-				// commands opencode/pi untuk chat multi-kursi).
-				if strings.HasPrefix(strings.TrimSpace(body.Text), "/") {
-					name, rest, _ := strings.Cut(strings.TrimSpace(strings.TrimPrefix(strings.TrimSpace(body.Text), "/")), " ")
-					for _, t := range a.data.Templates {
-						if strings.EqualFold(t.Name, name) {
-							if strings.TrimSpace(rest) == "" {
-								return nil, problem(400, "Slash command /"+name+" butuh teks sesudahnya.")
-							}
-							j, err := a.submitTemplateLocked(rest, body.RoomID, t.ID)
-							if err != nil {
-								return nil, err
-							}
-							return a.jobResponseLocked(j), nil
-						}
-					}
-				}
-			}
-			if body.TemplateID != "" {
-				j, err := a.submitTemplateLocked(body.Text, body.RoomID, body.TemplateID)
-				if err != nil {
-					return nil, err
-				}
-				return a.jobResponseLocked(j), nil
-			}
 			j, err := a.submitLocked(body.Text, body.ReplyTo, body.ImageURL, body.Attachment, body.RoomID, body.Author, false)
 			if err != nil {
 				return nil, err
@@ -644,17 +590,6 @@ func (a *App) api(w http.ResponseWriter, r *http.Request) (int, json.RawMessage,
 				}
 				return a.respondLocked(200, func() (any, error) { return a.pickABWinnerLocked(parts[0], body.MessageID) })
 			}
-		}
-		if strings.HasPrefix(path, "/api/templates/") {
-			id := strings.TrimPrefix(path, "/api/templates/")
-			if r.Method == http.MethodDelete {
-				return a.respondLocked(200, func() (any, error) { return map[string]bool{"ok": true}, a.deleteTemplateLocked(id) })
-			}
-			var input templateInput
-			if err := readObject(w, r, &input); err != nil {
-				return 0, nil, err
-			}
-			return a.respondLocked(200, func() (any, error) { return a.updateTemplateLocked(id, input) })
 		}
 		if strings.HasPrefix(path, "/api/scheduled/") {
 			id := strings.TrimPrefix(path, "/api/scheduled/")

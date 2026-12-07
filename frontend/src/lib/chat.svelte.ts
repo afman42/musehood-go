@@ -4,7 +4,7 @@ import type { Attachment, Message, Notice, OllamaModel, RolePreset, Room, RoomDo
 
 export const OUTBOX_KEY = 'musehood-outbox';
 
-type OutboxItem = { text: string; roomId?: string; replyTo?: string; imageUrl?: string; attachment?: Attachment; templateId?: string; author?: string };
+type OutboxItem = { text: string; roomId?: string; replyTo?: string; imageUrl?: string; attachment?: Attachment; author?: string };
 
 function loadOutbox(): OutboxItem[] {
   try {
@@ -401,14 +401,13 @@ export function createChat(hooks: ChatHooks = {}) {
     };
   }
 
-  async function sendMessage(payload: { text: string; replyTo?: string; imageUrl?: string; attachment?: Attachment; templateId?: string; author?: string }) {
+  async function sendMessage(payload: { text: string; replyTo?: string; imageUrl?: string; attachment?: Attachment; author?: string }) {
     const item: OutboxItem = {
       text: payload.text,
       ...(current?.activeRoomId ? { roomId: current.activeRoomId } : {}),
       ...(payload.replyTo ? { replyTo: payload.replyTo } : {}),
       ...(payload.imageUrl ? { imageUrl: payload.imageUrl } : {}),
       ...(payload.attachment ? { attachment: payload.attachment } : {}),
-      ...(payload.templateId ? { templateId: payload.templateId } : {}),
       ...(payload.author ? { author: payload.author } : {}),
     };
     if (!online) {

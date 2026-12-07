@@ -203,26 +203,6 @@ func TestChatRefsFileAndBang(t *testing.T) {
 	}
 }
 
-func TestSlashTemplateCommand(t *testing.T) {
-	f := setup(t, nil)
-	f.api("POST", "/api/templates", object{"name": "rapat", "seats": []string{"M01"}, "instruction": "Bahas singkat."}, 201)
-	out := f.api("POST", "/api/message", object{"text": "/rapat agenda besok"}, 202)
-	if fmt.Sprint(out) == "" {
-		t.Fatal("slash command harus membuat job")
-	}
-	found := false
-	for _, m := range f.app.data.Messages {
-		if m.Text == "agenda besok" {
-			found = true
-		}
-	}
-	if !found {
-		t.Fatalf("pesan template dari slash command tidak ditemukan: %+v", f.app.data.Messages)
-	}
-	// Slash tanpa teks ditolak jelas.
-	f.api("POST", "/api/message", object{"text": "/rapat"}, 400)
-}
-
 func TestToolHooksWebhook(t *testing.T) {
 	events := make(chan string, 8)
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {

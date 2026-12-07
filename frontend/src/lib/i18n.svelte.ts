@@ -18,7 +18,6 @@ const dict: Record<string, Record<Locale, string>> = {
   uploadImage: { id: '📷 Unggah Gambar', en: '📷 Upload Image' },
   uploadFile: { id: '📎 Unggah File', en: '📎 Upload File' },
   schedule: { id: '⏰ Jadwalkan', en: '⏰ Schedule' },
-  noTemplate: { id: 'Tanpa template', en: 'No template' },
   newRoom: { id: '＋ Ruang', en: '＋ Room' },
   summarize: { id: '📝 Ringkas', en: '📝 Summarize' },
   rooms: { id: 'Ruang grup', en: 'Group rooms' },

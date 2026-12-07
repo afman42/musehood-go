@@ -3,12 +3,11 @@
   import { attachmentLabel, humanSize } from './format';
   import { keepMessageFocus } from './focus';
   import { t } from './i18n.svelte';
-  import type { Attachment, DiscussionTemplate, Message } from './types';
+  import type { Attachment, Message } from './types';
 
   let {
     text = $bindable(''), submitting, asking, voting, uploadingImage, uploadingFile, uploadProgress,
     replyTo, replyAuthorName, pendingImage, pendingFile,
-    templates = [], selectedTemplate = $bindable(''),
     participants = [], ownerName = '', author = $bindable(''),
     onSend, onVote, onOpenMention, onImagePrompt, onUploadImage, onUploadFile,
     onCancelReply, onCancelImage, onCancelFile, onSchedule, onDebate, onABTest,
@@ -24,8 +23,6 @@
     replyAuthorName: string;
     pendingImage: string;
     pendingFile: Attachment | null;
-    templates?: DiscussionTemplate[];
-    selectedTemplate?: string;
     participants?: string[];
     ownerName?: string;
     author?: string;
@@ -146,12 +143,6 @@
       <select id="authorSelect" class="template-select" aria-label="Nama pengirim" bind:value={author}>
         <option value="">{ownerName}</option>
         {#each participants as participant (participant)}<option value={participant}>{participant}</option>{/each}
-      </select>
-    {/if}
-    {#if templates.length}
-      <select id="templateSelect" class="template-select" aria-label="Template diskusi" bind:value={selectedTemplate}>
-        <option value="">{t('noTemplate')}</option>
-        {#each templates as template (template.id)}<option value={template.id}>{template.name}</option>{/each}
       </select>
     {/if}
     <button id="imageButton" class="action-chip" type="button" onclick={onImagePrompt}><svg viewBox="0 0 20 20" aria-hidden="true"><rect x="2.5" y="2.5" width="15" height="15" rx="3"/><circle cx="7" cy="7" r="1.4"/><path d="m3 15 4-4 3 3 3-5 4 6"/></svg>Buat Gambar</button>

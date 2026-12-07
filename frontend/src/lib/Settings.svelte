@@ -8,7 +8,6 @@
   import SettingsDiscussion from './SettingsDiscussion.svelte';
   import SettingsRooms from './SettingsRooms.svelte';
   import SettingsPresets from './SettingsPresets.svelte';
-  import SettingsTemplates from './SettingsTemplates.svelte';
   import SettingsStats from './SettingsStats.svelte';
   import SettingsToolLog from './SettingsToolLog.svelte';
   import SettingsEventLog from './SettingsEventLog.svelte';
@@ -233,7 +232,6 @@
     <SettingsDiscussion bind:roundRobin bind:reviewLevel bind:integratorSeat bind:imageProviderId bind:imageModel providers={current?.providers ?? []} bind:demoFallback bind:toolsEnabled bind:codeToolEnabled bind:streamingEnabled bind:responseCacheEnabled bind:chainReplies bind:nativeToolsEnabled bind:loadBalanceProviders bind:parallelMode bind:webhookUrl bind:webhookEnabled bind:telegramBotToken bind:telegramChatId bind:telegramEnabled hasTelegramToken={current?.settings.hasTelegramToken ?? false} bind:density bind:theme bind:fontSize bind:autoReview bind:reviewerSeat bind:dailySummaryEnabled bind:dailySummaryTime bind:dailySummaryChannel bind:maxToolRounds bind:modelHealthMinutes {seats} />
     <SettingsRooms bind:roomEdits {current} {refresh} {notify} onSync={syncSeats} />
     <SettingsPresets {current} {refresh} {notify} onSave={save} onSync={syncSeats} />
-    <SettingsTemplates {current} {refresh} {notify} />
     <SettingsStats {current} />
     <SettingsToolLog bind:this={toolLogPanel} {notify} />
     <SettingsEventLog bind:this={eventLogPanel} {current} {refresh} {notify} />

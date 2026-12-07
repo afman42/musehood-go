@@ -365,41 +365,7 @@ func TestSearchFilters(t *testing.T) {
 	}
 }
 
-// Grup G: template diskusi, ringkasan, kompaksi.
-
-func TestTemplatesCRUDAndUse(t *testing.T) {
-	f := setup(t, nil)
-	created := f.api("POST", "/api/templates", object{"name": "Brainstorm", "seats": []any{"M01", "M02"}, "instruction": "Beri sudut pandang berbeda."}, 201)
-	id, _ := created["id"].(string)
-	if id == "" {
-		t.Fatalf("template harus punya id: %v", created)
-	}
-	list := f.api("GET", "/api/templates", nil, 200)
-	if len(asObjects(list["templates"])) != 1 {
-		t.Fatalf("daftar template harus 1: %v", list)
-	}
-	f.api("POST", "/api/templates", object{"name": "", "seats": []any{"M01"}}, 400)
-	f.api("POST", "/api/templates", object{"name": "X", "seats": []any{"ZZZ"}}, 400)
-	job := f.api("POST", "/api/message", object{"text": "ide aplikasi", "templateId": id}, 202)
-	jobID, _ := job["jobId"].(string)
-	f.finish(3)
-	state := f.state()
-	var jobKind string
-	for _, j := range asObjects(state["jobs"]) {
-		if j["id"] == jobID {
-			jobKind, _ = j["kind"].(string)
-			steps := asObjects(j["steps"])
-			if len(steps) != 2 || steps[0]["seat"] != "M01" || steps[1]["seat"] != "M02" {
-				t.Fatalf("langkah template harus M01 lalu M02: %v", steps)
-			}
-		}
-	}
-	if jobKind != "template" {
-		t.Fatalf("kind pekerjaan harus template, dapat %q", jobKind)
-	}
-	f.api("DELETE", "/api/templates/"+id, nil, 200)
-	f.api("POST", "/api/message", object{"text": "halo", "templateId": id}, 404)
-}
+// Grup G: ringkasan, kompaksi.
 
 func TestSummarizeRoomAndCompaction(t *testing.T) {
 	f := setup(t, nil)

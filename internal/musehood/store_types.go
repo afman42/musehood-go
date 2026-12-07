@@ -670,8 +670,6 @@ type data struct {
 	Stats        map[string]*usageStat `json:"stats,omitempty"`
 	// Scheduled adalah pesan terjadwal (sekali kirim & berulang).
 	Scheduled []scheduledMessage `json:"scheduled,omitempty"`
-	// Templates adalah preset pipeline diskusi.
-	Templates []discussionTemplate `json:"templates,omitempty"`
 	// WorkerToken adalah token acak untuk endpoint antrean pekerja Muse
 	// saat PIN aktif. Tidak pernah dikirim ke klien lewat API/state.
 	WorkerToken string `json:"workerToken,omitempty"`

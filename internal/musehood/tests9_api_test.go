@@ -134,35 +134,6 @@ func TestContractSeatHealthJSONShape(t *testing.T) {
 	}
 }
 
-// TestAPITemplateUpdate: endpoint update template (sebelumnya 0%
-// coverage — UI hanya membuat/menghapus) — update parsial terbaca
-// kembali, id gaib 404, kursi gaib ditolak 400.
-func TestAPITemplateUpdate(t *testing.T) {
-	f := setup(t, nil)
-	created := f.api("POST", "/api/templates", object{"name": "Awal", "seats": []any{"M01", "M02"}, "instruction": "Instruksi awal."}, 201)
-	id, _ := created["id"].(string)
-	if id == "" {
-		t.Fatalf("template tanpa id: %v", created)
-	}
-
-	updated := f.api("POST", "/api/templates/"+id, object{"name": "Baru", "instruction": "Instruksi baru."}, 200)
-	if updated["name"] != "Baru" || updated["instruction"] != "Instruksi baru." {
-		t.Fatalf("hasil update = %v", updated)
-	}
-	list := f.api("GET", "/api/templates", nil, 200)
-	items := asObjects(list["templates"])
-	if len(items) != 1 || items[0]["name"] != "Baru" {
-		t.Fatalf("daftar sesudah update = %v", list)
-	}
-	// Seats tidak berubah oleh update parsial.
-	if seats := stringList(items[0]["seats"]); len(seats) != 2 || seats[0] != "M01" {
-		t.Fatalf("seats berubah oleh update parsial: %v", items[0]["seats"])
-	}
-
-	f.api("POST", "/api/templates/id-gaib", object{"name": "X"}, 404)
-	f.api("POST", "/api/templates/"+id, object{"seats": []any{"ZZZ"}}, 400)
-}
-
 // TestAPILockGetDoesNotLock: GET /api/lock tidak boleh menggugurkan
 // sesi halaman (kunci hanya lewat POST) — kontrak keamanan agar tautan
 // GET tidak bisa mengunci sesi pemilik.
