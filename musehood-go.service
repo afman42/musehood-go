@@ -20,7 +20,7 @@ Environment=NO_PROXY=localhost,127.0.0.1
 Environment=no_proxy=localhost,127.0.0.1
 # Binary produksi berversi; jangan arahkan ke ./musehood-go atau
 # dist/dev/musehood-go karena build dev menimpa path itu.
-ExecStart=/home/hatch/workspace/musehood-go/musehood-go-v1.12.23
+ExecStart=/home/hatch/workspace/musehood-go/musehood-go-v1.12.24
 Restart=always
 RestartSec=3
 
