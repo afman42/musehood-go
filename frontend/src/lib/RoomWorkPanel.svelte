@@ -1,6 +1,7 @@
 <script lang="ts">
   import type { Room } from './types';
   import GitPanel from './GitPanel.svelte';
+  import DebugPanel from './DebugPanel.svelte';
 
   let { room, onAddTodo, onTodoStatus, onDeleteTodo, onCheckpoint, onRewind, onModes }: {
     room: Room;
@@ -14,6 +15,7 @@
 
   let open = $state(false);
   let gitPanel = $state<ReturnType<typeof GitPanel>>();
+  let debugPanel = $state<ReturnType<typeof DebugPanel>>();
   let newTodo = $state('');
   let goalDraft = $state('');
   let goalEditing = $state(false);
@@ -119,7 +121,13 @@
         <span class="work-label">Git proyek</span>
         <button class="work-btn" type="button" onclick={() => gitPanel?.open()}>Buka panel Git</button>
       </div>
+
+      <div class="work-section">
+        <span class="work-label">Debug (DAP / delve)</span>
+        <button class="work-btn" type="button" onclick={() => debugPanel?.open()}>Buka panel Debug</button>
+      </div>
     </div>
   {/if}
   <GitPanel bind:this={gitPanel} />
+  <DebugPanel roomId={room.id} bind:this={debugPanel} />
 </div>

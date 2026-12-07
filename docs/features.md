@@ -98,7 +98,7 @@ Kursi gateway dapat bertindak memakai tool saat menjawab. Batas putaran tool per
 | `lsp_diagnostics` | Diagnostik file dari language server (`publishDiagnostics`) |
 | `lsp_rename` | Ganti nama simbol via LSP `rename` — menerapkan WorkspaceEdit setelah **persetujuan pemilik** + snapshot |
 | `eval` | Kernel persisten Python/JavaScript per (ruang+kursi+bahasa) di sandbox yang sama dengan `run_code`: state bertahan antar-panggilan, timeout 30 dtk/panggilan, maks 8 sesi, sesi idle >10 menit dimatikan, argumen `reset` untuk sesi baru; pola berbahaya = persetujuan |
-| `debug_launch` / `debug_breakpoint` / `debug_step` / `debug_inspect` / `debug_stop` | Debugger DAP untuk Go via `dlv dap` (satu sesi per ruang): launch program proyek, breakpoint file:baris, continue/next/stepIn/stepOut, stackTrace+variabel, terminate |
+| `debug_launch` / `debug_breakpoint` / `debug_step` / `debug_inspect` / `debug_stop` | Debugger DAP untuk Go via `dlv dap` (satu sesi per ruang): launch program proyek, breakpoint file:baris, continue/next/stepIn/stepOut, stackTrace+variabel, terminate. **Panel Debug di UI** (Kerja ruang → Buka panel Debug, API `/api/debug/*`): daftar breakpoint (tambah/hapus, aktif/nonaktif, kondisi, status terverifikasi — bisa dipasang sebelum launch), launch/stop dengan persetujuan pemilik, step over/into/out + lanjutkan, variabel lokal, stack, dan watch expression (DAP `evaluate`) |
 | `browser_click` / `browser_type` | Klik / isi elemen via Chromium CDP (selector CSS); `browser_type` mengisi lalu menekan Enter |
 | `browser_snapshot` | Teks DOM ringkas halaman aktif (judul + teks terlihat) via CDP |
 | `browser_tabs` | Daftar / buka (`new <url>`) / tutup (`close <id>`) tab Chromium CDP; satu browser per aplikasi, penjaga SSRF tetap berlaku |

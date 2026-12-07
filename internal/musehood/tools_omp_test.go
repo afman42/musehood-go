@@ -312,6 +312,9 @@ while True:
         respond(msg, {"scopes": [{"name": "Locals", "variablesReference": 1000}]})
     elif cmd == "variables":
         respond(msg, {"variables": [{"name": "x", "value": "42"}]})
+    elif cmd == "evaluate":
+        expr = msg.get("arguments", {}).get("expression", "")
+        respond(msg, {"result": "84" if expr == "x * 2" else "1", "type": "int"})
     elif cmd == "disconnect":
         respond(msg)
         break
