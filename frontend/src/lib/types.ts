@@ -120,6 +120,5 @@ export type RoomDocumentDetail = { id: string; roomId: string; name: string; sta
 export type DocumentSearchResult = { docId: string; docName: string; chunk: number; score: number; text: string };
 export type RatingBucket = { up: number; down: number };
 export type RatingStats = { bySeat: Record<string, RatingBucket>; byModel: Record<string, RatingBucket> };
-export type OllamaModel = { name: string; size?: number };
 export type RoomEdit = { id: string; name: string; seatCodes: string[]; seatOrder: string[]; icon: string; color: string; disabledTools: string[] };
 export type ModelTestResult = { ok: boolean; latencyMs?: number; reply?: string; error?: string };

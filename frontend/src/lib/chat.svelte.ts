@@ -1,6 +1,6 @@
 import { api, apiDelete, clearAppCaches, errorText, getPageSession, setPageSession } from './api';
 import { NOTIFY_KEY, notificationsEnabled, showDesktopAlert } from './desktopNotify';
-import type { Attachment, Message, Notice, OllamaModel, RolePreset, Room, RoomDocument, ScheduledMessage, SearchFilters, SearchResult, State } from './types';
+import type { Attachment, Message, Notice, RolePreset, Room, RoomDocument, ScheduledMessage, SearchFilters, SearchResult, State } from './types';
 
 export const OUTBOX_KEY = 'musehood-outbox';
 
@@ -694,16 +694,6 @@ export function createChat(hooks: ChatHooks = {}) {
     return rolesCache;
   }
 
-  async function detectOllama(baseUrl: string): Promise<OllamaModel[]> {
-    const out = await api<{ models: OllamaModel[] }>('/api/ollama/detect', { baseUrl });
-    return out.models ?? [];
-  }
-
-  async function addOllama(baseUrl: string, model: string) {
-    await api('/api/ollama/add', { baseUrl, model });
-    await refresh();
-  }
-
   return {
     get current() { return current; },
     get notice() { return notice; },
@@ -757,8 +747,6 @@ export function createChat(hooks: ChatHooks = {}) {
     uploadDocument,
     deleteDocument,
     fetchRoles,
-    detectOllama,
-    addOllama,
   };
 }
 

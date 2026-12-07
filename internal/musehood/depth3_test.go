@@ -2,7 +2,7 @@ package musehood
 
 // Tes fitur batch 3 (21–34): peserta ruang, preset peran, uji A/B,
 // rantai prompt, koreksi otomatis, dokumen RAG, ringkasan harian,
-// ekspor Markdown, rating, dan deteksi Ollama.
+// ekspor Markdown, rating.
 
 import (
 	"bytes"
@@ -10,7 +10,6 @@ import (
 	"io"
 	"mime/multipart"
 	"net/http"
-	"net/http/httptest"
 	"strings"
 	"sync"
 	"testing"
@@ -353,60 +352,5 @@ func TestExportMarkdown(t *testing.T) {
 	status, _, _ = f.rawRequest("GET", "/api/export?format=xyz", nil, "")
 	if status != 400 {
 		t.Fatalf("format tidak dikenal: %d", status)
-	}
-}
-
-func TestOllamaDetectAdd(t *testing.T) {
-	// Validasi host.
-	for raw, ok := range map[string]bool{
-		"http://127.0.0.1:11434": true,
-		"http://localhost:11434": true,
-		"http://192.168.1.10":    true,
-		"http://10.0.0.5:11434":  true,
-		"http://172.20.0.9":      true,
-		"http://172.32.0.9":      false,
-		"http://8.8.8.8":         false,
-		"https://example.com":    false,
-		"ftp://127.0.0.1":        false,
-	} {
-		_, err := validateOllamaBaseURL(raw)
-		if (err == nil) != ok {
-			t.Fatalf("%s: err=%v ingin ok=%v", raw, err, ok)
-		}
-	}
-	f := setup(t, nil)
-	ollama := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		if r.URL.Path == "/api/tags" {
-			io.WriteString(w, `{"models":[{"name":"llama3.1:8b","size":4661224676},{"name":"qwen2.5:7b","size":4683087332}]}`)
-			return
-		}
-		http.NotFound(w, r)
-	}))
-	defer ollama.Close()
-	out := f.api("POST", "/api/ollama/detect", object{"baseUrl": ollama.URL}, 200)
-	models := asObjects(out["models"])
-	if len(models) != 2 || models[0]["name"] != "llama3.1:8b" {
-		t.Fatal(out)
-	}
-	// Host publik ditolak sebelum request dibuat.
-	f.api("POST", "/api/ollama/detect", object{"baseUrl": "https://example.com"}, 400)
-	// Tambah provider.
-	added := f.api("POST", "/api/ollama/add", object{"baseUrl": ollama.URL, "model": "llama3.1:8b"}, 200)
-	if added["created"] != true || added["provider"].(object)["protocol"] != "ollama" {
-		t.Fatal(added)
-	}
-	again := f.api("POST", "/api/ollama/add", object{"baseUrl": ollama.URL, "model": "qwen2.5:7b"}, 200)
-	if again["created"] != false {
-		t.Fatal(again)
-	}
-	providers := f.api("GET", "/api/providers", nil, 200)
-	count := 0
-	for _, p := range asObjects(providers["providers"]) {
-		if p["protocol"] == "ollama" {
-			count++
-		}
-	}
-	if count != 1 {
-		t.Fatal(providers)
 	}
 }
