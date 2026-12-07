@@ -1,5 +1,6 @@
 <script lang="ts">
   import MessageBubble from './MessageBubble.svelte';
+  import { withPageSession } from './api';
   import { keepMessageFocus } from './focus';
   import { messageAuthorName } from './format';
   import type { Message, Seat, State } from './types';
@@ -77,7 +78,7 @@
     <div class="loading-state">Memuat percakapan…</div>
   {:else if !current.messages.length}
     <div class="empty-state">
-      <img src={current.group.avatar} alt="Ikon grup"><p class="eyebrow">SELAMAT DATANG DI GRUP</p>
+      <img src={withPageSession(current.group.avatar)} alt="Ikon grup"><p class="eyebrow">SELAMAT DATANG DI GRUP</p>
       <h2>Satu ruang.<br>Tujuh sudut pandang.</h2>
       <p>{current.owner.name} bersama tujuh kursi AI. Bagikan ide, selesaikan tugas, dan temukan jawaban dari beragam peran.</p>
       <div class="suggestions">
@@ -132,7 +133,7 @@
     {/each}
     {#each localMessages as local (local.id)}
       <article class="message local-message" data-message-id={local.id}>
-        <img class="message-avatar" src={current.group.avatar} alt="Musehood">
+        <img class="message-avatar" src={withPageSession(current.group.avatar)} alt="Musehood">
         <div class="bubble">
           <div class="message-meta"><span class="author-name">Musehood</span><span class="author-role">Bantuan lokal</span></div>
           <div class="message-text local-text">{local.text}</div>

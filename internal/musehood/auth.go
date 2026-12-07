@@ -61,7 +61,9 @@ func (a *App) newPageSession() (string, error) {
 // X-Page-Session, atau query ?ps= khusus untuk SSE (/api/events).
 func (a *App) validPageSession(r *http.Request) bool {
 	id := r.Header.Get(pageSessionHeader)
-	if id == "" && r.URL.Path == "/api/events" {
+	if id == "" && (r.URL.Path == "/api/events" || isUserContentPath(r.URL.Path)) {
+		// EventSource dan <img> tidak bisa mengirim header: sesi halaman
+		// boleh lewat query ?ps= pada jalur itu (Fix 1).
 		id = r.URL.Query().Get("ps")
 	}
 	if id == "" {
@@ -136,6 +138,18 @@ func validSessionToken(token, pinHash string) bool {
 	mac := hmac.New(sha256.New, []byte(pinHash))
 	mac.Write([]byte("musehood-session:" + exp))
 	return hmac.Equal([]byte(hex.EncodeToString(mac.Sum(nil))), []byte(sig))
+}
+
+// isUserContentPath melaporkan apakah path adalah berkas konten pengguna
+// di direktori data (avatar/gambar/unggahan/ekspor) — jalur yang <img>
+// muat tanpa header.
+func isUserContentPath(path string) bool {
+	for _, prefix := range []string{"/avatars/", "/images/", "/uploads/", "/exports/"} {
+		if strings.HasPrefix(path, prefix) {
+			return true
+		}
+	}
+	return false
 }
 
 // authorizeAPI memeriksa PIN untuk permintaan API. Tanpa PIN aktif,

@@ -1,5 +1,6 @@
 <script lang="ts">
   import { attachmentLabel, formatSourceLabel, humanSize, isImageAttachment, sourceKindTitle } from './format';
+  import { withPageSession } from './api';
   import MarkdownText from './MarkdownText.svelte';
   import { openDocumentChunk } from './documentViewer.svelte';
   import type { Message, Seat } from './types';
@@ -54,7 +55,7 @@
 </script>
 
 <article class={['message', { 'message-owner': own, 'message-final': message.label }]} data-message-id={message.id}>
-  <img class="message-avatar" src={avatar} alt={name}>
+  <img class="message-avatar" src={withPageSession(avatar)} alt={name}>
   <div class="bubble">
     <div class="message-meta"><span class="author-name">{name}</span><span class="author-role">{own ? 'Pemilik' : seat?.role ?? ''}</span><time datetime={message.createdAt} title={date.toLocaleString('id-ID')}>{clock.format(date)}</time>{#if message.editedAt}<span class="edited-label" title="Diedit {new Date(message.editedAt).toLocaleString('id-ID')}">(diedit)</span>{/if}{#if message.pinned}<span class="pin-label" title="Pesan tersemat">📌</span>{/if}{#if message.chainId}<span class="chain-label" title="Langkah rantai prompt">⛓ Langkah {message.chainStep}</span>{/if}</div>
     {#if message.label}<div class="final-label">{message.label}</div>{/if}
@@ -86,13 +87,13 @@
       </details>
     {/if}
     {#if message.imageUrl}
-      <a class="image-link" href={message.imageUrl} target="_blank" rel="noopener" title="Buka gambar ukuran penuh"><img class="chat-image" src={message.imageUrl} alt={message.text || `Gambar dari ${name}`} loading="lazy" onload={onImageLoad}></a>
+      <a class="image-link" href={withPageSession(message.imageUrl)} target="_blank" rel="noopener" title="Buka gambar ukuran penuh"><img class="chat-image" src={withPageSession(message.imageUrl)} alt={message.text || `Gambar dari ${name}`} loading="lazy" onload={onImageLoad}></a>
     {/if}
     {#if message.attachment}
       {#if isImageAttachment(message.attachment)}
-        <a class="image-link" href={message.attachment.url} target="_blank" rel="noopener" title="Buka gambar ukuran penuh"><img class="chat-image" src={message.attachment.url} alt={message.attachment.name} loading="lazy" onload={onImageLoad}></a>
+        <a class="image-link" href={withPageSession(message.attachment.url)} target="_blank" rel="noopener" title="Buka gambar ukuran penuh"><img class="chat-image" src={withPageSession(message.attachment.url)} alt={message.attachment.name} loading="lazy" onload={onImageLoad}></a>
       {:else}
-        <a class="attachment-link" href={message.attachment.url} download={message.attachment.name} title="Unduh {message.attachment.name}">
+        <a class="attachment-link" href={withPageSession(message.attachment.url)} download={message.attachment.name} title="Unduh {message.attachment.name}">
           <svg viewBox="0 0 20 20" aria-hidden="true"><path d="M10 3v10m0 0-3.5-3.5M10 13l3.5-3.5M4 16.5h12"/></svg>
           <span><strong>{message.attachment.name}</strong><small>{humanSize(message.attachment.size)}</small></span>
         </a>

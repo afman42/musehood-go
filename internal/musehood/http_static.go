@@ -26,34 +26,18 @@ func (a *App) serveStatic(w http.ResponseWriter, r *http.Request) {
 	path := strings.TrimPrefix(r.URL.Path, "/")
 	if fs.ValidPath(path) {
 		folder, filename, _ := strings.Cut(path, "/")
-		if (folder == "avatars" || folder == "images") && uploadName.MatchString(filename) {
-			if f, err := os.OpenInRoot(filepath.Join(a.dir, folder), filename); err == nil {
-				defer f.Close()
-				if stat, err := f.Stat(); err == nil && stat.Mode().IsRegular() {
-					w.Header().Set("Cache-Control", "no-cache")
-					http.ServeContent(w, r, filename, stat.ModTime(), f)
-					return
-				}
+		switch folder {
+		case "avatars", "images":
+			if uploadName.MatchString(filename) && a.serveUserContent(w, r, folder, filename) {
+				return
 			}
-		}
-		if folder == "uploads" && storedUpload.MatchString(filename) {
-			if f, err := os.OpenInRoot(filepath.Join(a.dir, folder), filename); err == nil {
-				defer f.Close()
-				if stat, err := f.Stat(); err == nil && stat.Mode().IsRegular() {
-					w.Header().Set("Cache-Control", "no-cache")
-					http.ServeContent(w, r, filename, stat.ModTime(), f)
-					return
-				}
+		case "uploads":
+			if storedUpload.MatchString(filename) && a.serveUserContent(w, r, folder, filename) {
+				return
 			}
-		}
-		if folder == "exports" && exportNamePattern.MatchString(filename) {
-			if f, err := os.OpenInRoot(filepath.Join(a.dir, folder), filename); err == nil {
-				defer f.Close()
-				if stat, err := f.Stat(); err == nil && stat.Mode().IsRegular() {
-					w.Header().Set("Cache-Control", "no-cache")
-					http.ServeContent(w, r, filename, stat.ModTime(), f)
-					return
-				}
+		case "exports":
+			if exportNamePattern.MatchString(filename) && a.serveUserContent(w, r, folder, filename) {
+				return
 			}
 		}
 		if path != "index.html" && a.frontend != nil {
@@ -84,6 +68,31 @@ func (a *App) serveStatic(w http.ResponseWriter, r *http.Request) {
 	}
 	w.Header().Set("Cache-Control", "no-cache")
 	a.serveEmbedded(w, r, "index.html", a.index)
+}
+
+// serveUserContent melayani berkas konten pengguna dari direktori data
+// (avatar/gambar/unggahan/ekspor). Mengembalikan true bila permintaan
+// sudah ditangani. Dengan PIN aktif, berkas ini butuh cookie sesi +
+// sesi halaman (?ps= untuk <img>); tanpa PIN, bebas seperti lama.
+// Berkas yang tidak ada di direktori data dibiarkan jatuh ke aset
+// tertanam frontend (avatar bawaan) atau 404.
+func (a *App) serveUserContent(w http.ResponseWriter, r *http.Request, folder, filename string) bool {
+	f, err := os.OpenInRoot(filepath.Join(a.dir, folder), filename)
+	if err != nil {
+		return false
+	}
+	defer f.Close()
+	stat, err := f.Stat()
+	if err != nil || !stat.Mode().IsRegular() {
+		return false
+	}
+	if err := a.authorizeAPI(r); err != nil {
+		a.writeJSON(w, r, 0, nil, err)
+		return true
+	}
+	w.Header().Set("Cache-Control", "no-cache")
+	http.ServeContent(w, r, filename, stat.ModTime(), f)
+	return true
 }
 
 // compressibleAsset melaporkan apakah tipe berkas layak dikompresi.

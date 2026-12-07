@@ -23,6 +23,16 @@ export function getPageSession(): string {
   return pageSession;
 }
 
+// withPageSession menambahkan ?ps= ke URL konten pengguna (gambar di
+// chat, lampiran, avatar) agar <img> dan tautan unduh yang tidak bisa
+// mengirim header tetap lolos gate sesi halaman sesudah login (Fix 1).
+// Sebelum login pageSession kosong dan URL dibiarkan apa adanya.
+export function withPageSession(url: string): string {
+  if (!pageSession || !url.startsWith('/')) return url;
+  const sep = url.includes('?') ? '&' : '?';
+  return `${url}${sep}ps=${encodeURIComponent(pageSession)}`;
+}
+
 // clearAppCaches menghapus Cache Storage service worker (termasuk
 // salinan /api/state untuk offline) saat logout/kunci, agar data
 // terakhir tidak tertinggal di perangkat sesudah sesi berakhir.
