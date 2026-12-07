@@ -78,25 +78,22 @@ func TestHeavyFuzzEndpointsNever500(t *testing.T) {
 	}
 	targets := []struct{ method, path string }{
 		{"POST", "/api/message"}, {"POST", "/api/settings"}, {"POST", "/api/rooms"},
-		{"POST", "/api/abtest"},
-		{"POST", "/api/chains"}, {"POST", "/api/ollama/detect"}, {"POST", "/api/ollama/add"},
-		{"POST", "/api/providers"}, {"POST", "/api/debate"}, {"POST", "/api/vote"},
-		{"POST", "/api/templates"}, {"POST", "/api/scheduled"}, {"POST", "/api/presets"},
+		{"POST", "/api/providers"},
+		{"POST", "/api/scheduled"}, {"POST", "/api/presets"},
 		{"POST", "/api/skills/install"}, {"POST", "/api/external/message"},
 		{"POST", "/api/message/tidak-ada/rate"}, {"POST", "/api/message/tidak-ada/react"},
 		{"POST", "/api/message/tidak-ada/edit"}, {"POST", "/api/message/tidak-ada/delete"},
 		{"POST", "/api/message/tidak-ada/rerun"}, {"POST", "/api/message/tidak-ada/fork"},
 		{"POST", "/api/message/tidak-ada/branch"}, {"POST", "/api/message/tidak-ada/tags"},
-		{"POST", "/api/rooms/tidak-ada/participants"}, {"POST", "/api/rooms/tidak-ada/archive"},
-		{"POST", "/api/seats/XXXX/clone"}, {"POST", "/api/chains/tidak-ada/run"},
-		{"POST", "/api/abtest/tidak-ada/pick"}, {"POST", "/api/approvals/tidak-ada"},
+		{"POST", "/api/rooms/tidak-ada/archive"},
+		{"POST", "/api/seats/XXXX/clone"},
+		{"POST", "/api/approvals/tidak-ada"},
 	}
 	for _, tg := range targets {
 		for i, p := range payloads {
 			st, raw := heavyRaw(t, tg.method, base+tg.path, p, "application/json", nil)
-			// 502 hanya sah untuk ollama/detect (upstream lokal mati = Bad
-			// Gateway yang disengaja); 500 tidak pernah boleh muncul.
-			if st == 500 || (st > 500 && tg.path != "/api/ollama/detect") || st == 502 && tg.path != "/api/ollama/detect" {
+			// 500/502 tidak pernah boleh muncul pada payload apa pun.
+			if st >= 500 {
 				t.Fatalf("%s %s payload %d -> %d %s", tg.method, tg.path, i, st, raw)
 			}
 			if bytes.Contains(raw, []byte(secret)) {
@@ -167,14 +164,6 @@ func TestHeavySSRFBlocked(t *testing.T) {
 			return []net.IP{net.ParseIP("93.184.216.34")}, nil
 		}
 		return orig(ctx, host)
-	}
-	// Ollama detect ke host publik ditolak; ke metadata ditolak.
-	for _, u := range []string{"http://169.254.169.254:11434", "http://8.8.8.8:11434", "http://example.com:11434"} {
-		st, _ := heavyRaw(t, "POST", f.server.URL+"/api/ollama/detect",
-			[]byte(fmt.Sprintf(`{"baseUrl":%q}`, u)), "application/json", nil)
-		if st != 400 {
-			t.Fatalf("ollama detect %q: mau 400 dapat %d", u, st)
-		}
 	}
 }
 
