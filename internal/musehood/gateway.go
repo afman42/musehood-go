@@ -287,9 +287,9 @@ func (a *App) chatStream(ctx context.Context, cfg settings, s seat, history []ga
 		return "", err
 	}
 	start := time.Now()
-	text, err := a.protocolChatStream(ctx, cfg, *s.Model, history, onDelta)
+	text, promptTokens, completionTokens, err := a.protocolChatStream(ctx, cfg, *s.Model, history, onDelta)
 	if err == nil {
-		a.recordStat(s, cfg, *s.Model, true, time.Since(start), 0, 0)
+		a.recordStat(s, cfg, *s.Model, true, time.Since(start), promptTokens, completionTokens)
 		return text, nil
 	}
 	if ctx.Err() != nil {

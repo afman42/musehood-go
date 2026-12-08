@@ -182,6 +182,75 @@ func (a *App) seatModelsLocked() map[string][]string {
 	return out
 }
 
+// healthUsageSeatCode adalah kunci pemakaian harian untuk tes kesehatan
+// model di DailyUsage. Bukan kode kursi: budget per kursi
+// (budgetExceededLocked) dan baris per kursi di /biaya hanya membaca
+// kode kursi, jadi kunci ini tidak tercampur biaya balasan.
+const healthUsageSeatCode = "__health__"
+
+// recordHealthUsageLocked menambahkan pemakaian token+biaya tes kesehatan
+// model hari ini (cek berkala tiap 30 menit). Harga diambil dari provider
+// yang cocok dengan cfg, seperti recordDailyUsageLocked. Biaya ini
+// sengaja TIDAK masuk ProviderDailyUsage: batas belanja harian provider
+// tetap mengukur balasan, bukan cek berkala. Pemanggil wajib memegang a.mu.
+func (a *App) recordHealthUsageLocked(cfg settings, promptTokens, completionTokens int64) {
+	if a.data.DailyUsage == nil {
+		a.data.DailyUsage = map[string]map[string]*dailyUsage{}
+	}
+	today := dailyUsageKey()
+	day := a.data.DailyUsage[today]
+	if day == nil {
+		day = map[string]*dailyUsage{}
+		a.data.DailyUsage[today] = day
+	}
+	usage := day[healthUsageSeatCode]
+	if usage == nil {
+		usage = &dailyUsage{}
+		day[healthUsageSeatCode] = usage
+	}
+	usage.TokensIn += promptTokens
+	usage.TokensOut += completionTokens
+	if p := a.data.providerForConfig(cfg); p != nil {
+		usage.CostUSD += float64(promptTokens)/1e6*p.PriceInputPer1M +
+			float64(completionTokens)/1e6*p.PriceOutputPer1M
+	}
+	// Jaga ukuran peta: buang tanggal tertua bila sudah lebih dari 40 hari.
+	for len(a.data.DailyUsage) > 40 {
+		oldest := ""
+		for date := range a.data.DailyUsage {
+			if date != today && (oldest == "" || date < oldest) {
+				oldest = date
+			}
+		}
+		if oldest == "" {
+			break
+		}
+		delete(a.data.DailyUsage, oldest)
+	}
+}
+
+// probeModelHealth mengirim satu prompt minimal ke satu model dan
+// melaporkan latensi serta jumlah token yang dilaporkan provider.
+// Cerminan testOneModel (http_api.go) ditambah pencatatan token —
+// dipakai cek kesehatan berkala agar biayanya bisa dicatat terpisah
+// dari biaya balasan. Bila testOneModel berubah, samakan promptnya.
+func (a *App) probeModelHealth(ctx context.Context, cfg settings, model string) (int64, int64, int64, error) {
+	start := time.Now()
+	history := []gatewayMessage{
+		{"system", "You are a helpful assistant. Reply concisely."},
+		{"user", "Balas dengan satu kata: OK"},
+	}
+	raw, err := a.protocolChat(ctx, cfg, model, history)
+	if err != nil {
+		return 0, 0, 0, err
+	}
+	if _, err := parseProtocolText(protocolOf(cfg), string(raw)); err != nil {
+		return 0, 0, 0, err
+	}
+	promptTokens, completionTokens := extractUsage(raw)
+	return time.Since(start).Milliseconds(), promptTokens, completionTokens, nil
+}
+
 // checkModelHealthOnce menjalankan satu putaran cek per model untuk
 // semua provider aktif: fetch daftar model, lalu tes model yang
 // dipakai kursi satu per satu (serial, berjeda, dibatasi jumlahnya).
@@ -232,12 +301,19 @@ func (a *App) checkModelHealthOnce(ctx context.Context) {
 			default:
 				testCtx, cancel := context.WithTimeout(ctx, modelHealthTestTimeout)
 				testCtx = context.WithValue(testCtx, healthCheckCtxKey{}, true)
-				ms, _, err := a.testOneModel(testCtx, cfg, model)
+				ms, promptTokens, completionTokens, err := a.probeModelHealth(testCtx, cfg, model)
 				cancel()
 				h.OK = err == nil
 				h.LatencyMs = ms
 				if err != nil {
 					h.Error = publicError(err)
+				} else if promptTokens > 0 || completionTokens > 0 {
+					// Biaya tes kesehatan dicatat terpisah dari biaya
+					// balasan (kunci "__health__"), agar /biaya bisa
+					// menampilkannya sebagai baris sendiri.
+					a.mu.Lock()
+					a.recordHealthUsageLocked(cfg, promptTokens, completionTokens)
+					a.mu.Unlock()
 				}
 			}
 			a.healthMu.Lock()

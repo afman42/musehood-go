@@ -248,12 +248,22 @@ func (a *App) telegramCostMenuLocked() (string, models.ReplyMarkup) {
 			strconv.FormatInt(u.TokensIn, 10) + " masuk / " + strconv.FormatInt(u.TokensOut, 10) +
 			" keluar · $" + strconv.FormatFloat(u.CostUSD, 'f', 4, 64) + "\n")
 	}
-	if !any {
+	health := day[healthUsageSeatCode]
+	hasHealth := health != nil && (health.TokensIn > 0 || health.TokensOut > 0 || health.CostUSD > 0)
+	if !any && !hasHealth {
 		b.WriteString(escapeMarkdownV2("Belum ada pemakaian tercatat hari ini.") + "\n")
-	} else {
-		b.WriteString("*Total: $" + strconv.FormatFloat(total, 'f', 4, 64) + "*\n")
+	} else if any {
+		b.WriteString("*Total balasan: $" + strconv.FormatFloat(total, 'f', 4, 64) + "*\n")
 	}
-	b.WriteString(escapeMarkdownV2("Catatan: panggilan streaming tidak mencatat token, jadi angka ini batas bawah."))
+	// Biaya tes kesehatan model (cek berkala) dicatat terpisah dari
+	// biaya balasan dan ditampilkan sebagai baris sendiri, bukan
+	// dicampur ke total balasan.
+	if hasHealth {
+		b.WriteString("• " + escapeMarkdownV2("Tes kesehatan model") + ": " +
+			strconv.FormatInt(health.TokensIn, 10) + " masuk / " + strconv.FormatInt(health.TokensOut, 10) +
+			" keluar · $" + strconv.FormatFloat(health.CostUSD, 'f', 4, 64) + "\n")
+	}
+	b.WriteString(escapeMarkdownV2("Catatan: token streaming hanya tercatat bila provider mengirim jumlah token; bila tidak, angka balasan di atas batas bawah."))
 	markup := &models.InlineKeyboardMarkup{InlineKeyboard: [][]models.InlineKeyboardButton{
 		{{Text: "↻ Perbarui", CallbackData: tgCost}, {Text: "⬅ Menu", CallbackData: tgMenu}},
 	}}

@@ -145,13 +145,77 @@ func streamDeltaText(proto protocol, payload string) string {
 	}
 }
 
+// streamUsageNum membaca angka token dari nilai JSON apa pun (float64
+// hasil json.Unmarshal, atau int).
+func streamUsageNum(v any) int64 {
+	switch n := v.(type) {
+	case float64:
+		return int64(n)
+	case int64:
+		return n
+	case json.Number:
+		if i, err := n.Int64(); err == nil {
+			return i
+		}
+	}
+	return 0
+}
+
+// streamUsage mengambil jumlah token (masuk, keluar) dari satu payload
+// chunk stream sesuai protokol. Chunk teks biasa mengembalikan 0,0:
+// provider yang tidak mengirim usage di stream tidak bisa ditebak
+// jumlah tokennya, jadi tidak dicatat daripada dikarang.
+func streamUsage(proto protocol, payload string) (int64, int64) {
+	trimmed := strings.TrimSpace(payload)
+	if trimmed == "" || trimmed == "[DONE]" {
+		return 0, 0
+	}
+	var value map[string]any
+	if json.Unmarshal([]byte(trimmed), &value) != nil {
+		return 0, 0
+	}
+	switch proto {
+	case protoAnthropic:
+		switch field(value, "type") {
+		case "message_start":
+			return streamUsageNum(field(field(field(value, "message"), "usage"), "input_tokens")), 0
+		case "message_delta":
+			return 0, streamUsageNum(field(field(value, "usage"), "output_tokens"))
+		}
+		return 0, 0
+	case protoGemini:
+		meta := field(value, "usageMetadata")
+		return streamUsageNum(field(meta, "promptTokenCount")), streamUsageNum(field(meta, "candidatesTokenCount"))
+	case protoResponses:
+		if field(value, "type") == "response.completed" {
+			usage := field(field(value, "response"), "usage")
+			return streamUsageNum(field(usage, "input_tokens")), streamUsageNum(field(usage, "output_tokens"))
+		}
+		return 0, 0
+	case protoOllama:
+		if done, _ := field(value, "done").(bool); done {
+			return streamUsageNum(field(value, "prompt_eval_count")), streamUsageNum(field(value, "eval_count"))
+		}
+		return 0, 0
+	default:
+		// OpenAI chat completions: chunk terakhir membawa "usage"
+		// bila stream_options.include_usage diminta.
+		if usage := field(value, "usage"); usage != nil {
+			return streamUsageNum(field(usage, "prompt_tokens")), streamUsageNum(field(usage, "completion_tokens"))
+		}
+		return 0, 0
+	}
+}
+
 // protocolChatStream menjalankan chat dengan streaming: onDelta dipanggil
-// dengan teks terakumulasi setiap potongan baru tiba. Mengembalikan error
-// bila stream tidak menghasilkan teks sama sekali (pemanggil boleh jatuh
+// dengan teks terakumulasi setiap potongan baru tiba. Mengembalikan teks
+// utuh beserta jumlah token yang dilaporkan provider di chunk stream
+// (0,0 bila provider tidak mengirim usage). Mengembalikan error bila
+// stream tidak menghasilkan teks sama sekali (pemanggil boleh jatuh
 // kembali ke chat non-stream).
-func (a *App) protocolChatStream(ctx context.Context, cfg settings, model string, history []gatewayMessage, onDelta func(partial string)) (string, error) {
+func (a *App) protocolChatStream(ctx context.Context, cfg settings, model string, history []gatewayMessage, onDelta func(partial string)) (string, int64, int64, error) {
 	if err := a.requireGatewayConfig(cfg); err != nil {
-		return "", err
+		return "", 0, 0, err
 	}
 	proto := protocolOf(cfg)
 	var target string
@@ -188,10 +252,16 @@ func (a *App) protocolChatStream(ctx context.Context, cfg settings, model string
 		body = map[string]any{"model": model, "messages": history, "stream": true}
 	default:
 		target = openAIBase(cfg) + "/v1/chat/completions"
-		body = map[string]any{"model": model, "messages": history, "stream": true}
+		// stream_options.include_usage: tanpa ini provider OpenAI
+		// tidak mengirim jumlah token di stream, jadi biaya streaming
+		// tidak tercatat. Provider yang tidak kenal field ini
+		// mengabaikannya; bila menolak, chatStream jatuh ke chat biasa.
+		body = map[string]any{"model": model, "messages": history, "stream": true,
+			"stream_options": map[string]any{"include_usage": true}}
 		headers = map[string]string{"Authorization": "Bearer " + cfg.APIKey}
 	}
 	var accumulated strings.Builder
+	var promptTokens, completionTokens int64
 	gotAny := false
 	err := a.gatewayStream(ctx, target, body, headers, func(line string) {
 		payload := line
@@ -200,6 +270,10 @@ func (a *App) protocolChatStream(ctx context.Context, cfg settings, model string
 				return
 			}
 			payload = strings.TrimSpace(strings.TrimPrefix(line, "data:"))
+		}
+		if in, out := streamUsage(proto, payload); in > 0 || out > 0 {
+			promptTokens += in
+			completionTokens += out
 		}
 		chunk := streamDeltaText(proto, payload)
 		if chunk == "" {
@@ -212,10 +286,10 @@ func (a *App) protocolChatStream(ctx context.Context, cfg settings, model string
 		}
 	})
 	if err != nil {
-		return "", err
+		return "", 0, 0, err
 	}
 	if !gotAny || strings.TrimSpace(accumulated.String()) == "" {
-		return "", errors.New("Stream gateway tidak menghasilkan teks.")
+		return "", 0, 0, errors.New("Stream gateway tidak menghasilkan teks.")
 	}
-	return accumulated.String(), nil
+	return accumulated.String(), promptTokens, completionTokens, nil
 }

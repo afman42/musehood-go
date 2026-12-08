@@ -160,7 +160,7 @@ func TestProtocolChatStreamMockServers(t *testing.T) {
 		defer srv.Close()
 		cfg := settings{BaseURL: srv.URL, APIKey: "kunci", ProviderName: "uji", GatewayProtocol: proto}
 		var deltas []string
-		text, err := f.app.protocolChatStream(context.Background(), cfg, "model-uji", history, func(partial string) {
+		text, _, _, err := f.app.protocolChatStream(context.Background(), cfg, "model-uji", history, func(partial string) {
 			deltas = append(deltas, partial)
 		})
 		if err != nil || text != want {

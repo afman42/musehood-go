@@ -542,6 +542,7 @@ func (a *App) nativeStreamRound(ctx context.Context, target string, body map[str
 		// Provider membalas JSON polos walau diminta streaming.
 		joined := []byte(strings.Join(rawLines, "\n"))
 		calls, text := parseNativeToolCalls(joined)
+		promptTokens, completionTokens = extractUsage(joined)
 		return calls, text, nativeFinishReason(joined), promptTokens, completionTokens, nil
 	}
 	var calls []nativeToolCall
@@ -714,13 +715,27 @@ func (a *App) chatWithNativeTools(ctx context.Context, cfg settings, s seat, his
 			body["tool_choice"] = "auto"
 		}
 		if stream {
-			calls, text, _, _, _, err := a.nativeStreamRound(ctx, target, body, headers, onDelta)
-			return calls, text, err
+			// Minta usage di stream agar token putaran verifikasi
+			// tercatat (putaran utama di bawah sudah mencatatnya).
+			body["stream_options"] = map[string]any{"include_usage": true}
+		}
+		start := time.Now()
+		if stream {
+			calls, text, _, promptTokens, completionTokens, err := a.nativeStreamRound(ctx, target, body, headers, onDelta)
+			if err != nil {
+				a.recordStat(s, cfg, *s.Model, false, time.Since(start), 0, 0)
+				return nil, "", err
+			}
+			a.recordStat(s, cfg, *s.Model, true, time.Since(start), promptTokens, completionTokens)
+			return calls, text, nil
 		}
 		raw, err := a.gatewayDo(ctx, http.MethodPost, target, body, headers)
 		if err != nil {
+			a.recordStat(s, cfg, *s.Model, false, time.Since(start), 0, 0)
 			return nil, "", err
 		}
+		promptTokens, completionTokens := extractUsage(raw)
+		a.recordStat(s, cfg, *s.Model, true, time.Since(start), promptTokens, completionTokens)
 		calls, text := parseNativeToolCalls(raw)
 		return calls, text, nil
 	}
@@ -833,6 +848,7 @@ func (a *App) chatWithNativeTools(ctx context.Context, cfg settings, s seat, his
 			// tool_calls diakumulasi dari delta SSE.
 			toolCalls, content, finishReason, promptTokens, completionTokens, err = a.nativeStreamRound(ctx, target, map[string]any{
 				"model": *s.Model, "messages": messages, "tools": defs, "tool_choice": "auto", "stream": true,
+				"stream_options": map[string]any{"include_usage": true},
 			}, headers, onDelta)
 		} else {
 			var raw []byte
@@ -1016,15 +1032,21 @@ func (a *App) chatWithNativeTools(ctx context.Context, cfg settings, s seat, his
 			)
 			text := ""
 			if stream {
-				_, summary, _, _, _, serr := a.nativeStreamRound(ctx, target, map[string]any{
+				_, summary, _, promptTokens, completionTokens, serr := a.nativeStreamRound(ctx, target, map[string]any{
 					"model": *s.Model, "messages": summaryMessages, "stream": true,
+					"stream_options": map[string]any{"include_usage": true},
 				}, headers, onDelta)
 				if serr == nil {
+					a.recordStat(s, cfg, *s.Model, true, time.Since(start), promptTokens, completionTokens)
 					text = stripToolBlocks(summary)
+				} else {
+					a.recordStat(s, cfg, *s.Model, false, time.Since(start), 0, 0)
 				}
 			} else if raw, serr := a.gatewayDo(ctx, http.MethodPost, target, map[string]any{
 				"model": *s.Model, "messages": summaryMessages, "stream": false,
 			}, headers); serr == nil {
+				promptTokens, completionTokens := extractUsage(raw)
+				a.recordStat(s, cfg, *s.Model, true, time.Since(start), promptTokens, completionTokens)
 				_, summary := parseNativeToolCalls(raw)
 				text = stripToolBlocks(summary)
 			}
