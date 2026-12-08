@@ -80,6 +80,15 @@ func readSaveSeqFile(dir string) (uint64, error) {
 
 // writeSaveSeqFile menulis nomor secara atomik (berkas sementara +
 // rename, seperti writeJSONFile) dengan izin 0600.
+//
+// Sengaja TANPA fsync: nomor ini hanya penanda diagnostik, bukan data.
+// Satu fsync ekstra per simpan — di bawah kunci global a.mu — menambah
+// latensi tiap simpan dan terbukti memperburuk tes yang sensitif waktu
+// (TestCircuitBreakerOpensAndCloses: jendela breaker 80 ms terlewati,
+// lolos 6/10; tanpa fsync lolos 10/10). Bila daya padam, nomor di disk
+// bisa tertinggal; pembaca sudah menangani itu (lanjut dari yang
+// diingat + peringatan "save-seq mundur"). data.json sendiri tetap
+// difsync seperti biasa.
 func writeSaveSeqFile(dir string, seq uint64) error {
 	temp, err := os.CreateTemp(dir, ".save-seq-*.tmp")
 	if err != nil {
@@ -91,10 +100,6 @@ func writeSaveSeqFile(dir string, seq uint64) error {
 		return err
 	}
 	if err := temp.Chmod(0o600); err != nil {
-		_ = temp.Close()
-		return err
-	}
-	if err := temp.Sync(); err != nil {
 		_ = temp.Close()
 		return err
 	}
