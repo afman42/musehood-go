@@ -30,7 +30,7 @@ Backend ditulis dengan Go (standard library + tiga dependensi langsung: driver S
 
 ## Mulai cepat
 
-Rilis terakhir: **v1.12.26** (8 Des 2026) di [GitHub Releases](https://github.com/afman42/musehood-go/releases/tag/v1.12.26). Repo bersifat privat — unduhan rilis butuh autentikasi GitHub.
+Rilis terakhir: **v1.12.26** (8 Des 2026) di [GitHub Releases](https://github.com/afman42/musehood-go/releases/tag/v1.12.26). Repo bersifat publik — unduhan rilis tidak butuh autentikasi GitHub.
 
 ### Unduh rilis (disarankan)
 
