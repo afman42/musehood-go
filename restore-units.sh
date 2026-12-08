@@ -8,7 +8,7 @@ set -u
 # Versi binary produksi yang diharapkan di /healthz. Alarm bila
 # healthz menjawab versi lain (mis. "dev" dari build dev yang
 # tertukar dengan binary produksi).
-EXPECTED_VERSION="v1.12.25"
+EXPECTED_VERSION="v1.12.26"
 
 declare -A SRC=(
   [musehood-go.service]=/home/hatch/workspace/musehood-go/musehood-go.service
