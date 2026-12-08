@@ -58,6 +58,8 @@ func TestGitUIFlow(t *testing.T) {
 	if err := os.WriteFile(filepath.Join(dir, "a.txt"), []byte("halo\n"), 0o644); err != nil {
 		t.Fatal(err)
 	}
+	// Repo dibuat lewat init eksplisit (bukan otomatis saat panel dibuka).
+	f.api("POST", "/api/git/init", object{"project": "uji-git"}, 200)
 
 	// Status: file baru belum terlacak.
 	file := gitFile(t, f, "uji-git", "a.txt")
@@ -158,6 +160,8 @@ func TestGitDiffTruncationUTF8(t *testing.T) {
 	if err := os.WriteFile(filepath.Join(dir, "besar.txt"), []byte(content), 0o644); err != nil {
 		t.Fatal(err)
 	}
+	// Repo dibuat lewat init eksplisit (bukan otomatis saat panel dibuka).
+	f.api("POST", "/api/git/init", object{"project": "uji-diff"}, 200)
 	out := f.api("GET", "/api/git/diff?project=uji-diff&file=besar.txt", nil, 200)
 	diff, _ := out["diff"].(string)
 	if diff == "" {
@@ -168,5 +172,68 @@ func TestGitDiffTruncationUTF8(t *testing.T) {
 	}
 	if !strings.Contains(diff, "(diff dipotong)") {
 		t.Fatalf("diff panjang harus ditandai terpotong: %q", diff[len(diff)-60:])
+	}
+}
+
+// Membuka panel Git tidak boleh membuat repo git diam-diam: status
+// proyek tanpa .git menjawab hasGit=false dan .git tetap tidak ada.
+func TestGitStatusDoesNotInit(t *testing.T) {
+	f := setup(t, nil)
+	out := f.api("GET", "/api/git/status?project=default", nil, 200)
+	if hasGit, _ := out["hasGit"].(bool); hasGit {
+		t.Fatalf("status proyek tanpa .git harus hasGit=false: %v", out)
+	}
+	if _, err := os.Stat(filepath.Join(f.dir, "projects", "default", ".git")); !os.IsNotExist(err) {
+		t.Fatalf(".git tidak boleh dibuat saat membuka panel: err=%v", err)
+	}
+}
+
+// Log proyek tanpa .git: daftar kosong + hasGit=false, tanpa init.
+func TestGitLogWithoutGit(t *testing.T) {
+	f := setup(t, nil)
+	out := f.api("GET", "/api/git/log?project=default&limit=10", nil, 200)
+	if hasGit, _ := out["hasGit"].(bool); hasGit {
+		t.Fatalf("log proyek tanpa .git harus hasGit=false: %v", out)
+	}
+	if commits, _ := out["commits"].([]any); len(commits) != 0 {
+		t.Fatalf("log proyek tanpa .git harus kosong: %v", out)
+	}
+	if _, err := os.Stat(filepath.Join(f.dir, "projects", "default", ".git")); !os.IsNotExist(err) {
+		t.Fatalf(".git tidak boleh dibuat oleh log: err=%v", err)
+	}
+}
+
+// Diff proyek tanpa .git ditolak dengan pesan jelas, tanpa init.
+func TestGitDiffWithoutGit(t *testing.T) {
+	f := setup(t, nil)
+	f.api("GET", "/api/git/diff?project=default&file=halo.txt", nil, 400)
+	if _, err := os.Stat(filepath.Join(f.dir, "projects", "default", ".git")); !os.IsNotExist(err) {
+		t.Fatalf(".git tidak boleh dibuat oleh diff: err=%v", err)
+	}
+}
+
+// Stage proyek tanpa .git ditolak, tanpa init diam-diam.
+func TestGitStageWithoutGit(t *testing.T) {
+	f := setup(t, nil)
+	f.api("POST", "/api/git/stage", object{"project": "default", "files": []string{"halo.txt"}}, 400)
+	if _, err := os.Stat(filepath.Join(f.dir, "projects", "default", ".git")); !os.IsNotExist(err) {
+		t.Fatalf(".git tidak boleh dibuat oleh stage yang ditolak: err=%v", err)
+	}
+}
+
+// Init eksplisit lewat endpoint sendiri: .git baru dibuat, lalu
+// status menjawab hasGit=true.
+func TestGitInitExplicit(t *testing.T) {
+	f := setup(t, nil)
+	out := f.api("POST", "/api/git/init", object{"project": "default"}, 200)
+	if hasGit, _ := out["hasGit"].(bool); !hasGit {
+		t.Fatalf("init harus menjawab hasGit=true: %v", out)
+	}
+	if _, err := os.Stat(filepath.Join(f.dir, "projects", "default", ".git")); err != nil {
+		t.Fatalf(".git harus ada sesudah init: %v", err)
+	}
+	out = f.api("GET", "/api/git/status?project=default", nil, 200)
+	if hasGit, _ := out["hasGit"].(bool); !hasGit {
+		t.Fatalf("status sesudah init harus hasGit=true: %v", out)
 	}
 }

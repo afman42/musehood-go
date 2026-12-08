@@ -10,6 +10,7 @@
   let project = $state('default');
   let branch = $state('');
   let remote = $state('');
+  let hasGit = $state(true);
   let files = $state<GitFile[]>([]);
   let selected = $state<string[]>([]);
   let diffFile = $state('');
@@ -44,8 +45,9 @@
 
   async function refresh() {
     try {
-      const result = await api<{ branch: string; files: GitFile[]; remote?: string }>(`/api/git/status?project=${encodeURIComponent(project)}`);
+      const result = await api<{ branch: string; hasGit?: boolean; files: GitFile[]; remote?: string }>(`/api/git/status?project=${encodeURIComponent(project)}`);
       branch = result.branch;
+      hasGit = result.hasGit ?? true;
       remote = result.remote ?? '';
       files = result.files ?? [];
       selected = selected.filter((path) => files.some((f) => f.path === path));
@@ -65,6 +67,20 @@
 
   function toggle(path: string, checked: boolean) {
     selected = checked ? [...selected, path] : selected.filter((p) => p !== path);
+  }
+
+  // Repo git hanya dibuat dari tombol eksplisit ini (dengan
+  // konfirmasi): membuka panel tidak pernah membuat .git sendiri.
+  async function initGit() {
+    if (busy) return;
+    if (!window.confirm(`Buat repo git baru di proyek ${project}? Folder .git dibuat di folder proyek; file yang ada tidak diubah.`)) return;
+    busy = true;
+    try {
+      await api('/api/git/init', { project });
+      note(`Repo git dibuat di proyek ${project}.`);
+      await refresh();
+    } catch (error) { note(errorText(error), true); }
+    finally { busy = false; }
   }
 
   async function stage() {
@@ -122,6 +138,12 @@
     </label>
     <p class="git-hint">Branch: {branch || '(belum ada commit)'} · {files.length} file berubah{remote ? ` · Remote: ${remote}` : ' · Tanpa remote origin'}. Commit dan push selalu menunggu persetujuanmu, sama seperti tool git kursi.</p>
     {#if statusText}<p class={['connection-result', { error: statusError }]}>{statusText}</p>{/if}
+    {#if !hasGit}
+      <p class="git-hint">Proyek ini belum punya repo git. Membuka panel tidak membuat repo sendiri — tekan tombol di bawah bila kamu mau menginisialisasinya.</p>
+      <div class="git-actions">
+        <button class="primary-button" type="button" disabled={busy} onclick={initGit}>Inisialisasi Git</button>
+      </div>
+    {/if}
     <div class="git-files">
       {#each files as file (file.path)}
         <div class="git-file">
@@ -130,7 +152,7 @@
           <span class="git-code">{file.code.trim() || '·'}{file.staged ? ' staged' : ''}</span>
         </div>
       {:else}
-        <p class="git-hint">Tidak ada perubahan.</p>
+        {#if !hasGit}<p class="git-hint">Belum ada repo git di proyek ini.</p>{:else}<p class="git-hint">Tidak ada perubahan.</p>{/if}
       {/each}
     </div>
     {#if diffFile}
@@ -138,13 +160,13 @@
       <pre class="git-diff">{diffText}</pre>
     {/if}
     <div class="git-actions">
-      <button class="secondary-button" type="button" disabled={busy || !selected.length} onclick={stage}>Stage terpilih ({selected.length})</button>
+      <button class="secondary-button" type="button" disabled={busy || !selected.length || !hasGit} onclick={stage}>Stage terpilih ({selected.length})</button>
       <button class="secondary-button" type="button" disabled={busy} onclick={() => refresh()}>Muat ulang</button>
     </div>
     <label class="git-label">Pesan commit<input type="text" maxlength="500" placeholder="Pesan commit…" bind:value={message}></label>
     <div class="git-actions">
-      <button class="primary-button" type="button" disabled={busy} onclick={commit}>{busy ? 'Menunggu…' : 'Commit'}</button>
-      <button class="secondary-button" type="button" disabled={busy || !remote} onclick={push}>Push</button>
+      <button class="primary-button" type="button" disabled={busy || !hasGit} onclick={commit}>{busy ? 'Menunggu…' : 'Commit'}</button>
+      <button class="secondary-button" type="button" disabled={busy || !remote || !hasGit} onclick={push}>Push</button>
     </div>
     {#if commits.length}
       <p class="git-label">Commit terakhir</p>

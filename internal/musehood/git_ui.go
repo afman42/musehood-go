@@ -16,9 +16,13 @@ import (
 )
 
 // Panel Git untuk UI (fitur Git UI): daftar proyek, status, diff,
-// stage, commit, log. Operasi baca bebas; stage dan commit mengikuti
-// kebijakan tool git_commit (deny menolak), dan commit selalu lewat
-// persetujuan pemilik yang sama seperti tool git_commit kursi.
+// stage, commit, log. Operasi baca tidak pernah membuat repo git:
+// proyek tanpa .git menjawab hasGit=false (status/log) atau ditolak
+// dengan pesan jelas (diff/stage/commit/push). Repo dibuat hanya
+// lewat POST /api/git/init, dari tombol eksplisit pemilik di panel.
+// Stage dan commit mengikuti kebijakan tool git_commit (deny
+// menolak), dan commit selalu lewat persetujuan pemilik yang sama
+// seperti tool git_commit kursi.
 
 type gitFileStatus struct {
 	Path   string `json:"path"`
@@ -43,6 +47,14 @@ func (a *App) gitUI(w http.ResponseWriter, r *http.Request) (int, json.RawMessag
 	case "/api/git/log":
 		limit, _ := strconv.Atoi(r.URL.Query().Get("limit"))
 		return a.gitLog(r.Context(), r.URL.Query().Get("project"), limit)
+	case "/api/git/init":
+		var body struct {
+			Project string `json:"project"`
+		}
+		if err := readObject(w, r, &body); err != nil {
+			return 0, nil, err
+		}
+		return a.gitInitUI(r.Context(), body.Project)
 	case "/api/git/stage":
 		var body struct {
 			Project string   `json:"project"`
@@ -73,8 +85,14 @@ func (a *App) gitUI(w http.ResponseWriter, r *http.Request) (int, json.RawMessag
 	return 0, nil, problem(404, "Endpoint Git tidak ditemukan.")
 }
 
-// gitProjectDir memvalidasi nama proyek dan memastikan folder + repo git
-// ada (setara tool kursi).
+// gitNotInitializedMessage adalah penolakan untuk operasi yang butuh
+// repo git di proyek yang belum diinisialisasi: menunjuk ke tombol
+// init eksplisit, bukan menginisialisasi diam-diam.
+const gitNotInitializedMessage = "Proyek belum diinisialisasi sebagai repo git. Tekan tombol Inisialisasi Git di panel Git."
+
+// gitProjectDir memvalidasi nama proyek dan memastikan foldernya ada.
+// Sengaja TIDAK menginisialisasi repo git: membaca panel tidak boleh
+// membuat .git diam-diam.
 func (a *App) gitProjectDir(ctx context.Context, project string) (string, string, error) {
 	project = strings.TrimSpace(project)
 	if project == "" {
@@ -84,10 +102,42 @@ func (a *App) gitProjectDir(ctx context.Context, project string) (string, string
 	if err != nil {
 		return "", "", problem(400, err.Error())
 	}
+	return project, dir, nil
+}
+
+// hasProjectGit melaporkan apakah folder proyek sudah punya repo git.
+func hasProjectGit(dir string) bool {
+	_, err := os.Stat(filepath.Join(dir, ".git"))
+	return err == nil
+}
+
+// gitProjectDirInit seperti gitProjectDir, ditambah inisialisasi repo
+// bila belum ada — hanya dipakai endpoint init eksplisit.
+func (a *App) gitProjectDirInit(ctx context.Context, project string) (string, string, error) {
+	project, dir, err := a.gitProjectDir(ctx, project)
+	if err != nil {
+		return "", "", err
+	}
 	if err := a.ensureProjectGit(ctx, dir); err != nil {
 		return "", "", problem(500, "gagal menginisialisasi git proyek")
 	}
 	return project, dir, nil
+}
+
+// gitInitUI membuat repo git di proyek — satu-satunya jalan init dari
+// panel. Dipanggil tombol eksplisit "Inisialisasi Git" (dengan
+// konfirmasi di UI); membuka panel tidak pernah memanggil ini.
+func (a *App) gitInitUI(ctx context.Context, project string) (int, json.RawMessage, error) {
+	project, dir, err := a.gitProjectDirInit(ctx, project)
+	if err != nil {
+		return 0, nil, err
+	}
+	a.logEvent(eventLogEntry{
+		Kind: "git", OK: boolPtr(true),
+		Summary: "git init di proyek " + project,
+		Detail:  map[string]any{"project": project},
+	})
+	return 200, mustJSON(map[string]any{"project": project, "hasGit": true, "branch": a.gitBranch(ctx, dir)}), nil
 }
 
 func (a *App) gitBranch(ctx context.Context, dir string) string {
@@ -160,6 +210,9 @@ func (a *App) gitStatus(ctx context.Context, project string) (int, json.RawMessa
 	if err != nil {
 		return 0, nil, err
 	}
+	if !hasProjectGit(dir) {
+		return 200, mustJSON(map[string]any{"project": project, "hasGit": false, "branch": "", "files": []gitFileStatus{}, "remote": ""}), nil
+	}
 	files, err := a.gitStatusFiles(ctx, dir)
 	if err != nil {
 		return 0, nil, err
@@ -168,7 +221,7 @@ func (a *App) gitStatus(ctx context.Context, project string) (int, json.RawMessa
 	if remoteErr != nil {
 		remote = ""
 	}
-	return 200, mustJSON(map[string]any{"project": project, "branch": a.gitBranch(ctx, dir), "files": files, "remote": redactRemoteURL(strings.TrimSpace(remote))}), nil
+	return 200, mustJSON(map[string]any{"project": project, "hasGit": true, "branch": a.gitBranch(ctx, dir), "files": files, "remote": redactRemoteURL(strings.TrimSpace(remote))}), nil
 }
 
 func validGitFilePath(file string) bool {
@@ -190,6 +243,9 @@ func (a *App) gitDiff(ctx context.Context, project, file string) (int, json.RawM
 	project, dir, err := a.gitProjectDir(ctx, project)
 	if err != nil {
 		return 0, nil, err
+	}
+	if !hasProjectGit(dir) {
+		return 0, nil, problem(400, gitNotInitializedMessage)
 	}
 	out, err := a.runProjectGit(ctx, dir, "diff", "HEAD", "--", file)
 	if err != nil {
@@ -229,6 +285,9 @@ func (a *App) gitStage(ctx context.Context, project string, files []string) (int
 	if err != nil {
 		return 0, nil, err
 	}
+	if !hasProjectGit(dir) {
+		return 0, nil, problem(400, gitNotInitializedMessage)
+	}
 	args := append([]string{"add", "--"}, files...)
 	if out, err := a.runProjectGit(ctx, dir, args...); err != nil {
 		return 0, nil, problem(500, "git add gagal: "+strings.TrimSpace(out))
@@ -256,6 +315,9 @@ func (a *App) gitCommitUI(ctx context.Context, project, message string) (int, js
 	project, dir, err := a.gitProjectDir(ctx, project)
 	if err != nil {
 		return 0, nil, err
+	}
+	if !hasProjectGit(dir) {
+		return 0, nil, problem(400, gitNotInitializedMessage)
 	}
 	staged, _ := a.runProjectGit(ctx, dir, "diff", "--cached", "--name-only")
 	stagedFiles := []string{}
@@ -301,6 +363,9 @@ func (a *App) gitPushUI(ctx context.Context, project string) (int, json.RawMessa
 	project, dir, err := a.gitProjectDir(ctx, project)
 	if err != nil {
 		return 0, nil, err
+	}
+	if !hasProjectGit(dir) {
+		return 0, nil, problem(400, gitNotInitializedMessage)
 	}
 	remote, err := a.runProjectGit(ctx, dir, "remote", "get-url", "origin")
 	if err != nil {
@@ -359,6 +424,9 @@ func (a *App) gitLog(ctx context.Context, project string, limit int) (int, json.
 	if err != nil {
 		return 0, nil, err
 	}
+	if !hasProjectGit(dir) {
+		return 200, mustJSON(map[string]any{"project": project, "hasGit": false, "commits": []gitCommitEntry{}}), nil
+	}
 	out, err := a.runProjectGit(ctx, dir, "log", "--pretty=format:%h%x1f%s%x1f%ci", "-n", strconv.Itoa(limit))
 	commits := []gitCommitEntry{}
 	if err == nil {
@@ -369,5 +437,5 @@ func (a *App) gitLog(ctx context.Context, project string, limit int) (int, json.
 			}
 		}
 	}
-	return 200, mustJSON(map[string]any{"project": project, "commits": commits}), nil
+	return 200, mustJSON(map[string]any{"project": project, "hasGit": true, "commits": commits}), nil
 }

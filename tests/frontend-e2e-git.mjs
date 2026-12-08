@@ -2,7 +2,7 @@
 // log -> push ke repo bare lokal (persetujuan), lewat UI Chromium
 // terhadap binary asli. Jalankan: node tests/frontend-e2e-git.mjs
 import { execFileSync } from 'node:child_process';
-import { mkdirSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { launchBrowser, makeReporter, startApp } from './frontend-harness.mjs';
 
@@ -37,9 +37,16 @@ try {
   writeFileSync(join(projectDir, 'halo.txt'), 'isi awal\nbaris baru dari panel\n');
   git(projectDir, 'remote', 'add', 'origin', 'file://' + bareDir);
 
+  // Proyek kedua tanpa repo git: panel tidak boleh membuat .git sendiri.
+  const noinitDir = join(app.dir, 'runtime', 'projects', 'e2e-git-noinit');
+  mkdirSync(noinitDir, { recursive: true });
+  writeFileSync(join(noinitDir, 'baru.txt'), 'file tanpa repo\n');
+
   const page = await browser.newPage({ viewport: { width: 1280, height: 900 } });
   const pageErrors = [];
   page.on('pageerror', (e) => pageErrors.push(e.message));
+  // Terima dialog konfirmasi (tombol init memakai window.confirm).
+  page.on('dialog', (dialog) => dialog.accept());
   await page.goto(app.url);
   await page.getByText(/Pemilik Arman - Admin Muse/).waitFor();
 
@@ -88,9 +95,28 @@ try {
   await domClick(dialog.getByRole('button', { name: 'Push', exact: true }));
   await page.getByRole('button', { name: 'Setujui & jalankan' }).click();
   await dialog.getByText(/Push branch main berhasil/).waitFor();
+  // Tunggu refresh sesudah push selesai (busy=false) sebelum ganti
+  // proyek: refresh trailing push yang masih jalan bisa menimpa
+  // status proyek baru dan membuat tombol init tidak bisa diklik.
+  await page.waitForFunction(() => {
+    const dialogEl = document.querySelector('.git-dialog');
+    const push = [...(dialogEl?.querySelectorAll('button') ?? [])].find((b) => b.textContent?.trim() === 'Push');
+    return !!push && !push.disabled;
+  });
   report.check('push sesudah persetujuan berhasil', true);
   const bareLog = git(bareDir, 'log', '--oneline', '-1', 'main');
   report.check('bare menerima commit panel', bareLog.includes('commit dari panel e2e'), bareLog);
+
+  // Proyek tanpa .git: panel tidak membuat repo sendiri; tombol init eksplisit.
+  await dialog.locator('select').selectOption('e2e-git-noinit');
+  await dialog.getByRole('button', { name: 'Inisialisasi Git' }).waitFor({ timeout: 8000 });
+  report.check('tombol init tampil untuk proyek tanpa repo', true);
+  report.check('membuka panel tidak membuat .git', !existsSync(join(noinitDir, '.git')), '.git sudah ada sebelum tombol ditekan');
+  await domClick(dialog.getByRole('button', { name: 'Inisialisasi Git', exact: true }));
+  await dialog.getByText(/Repo git dibuat/).waitFor({ timeout: 8000 });
+  report.check('init eksplisit membuat repo', existsSync(join(noinitDir, '.git')));
+  await dialog.getByRole('button', { name: 'baru.txt' }).waitFor({ timeout: 8000 });
+  report.check('status sesudah init menampilkan file baru', true);
 
   report.check('tanpa error halaman', pageErrors.length === 0, pageErrors.join('; '));
 } finally {
