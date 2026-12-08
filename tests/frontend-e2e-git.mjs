@@ -66,6 +66,71 @@ try {
   }
   report.check('status menampilkan halo.txt berubah', true);
 
+  // Catat respons sesudah JSON dipakai oleh refresh dan UI diperbarui.
+  await page.evaluate(() => {
+    window.gitRefreshResponses = [];
+    const json = Response.prototype.json;
+    Response.prototype.json = async function () {
+      const result = await json.call(this);
+      if (/\/api\/git\/(status|log)\?/.test(this.url)) {
+        setTimeout(() => window.gitRefreshResponses.push({ url: this.url, result }), 0);
+      }
+      return result;
+    };
+  });
+  // Tahan respons refresh lama sampai refresh terbaru sudah tampil.
+  // Uji status, log, error, dan refresh berulang pada proyek yang sama.
+  for (const endpoint of ['status', 'log']) {
+    for (const scenario of ['project', 'reload', 'error']) {
+      await dialog.locator('.git-log').getByText('commit awal').waitFor();
+      let release;
+      const gate = new Promise((resolve) => { release = resolve; });
+      let intercepted = false;
+      const pattern = `**/api/git/${endpoint}?*`;
+      await page.route(pattern, async (route) => {
+        if (intercepted) return route.continue();
+        intercepted = true;
+        await gate;
+        await route.fulfill(scenario === 'error'
+          ? { status: 500, json: { error: 'refresh lama gagal' } }
+          : { json: endpoint === 'status'
+            ? { branch: 'stale-branch', hasGit: false, remote: 'stale-remote', files: [{ path: 'stale.txt', code: '??', staged: false }] }
+            : { commits: [{ hash: 'stale', message: 'stale commit', time: '' }] } });
+      });
+      const oldRequest = page.waitForRequest((request) => new URL(request.url()).pathname === `/api/git/${endpoint}`);
+      await domClick(dialog.getByRole('button', { name: 'Muat ulang', exact: true }));
+      await oldRequest;
+      await page.evaluate(() => { window.gitRefreshResponses = []; });
+      if (scenario === 'reload') {
+        await domClick(dialog.getByRole('button', { name: 'Muat ulang', exact: true }));
+      } else {
+        await dialog.locator('select').selectOption('e2e-git-noinit');
+      }
+      await page.waitForFunction((project) => window.gitRefreshResponses.some(({ url }) => {
+        const parsed = new URL(url);
+        return parsed.pathname === '/api/git/log' && parsed.searchParams.get('project') === project;
+      }), scenario === 'reload' ? 'e2e-git' : 'e2e-git-noinit');
+      release();
+      await page.waitForFunction(() => window.gitRefreshResponses.some(({ result }) =>
+        result.branch === 'stale-branch' || result.commits?.[0]?.hash === 'stale' || result.error === 'refresh lama gagal'));
+      const text = await dialog.textContent();
+      report.check(`${endpoint}: refresh ${scenario} mengabaikan respons lama`,
+        !/stale|refresh lama gagal/.test(text), text.slice(0, 600));
+      report.check(`${endpoint}: refresh ${scenario} mempertahankan status proyek`,
+        scenario === 'reload'
+          ? await dialog.getByRole('button', { name: 'halo.txt', exact: true }).count() === 1
+          : await dialog.getByRole('button', { name: 'Inisialisasi Git', exact: true }).count() === 1);
+      await page.unroute(pattern);
+      await page.evaluate(() => { window.gitRefreshResponses = []; });
+      await dialog.locator('select').selectOption('e2e-git');
+      await page.waitForFunction(() => window.gitRefreshResponses.some(({ url }) => {
+        const parsed = new URL(url);
+        return parsed.pathname === '/api/git/log' && parsed.searchParams.get('project') === 'e2e-git';
+      }));
+      await dialog.locator('.git-log').getByText('commit awal').waitFor();
+    }
+  }
+
   // Diff per file.
   await domClick(dialog.getByRole('button', { name: 'halo.txt' }));
   await dialog.locator('.git-diff').getByText(/baris baru dari panel/).waitFor();

@@ -20,6 +20,7 @@
   let busy = $state(false);
   let statusText = $state('');
   let statusError = $state(false);
+  let refreshGeneration = 0;
 
   function note(text: string, error = false) {
     statusText = text;
@@ -44,16 +45,23 @@
   }
 
   async function refresh() {
+    const generation = ++refreshGeneration;
+    const refreshProject = project;
+    const isCurrent = () => generation === refreshGeneration && project === refreshProject;
     try {
-      const result = await api<{ branch: string; hasGit?: boolean; files: GitFile[]; remote?: string }>(`/api/git/status?project=${encodeURIComponent(project)}`);
+      const result = await api<{ branch: string; hasGit?: boolean; files: GitFile[]; remote?: string }>(`/api/git/status?project=${encodeURIComponent(refreshProject)}`);
+      if (!isCurrent()) return;
       branch = result.branch;
       hasGit = result.hasGit ?? true;
       remote = result.remote ?? '';
       files = result.files ?? [];
       selected = selected.filter((path) => files.some((f) => f.path === path));
-      const log = await api<{ commits: GitCommit[] }>(`/api/git/log?project=${encodeURIComponent(project)}&limit=10`);
+      const log = await api<{ commits: GitCommit[] }>(`/api/git/log?project=${encodeURIComponent(refreshProject)}&limit=10`);
+      if (!isCurrent()) return;
       commits = log.commits ?? [];
-    } catch (error) { note(errorText(error), true); }
+    } catch (error) {
+      if (isCurrent()) note(errorText(error), true);
+    }
   }
 
   async function showDiff(file: GitFile) {
