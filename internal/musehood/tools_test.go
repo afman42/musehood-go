@@ -3,6 +3,7 @@ package musehood
 import (
 	"context"
 	"encoding/json"
+	"fmt"
 	"io"
 	"net/http"
 	"net/http/httptest"
@@ -10,6 +11,7 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
+	"time"
 	"unicode/utf8"
 )
 
@@ -683,5 +685,95 @@ func TestLearnRuneSafeTruncation(t *testing.T) {
 	}
 	if got := len([]rune(text)); got != 2000 {
 		t.Fatalf("teks learn harus dipotong ke 2000 rune, dapat %d", got)
+	}
+}
+
+// TestToolLogArchiveOnFIFOTrim: entri yang terpotong FIFO harus ada di
+// berkas arsip JSONL di logs/ (Bingkai 6: jejak audit tidak boleh hilang
+// diam-diam setelah 5.000 aksi).
+func TestToolLogArchiveOnFIFOTrim(t *testing.T) {
+	dir := t.TempDir()
+	app := &App{dir: dir, data: data{Seats: []seat{{Code: "M01", Name: "Plamo"}}}}
+	s := seat{Code: "M01", Name: "Plamo"}
+	// Isi log sampai penuh dengan entri yang bisa dikenali.
+	for i := 0; i < maxToolLogEntries; i++ {
+		app.data.ToolLog = append(app.data.ToolLog, toolLogEntry{
+			Time: now(), SeatCode: "M01", SeatName: "Plamo",
+			Tool: "current_time", Arg: fmt.Sprintf("seed-%04d", i), OK: true,
+		})
+	}
+	// Tiga panggilan baru memotong tiga entri tertua.
+	for i := 0; i < 3; i++ {
+		app.recordToolLog(context.Background(), s, "current_time", fmt.Sprintf("baru-%d", i), "ok", 0)
+	}
+	if got := len(app.data.ToolLog); got != maxToolLogEntries {
+		t.Fatalf("ToolLog = %d entri, mau %d", got, maxToolLogEntries)
+	}
+	day := time.Now().Format("2006-01-02")
+	path := filepath.Join(dir, "logs", "toollog-archive-"+day+".jsonl")
+	raw, err := os.ReadFile(path)
+	if err != nil {
+		t.Fatalf("berkas arsip tidak ada: %v", err)
+	}
+	lines := strings.Split(strings.TrimRight(string(raw), "\n"), "\n")
+	if len(lines) != 3 {
+		t.Fatalf("arsip = %d baris, mau 3: %q", len(lines), string(raw))
+	}
+	for i, line := range lines {
+		var e toolLogEntry
+		if err := json.Unmarshal([]byte(line), &e); err != nil {
+			t.Fatalf("baris %d bukan JSON entri tool: %v", i, err)
+		}
+		if want := fmt.Sprintf("seed-%04d", i); e.Arg != want {
+			t.Fatalf("baris %d arg = %q, mau %q", i, e.Arg, want)
+		}
+	}
+	info, err := os.Stat(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if info.Mode().Perm() != 0o600 {
+		t.Fatalf("izin arsip = %o, mau 0600", info.Mode().Perm())
+	}
+	// Entri baru harus tetap di log (yang tertua sekarang seed-0003).
+	if got := app.data.ToolLog[0].Arg; got != "seed-0003" {
+		t.Fatalf("entri tertua di log = %q, mau %q", got, "seed-0003")
+	}
+}
+
+// TestToolLogNoArchiveBelowLimit: sebelum ada pemotongan FIFO, tidak
+// ada berkas arsip dan folder logs/ tidak dibuat.
+func TestToolLogNoArchiveBelowLimit(t *testing.T) {
+	dir := t.TempDir()
+	app := &App{dir: dir, data: data{Seats: []seat{{Code: "M01", Name: "Plamo"}}}}
+	app.recordToolLog(context.Background(), seat{Code: "M01", Name: "Plamo"}, "current_time", "x", "ok", 0)
+	if _, err := os.Stat(filepath.Join(dir, "logs")); !os.IsNotExist(err) {
+		t.Fatal("folder logs/ tidak boleh dibuat sebelum ada pemotongan")
+	}
+}
+
+// TestToolLogArchiveSweptAfterRetention: sapuan log proses ikut menghapus
+// arsip ToolLog yang lebih tua dari masa simpan, tapi bukan arsip hari ini.
+func TestToolLogArchiveSweptAfterRetention(t *testing.T) {
+	dir := t.TempDir()
+	logsDir := filepath.Join(dir, "logs")
+	if err := os.MkdirAll(logsDir, 0o700); err != nil {
+		t.Fatal(err)
+	}
+	old := time.Now().AddDate(0, 0, -eventLogKeepDays-1).Format("2006-01-02")
+	fresh := time.Now().Format("2006-01-02")
+	oldPath := filepath.Join(logsDir, "toollog-archive-"+old+".jsonl")
+	freshPath := filepath.Join(logsDir, "toollog-archive-"+fresh+".jsonl")
+	for _, p := range []string{oldPath, freshPath} {
+		if err := os.WriteFile(p, []byte("{}\n"), 0o600); err != nil {
+			t.Fatal(err)
+		}
+	}
+	sweepEventLogs(logsDir, time.Now())
+	if _, err := os.Stat(oldPath); !os.IsNotExist(err) {
+		t.Fatal("arsip lama harus terhapus")
+	}
+	if _, err := os.Stat(freshPath); err != nil {
+		t.Fatalf("arsip hari ini harus tetap ada: %v", err)
 	}
 }

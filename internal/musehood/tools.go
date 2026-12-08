@@ -1,9 +1,12 @@
 package musehood
 
 import (
+	"bytes"
 	"context"
+	"encoding/json"
 	"fmt"
 	"log/slog"
+	"os"
 	"path/filepath"
 	"regexp"
 	"strings"
@@ -698,9 +701,10 @@ func (a *App) fireToolHook(cfg settings, event string, s seat, name, arg, result
 const maxToolLogEntries = 5000
 
 // recordToolLog menambahkan satu entri audit pemakaian tool (maks 5.000, FIFO).
+// Entri yang terpotong FIFO diarsipkan dulu ke logs/ (lihat archiveToolLog),
+// agar jejak audit tidak hilang diam-diam setelah 5.000 aksi.
 func (a *App) recordToolLog(ctx context.Context, s seat, name, arg, result string, duration time.Duration) {
 	a.mu.Lock()
-	defer a.mu.Unlock()
 	room := ""
 	if r := a.data.findRoom(toolRunInfoFrom(ctx).RoomID); r != nil {
 		room = r.Name
@@ -710,10 +714,57 @@ func (a *App) recordToolLog(ctx context.Context, s seat, name, arg, result strin
 		Arg: truncateRunes(redactToolArg(name, arg), 200), OK: toolResultOK(result),
 		DurationMs: duration.Milliseconds(),
 	})
+	var trimmed []toolLogEntry
 	if len(a.data.ToolLog) > maxToolLogEntries {
-		a.data.ToolLog = a.data.ToolLog[len(a.data.ToolLog)-maxToolLogEntries:]
+		cut := len(a.data.ToolLog) - maxToolLogEntries
+		trimmed = append([]toolLogEntry(nil), a.data.ToolLog[:cut]...)
+		a.data.ToolLog = a.data.ToolLog[cut:]
+	}
+	a.mu.Unlock()
+	if len(trimmed) > 0 {
+		a.archiveToolLog(trimmed)
 	}
 	a.logToolEvent(s, room, name, arg, result, duration)
+}
+
+// archiveToolLog menambahkan entri ToolLog yang terpotong FIFO ke berkas
+// arsip harian di logs/ (toollog-archive-YYYY-MM-DD.jsonl, 0600), mengikuti
+// pola log proses: satu baris JSON per entri, append-only, folder 0700.
+// Entri sudah disensor dan dipotong saat dicatat, jadi ditulis apa adanya.
+// Kegagalan menulis arsip tidak pernah menggagalkan pencatatan tool.
+// Arsip lama dihapus sapuan log proses sesudah masa simpan (lihat
+// sweepEventLogs di eventlog.go).
+func (a *App) archiveToolLog(entries []toolLogEntry) {
+	if len(entries) == 0 {
+		return
+	}
+	var buf bytes.Buffer
+	for _, e := range entries {
+		raw, err := json.Marshal(e)
+		if err != nil {
+			continue
+		}
+		buf.Write(raw)
+		buf.WriteByte('\n')
+	}
+	if buf.Len() == 0 {
+		return
+	}
+	// Kunci yang sama dengan penulis log proses: satu penulis berkas di
+	// logs/ dalam satu waktu.
+	a.events.mu.Lock()
+	defer a.events.mu.Unlock()
+	dir := a.eventLogDir()
+	if err := os.MkdirAll(dir, 0o700); err != nil {
+		return
+	}
+	path := filepath.Join(dir, "toollog-archive-"+time.Now().Format("2006-01-02")+".jsonl")
+	f, err := os.OpenFile(path, os.O_CREATE|os.O_WRONLY|os.O_APPEND, 0o600)
+	if err != nil {
+		return
+	}
+	defer f.Close()
+	_, _ = f.Write(buf.Bytes())
 }
 
 func (a *App) runToolInner(ctx context.Context, cfg settings, s seat, name, arg string, code bool) (string, string) {

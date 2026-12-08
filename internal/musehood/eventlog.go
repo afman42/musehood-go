@@ -232,8 +232,9 @@ func eventLogPath(dir, day string, part int) string {
 	return filepath.Join(dir, fmt.Sprintf("events-%s.%d.jsonl", day, part))
 }
 
-// sweepEventLogs menghapus file log yang tanggalnya lebih tua dari
-// masa simpan. File dengan nama tak dikenal dibiarkan.
+// sweepEventLogs menghapus file log proses dan arsip ToolLog yang
+// tanggalnya lebih tua dari masa simpan. File dengan nama tak dikenal
+// dibiarkan.
 func sweepEventLogs(dir string, nowTime time.Time) {
 	entries, err := os.ReadDir(dir)
 	if err != nil {
@@ -242,10 +243,15 @@ func sweepEventLogs(dir string, nowTime time.Time) {
 	cutoff := nowTime.AddDate(0, 0, -eventLogKeepDays).Format("2006-01-02")
 	for _, entry := range entries {
 		name := entry.Name()
-		if !strings.HasPrefix(name, "events-") || !strings.HasSuffix(name, ".jsonl") {
+		isLog := strings.HasPrefix(name, "events-") || strings.HasPrefix(name, "toollog-archive-")
+		if !isLog || !strings.HasSuffix(name, ".jsonl") {
 			continue
 		}
-		day := strings.TrimSuffix(strings.TrimPrefix(name, "events-"), ".jsonl")
+		day := name
+		for _, prefix := range []string{"events-", "toollog-archive-"} {
+			day = strings.TrimPrefix(day, prefix)
+		}
+		day = strings.TrimSuffix(day, ".jsonl")
 		if i := strings.LastIndex(day, "."); i >= 0 {
 			day = day[:i]
 		}
