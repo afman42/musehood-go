@@ -4,6 +4,7 @@ import (
 	"encoding/json"
 	"fmt"
 	"net/http"
+	"sync/atomic"
 	"time"
 )
 
@@ -16,6 +17,12 @@ import (
 // tetap ada sebagai fallback dan melambat saat SSE sehat. Detak
 // jantung komentar SSE tiap 20 dtk menjaga tunnel/proxy tidak
 // memutus koneksi. Auth mengikuti authorizeAPI endpoint lain.
+//
+// Tiap event membawa nomor urut monotonik "seq" (kontrak
+// docs/queue-sse-contract.md §6): pelanggan yang menerima nomor lompat
+// tahu ia ketinggalan dan harus refetch. Pelanggan lambat yang buffernya
+// penuh tidak dilewati diam-diam — ia ditandai ketinggalan ("missed")
+// dan event berikutnya yang terkirim padanya membawa tanda itu.
 
 var sseHeartbeatInterval = 20 * time.Second
 
@@ -25,8 +32,29 @@ const sseMinInterval = 200 * time.Millisecond
 // membuka koneksi tanpa henti tidak menghabiskan goroutine server.
 const sseMaxSubscribers = 64
 
+// sseSeq adalah nomor urut event SSE, naik 1 tiap event yang dikirim,
+// dihitung per proses (mulai dari 1 tiap server dimulai ulang).
+// Penghitung sengaja di tingkat paket: field App tinggal di http.go,
+// di luar item ini. Monotonik per proses cukup — tiap pelanggan melihat
+// nomor yang terus naik, dan event pertama sesudah sambung adalah
+// patokan, bukan perbandingan.
+var sseSeq uint64
+
 type sseSubscriber struct {
 	ch chan string
+	// missed: pelanggan ketinggalan event karena buffer penuh.
+	// Dibersihkan sesudah satu event bertanda terkirim padanya.
+	missed bool
+}
+
+// sseEvent adalah bentuk JSON satu event SSE.
+type sseEvent struct {
+	Type   string `json:"type"`
+	RoomID string `json:"roomId"`
+	At     string `json:"at"`
+	Seq    uint64 `json:"seq"`
+	// Missed: pelanggan ini ketinggalan event sebelumnya.
+	Missed bool `json:"missed,omitempty"`
 }
 
 // broadcastEvent menyiarkan event state ke semua pelanggan SSE.
@@ -66,18 +94,24 @@ func (a *App) flushPendingEvent() {
 }
 
 // sendEventLocked mengirim payload ke semua pelanggan; pelanggan
-// yang lambat (buffer penuh) dilewati agar tidak memblokir server.
-// Caller memegang sseMu.
+// yang lambat (buffer penuh) tidak memblokir server — ia ditandai
+// ketinggalan, dan event berikutnya yang berhasil terkirim padanya
+// membawa "missed":true agar frontend refetch. Caller memegang sseMu.
 func (a *App) sendEventLocked(eventType, roomID string) {
-	payload, _ := json.Marshal(map[string]string{
-		"type":   eventType,
-		"roomId": roomID,
-		"at":     time.Now().UTC().Format(time.RFC3339),
-	})
+	seq := atomic.AddUint64(&sseSeq, 1)
 	for sub := range a.sseSubs {
+		payload, _ := json.Marshal(sseEvent{
+			Type:   eventType,
+			RoomID: roomID,
+			At:     time.Now().UTC().Format(time.RFC3339),
+			Seq:    seq,
+			Missed: sub.missed,
+		})
 		select {
 		case sub.ch <- string(payload):
+			sub.missed = false
 		default:
+			sub.missed = true
 		}
 	}
 }

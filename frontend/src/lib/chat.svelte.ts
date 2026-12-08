@@ -332,6 +332,10 @@ export function createChat(hooks: ChatHooks = {}) {
     let sse: EventSource | undefined;
     let sseRefreshTimer: ReturnType<typeof setTimeout>;
     let pollInFlight = false;
+    // Nomor urut SSE terakhir yang diterima (kontrak
+    // docs/queue-sse-contract.md §6). 0 = belum ada patokan: event
+    // pertama sesudah sambung menjadi patokan, bukan perbandingan.
+    let lastSseSeq = 0;
     // EventSource yang menerima respons bukan 200 (401 saat PIN belum
     // login, 503 saat pelanggan SSE penuh) ditutup PERMANEN oleh
     // browser — tidak ada sambung-ulang otomatis. Polling memeriksa
@@ -347,15 +351,33 @@ export function createChat(hooks: ChatHooks = {}) {
       if (typeof EventSource === 'undefined') return;
       try {
         sse?.close();
+        // Sambungan baru: patokan nomor urut diulang dari awal.
+        lastSseSeq = 0;
         // EventSource tidak bisa memasang header: id sesi halaman
         // lewat query ?ps= agar SSE ikut terkunci sesudah refresh.
         const ps = getPageSession();
         sse = new EventSource(ps ? `/api/events?ps=${encodeURIComponent(ps)}` : '/api/events');
         sse.onopen = () => { sseHealthy = true; };
-        sse.addEventListener('state', () => {
+        sse.addEventListener('state', (event) => {
           sseHealthy = true;
           clearTimeout(sseRefreshTimer);
-          sseRefreshTimer = setTimeout(() => { void refresh().catch(() => { /* polling fallback menyusul */ }); }, 150);
+          // Nomor urut monotonik: event pertama jadi patokan; nomor
+          // lompat atau tanda ketinggalan berarti ada event yang
+          // terlewat — refetch segera, jangan tunggu debounce 150 ms.
+          // Payload lama tanpa seq diperlakukan seperti biasa.
+          let gap = false;
+          const raw = (event as MessageEvent | undefined)?.data;
+          if (typeof raw === 'string') {
+            try {
+              const data = JSON.parse(raw) as { seq?: unknown; missed?: unknown };
+              if (typeof data.seq === 'number') {
+                if (lastSseSeq > 0 && data.seq !== lastSseSeq + 1) gap = true;
+                lastSseSeq = data.seq;
+              }
+              if (data.missed === true) gap = true;
+            } catch { /* bukan JSON ber-seq: abaikan */ }
+          }
+          sseRefreshTimer = setTimeout(() => { void refresh().catch(() => { /* polling fallback menyusul */ }); }, gap ? 0 : 150);
         });
         sse.onerror = () => {
           sseHealthy = false;

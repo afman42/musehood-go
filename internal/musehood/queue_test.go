@@ -8,6 +8,7 @@ import (
 	"reflect"
 	"strings"
 	"testing"
+	"time"
 )
 
 func TestReadWorkerReply(t *testing.T) {
@@ -83,6 +84,135 @@ func TestReadWorkerReply(t *testing.T) {
 				}
 			}
 		})
+	}
+}
+
+func TestReadWorkerReplyConsumedOnce(t *testing.T) {
+	dir := t.TempDir()
+	a := &App{dir: dir}
+	id := uuid()
+	file := a.queuePath("responses", id)
+	if err := os.MkdirAll(filepath.Dir(file), 0700); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(file, []byte(`{"text":"done"}`), 0600); err != nil {
+		t.Fatal(err)
+	}
+	raw, err := a.readWorkerReply(id)
+	if err != nil || string(raw) != `{"text":"done"}` {
+		t.Fatalf("baca pertama: raw=%q, error=%v", raw, err)
+	}
+	// Balasan sudah dipakai: berkas pindah ke arsip consumed/.
+	if _, err := os.Stat(file); !errors.Is(err, os.ErrNotExist) {
+		t.Fatalf("berkas respons masih di responses/: %v", err)
+	}
+	if _, err := os.Stat(a.queuePath("consumed", id)); err != nil {
+		t.Fatalf("arsip consumed/ tidak ada: %v", err)
+	}
+	// Baca kedua (balasan ganda) ditolak, bukan dieksekusi lagi.
+	raw, err = a.readWorkerReply(id)
+	if !errors.Is(err, errQueueReplyConsumed) || raw != nil {
+		t.Fatalf("baca kedua: raw=%q, error=%v, mau ditolak %v", raw, err, errQueueReplyConsumed)
+	}
+	// Server dimulai ulang: App baru di direktori yang sama tetap menolak.
+	b := &App{dir: dir}
+	raw, err = b.readWorkerReply(id)
+	if !errors.Is(err, errQueueReplyConsumed) || raw != nil {
+		t.Fatalf("baca sesudah restart: raw=%q, error=%v, mau ditolak %v", raw, err, errQueueReplyConsumed)
+	}
+}
+
+func TestReadWorkerReplyInvalidJSONBounded(t *testing.T) {
+	a := &App{dir: t.TempDir()}
+	id := uuid()
+	file := a.queuePath("responses", id)
+	if err := os.MkdirAll(filepath.Dir(file), 0700); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(file, []byte(`{"text":"still writing`), 0600); err != nil {
+		t.Fatal(err)
+	}
+	// Selama batas percobaan: baca ulang tanpa error (pekerja masih menulis).
+	for i := 0; i < maxQueueInvalidReads; i++ {
+		raw, err := a.readWorkerReply(id)
+		if err != nil || raw != nil {
+			t.Fatalf("percobaan %d: raw=%q, error=%v, mau ditunggu", i+1, raw, err)
+		}
+	}
+	// Sesudah batas: dead-letter, bukan dibaca ulang selamanya.
+	raw, err := a.readWorkerReply(id)
+	if !errors.Is(err, errQueueInvalidReply) || raw != nil {
+		t.Fatalf("lewat batas: raw=%q, error=%v, mau %v", raw, err, errQueueInvalidReply)
+	}
+	if _, err := os.Stat(a.queuePath(filepath.Join("dead", "responses"), id)); err != nil {
+		t.Fatalf("berkas tidak masuk dead-letter: %v", err)
+	}
+}
+
+func TestReadWorkerReplyTimeoutDeadLetters(t *testing.T) {
+	dir := t.TempDir()
+	a := &App{dir: dir, museWait: time.Millisecond}
+	oldID := uuid()
+	a.data.Jobs = []*job{{
+		ID: uuid(), Status: "waiting",
+		Steps: []step{{Seat: "M01", Kind: "chat", Status: "running", QueueID: oldID,
+			QueuedAt: time.Now().Add(-time.Hour).UTC().Format(time.RFC3339Nano)}},
+	}}
+	reqFile := a.queuePath("requests", oldID)
+	if err := os.MkdirAll(filepath.Dir(reqFile), 0700); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(reqFile, []byte(`{"id":"`+oldID+`"}`), 0600); err != nil {
+		t.Fatal(err)
+	}
+	raw, err := a.readWorkerReply(oldID)
+	if !errors.Is(err, errQueueTimeout) || raw != nil {
+		t.Fatalf("request kedaluwarsa: raw=%q, error=%v, mau %v", raw, err, errQueueTimeout)
+	}
+	if _, err := os.Stat(a.queuePath(filepath.Join("dead", "requests"), oldID)); err != nil {
+		t.Fatalf("request tidak masuk dead-letter: %v", err)
+	}
+	// Request baru (belum lewat batas) tetap ditunggu.
+	freshID := uuid()
+	a.data.Jobs[0].Steps[0].QueueID = freshID
+	a.data.Jobs[0].Steps[0].QueuedAt = time.Now().UTC().Format(time.RFC3339Nano)
+	raw, err = a.readWorkerReply(freshID)
+	if err != nil || raw != nil {
+		t.Fatalf("request baru: raw=%q, error=%v, mau ditunggu", raw, err)
+	}
+}
+
+func TestPendingSkipsConsumedReply(t *testing.T) {
+	a := &App{dir: t.TempDir()}
+	id := uuid()
+	a.data.Jobs = []*job{{
+		ID: uuid(), Status: "waiting",
+		Steps: []step{{Seat: "M01", Kind: "chat", Status: "running", QueueID: id}},
+	}}
+	reqFile := a.queuePath("requests", id)
+	if err := os.MkdirAll(filepath.Dir(reqFile), 0700); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(reqFile, []byte(`{"id":"`+id+`","seat":"M01","kind":"chat"}`), 0600); err != nil {
+		t.Fatal(err)
+	}
+	if got := a.pendingLocked(); len(got) != 1 {
+		t.Fatalf("sebelum balasan: pending=%d, mau 1", len(got))
+	}
+	respFile := a.queuePath("responses", id)
+	if err := os.MkdirAll(filepath.Dir(respFile), 0700); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(respFile, []byte(`{"text":"done"}`), 0600); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := a.readWorkerReply(id); err != nil {
+		t.Fatal(err)
+	}
+	// Balasan sudah dipakai: request tidak ditawarkan lagi ke pekerja
+	// (langkah masih berjalan di memori — jendela restart).
+	if got := a.pendingLocked(); len(got) != 0 {
+		t.Fatalf("sesudah dipakai: pending=%d, mau 0", len(got))
 	}
 }
 

@@ -716,3 +716,48 @@ test('aksi rerun/fork/regenerate memanggil route yang benar', async () => {
     ['/api/message/m8/regenerate', {}],
   ]);
 });
+
+test('SSE: nomor urut lompat atau tanda ketinggalan memicu refetch segera', async () => {
+  stubFetch();
+  const instances = [];
+  class FakeEventSource {
+    constructor(url) {
+      this.url = url;
+      this.listeners = {};
+      this.closed = false;
+      instances.push(this);
+    }
+    addEventListener(type, fn) { this.listeners[type] = fn; }
+    close() { this.closed = true; }
+  }
+  globalThis.EventSource = FakeEventSource;
+  let stop;
+  try {
+    const chat = createChat({});
+    stop = chat.startPolling();
+    assert.equal(instances.length, 1);
+    instances[0].onopen();
+    await wait(100);
+    const count = () => calls.filter(c => c.url === '/api/state').length;
+    const base = count();
+    // Event pertama jadi patokan; nomor berurutan tetap debounce 150 ms.
+    instances[0].listeners.state({ data: '{"type":"state","seq":5}' });
+    await wait(100);
+    assert.equal(count(), base, 'nomor berurutan tidak boleh refetch segera');
+    await wait(200);
+    assert.ok(count() > base, 'nomor berurutan tetap memicu refresh debounce');
+    // Nomor lompat (5 -> 7): refetch segera, di bawah debounce.
+    const beforeGap = count();
+    instances[0].listeners.state({ data: '{"type":"state","seq":7}' });
+    await wait(100);
+    assert.ok(count() > beforeGap, 'nomor lompat tidak memicu refetch segera');
+    // Tanda ketinggalan: refetch segera walau nomor berurutan.
+    const beforeMissed = count();
+    instances[0].listeners.state({ data: '{"type":"state","seq":8,"missed":true}' });
+    await wait(100);
+    assert.ok(count() > beforeMissed, 'tanda missed tidak memicu refetch segera');
+  } finally {
+    stop?.();
+    delete globalThis.EventSource;
+  }
+});

@@ -3,6 +3,7 @@ package musehood
 import (
 	"bufio"
 	"context"
+	"encoding/json"
 	"net/http"
 	"strings"
 	"testing"
@@ -70,6 +71,100 @@ func TestSSEEventDeliveredOnStateChange(t *testing.T) {
 	got := sseReadUntil(t, reader, `"type":"state"`, 5*time.Second)
 	if !strings.Contains(got, "event: state") {
 		t.Fatalf("event SSE tidak lengkap: %q", got)
+	}
+}
+
+// sseEventPayload adalah bentuk JSON event SSE yang diterima klien.
+type sseEventPayload struct {
+	Type   string `json:"type"`
+	RoomID string `json:"roomId"`
+	Seq    uint64 `json:"seq"`
+	Missed bool   `json:"missed,omitempty"`
+}
+
+// sseReadEvent membaca baris SSE sampai satu payload data, lalu mengurainya.
+func sseReadEvent(t *testing.T, reader *bufio.Reader, timeout time.Duration) sseEventPayload {
+	t.Helper()
+	deadline := time.Now().Add(timeout)
+	for time.Now().Before(deadline) {
+		line, err := reader.ReadString('\n')
+		if err != nil {
+			t.Fatalf("baca SSE gagal: %v", err)
+		}
+		if data, ok := strings.CutPrefix(line, "data: "); ok {
+			var payload sseEventPayload
+			if err := json.Unmarshal([]byte(strings.TrimSpace(data)), &payload); err != nil {
+				t.Fatalf("payload SSE bukan JSON: %q (%v)", data, err)
+			}
+			return payload
+		}
+	}
+	t.Fatal("tidak ada event SSE dalam batas waktu")
+	return sseEventPayload{}
+}
+
+func TestSSEEventHasSequence(t *testing.T) {
+	f := setup(t, nil)
+	reader, cancel := sseConnect(t, f)
+	defer cancel()
+	sseReadUntil(t, reader, ": terhubung", 3*time.Second)
+	f.api("POST", "/api/message", map[string]any{"text": "halo seq"}, 202)
+	first := sseReadEvent(t, reader, 5*time.Second)
+	if first.Type != "state" || first.Seq == 0 {
+		t.Fatalf("event pertama: %+v, mau type=state dengan seq > 0", first)
+	}
+	// Lewati jeda throttle (200 ms) agar siaran berikut tidak digabung.
+	time.Sleep(300 * time.Millisecond)
+	f.api("POST", "/api/message", map[string]any{"text": "halo seq dua"}, 202)
+	second := sseReadEvent(t, reader, 5*time.Second)
+	if second.Seq <= first.Seq {
+		t.Fatalf("nomor urut tidak naik: %d lalu %d", first.Seq, second.Seq)
+	}
+}
+
+func TestSSESequenceMonotonic(t *testing.T) {
+	a := &App{}
+	sub := &sseSubscriber{ch: make(chan string, 16)}
+	a.sseSubs = map[*sseSubscriber]bool{sub: true}
+	a.sendEventLocked("state", "r1")
+	a.sendEventLocked("state", "r1")
+	var seqs []uint64
+	for i := 0; i < 2; i++ {
+		var payload sseEventPayload
+		if err := json.Unmarshal([]byte(<-sub.ch), &payload); err != nil {
+			t.Fatal(err)
+		}
+		seqs = append(seqs, payload.Seq)
+	}
+	if seqs[0] == 0 || seqs[1] <= seqs[0] {
+		t.Fatalf("nomor urut tidak naik monotonik: %v", seqs)
+	}
+}
+
+func TestSSESlowSubscriberMarkedMissed(t *testing.T) {
+	a := &App{}
+	sub := &sseSubscriber{ch: make(chan string, 1)}
+	a.sseSubs = map[*sseSubscriber]bool{sub: true}
+	sub.ch <- "penuh"
+	a.sendEventLocked("state", "r1")
+	if !sub.missed {
+		t.Fatal("pelanggan lambat (buffer penuh) tidak ditandai ketinggalan")
+	}
+	// Kosongkan buffer: event berikutnya yang terkirim membawa tanda.
+	<-sub.ch
+	a.sendEventLocked("state", "r1")
+	if sub.missed {
+		t.Fatal("tanda ketinggalan tidak dibersihkan sesudah event terkirim")
+	}
+	var payload sseEventPayload
+	if err := json.Unmarshal([]byte(<-sub.ch), &payload); err != nil {
+		t.Fatal(err)
+	}
+	if !payload.Missed {
+		t.Fatalf("event tidak membawa missed=true: %+v", payload)
+	}
+	if payload.Seq == 0 {
+		t.Fatalf("event tanpa nomor urut: %+v", payload)
 	}
 }
 
