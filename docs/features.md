@@ -2,6 +2,8 @@
 
 Bagian dari dokumentasi [Musehood Go](../README.md): fitur percakapan dan ruang, katalog lengkap 112 tool bawaan, dan catatan pendalaman fitur.
 
+**Kepemilikan:** Musehood Go adalah produk satu pemilik — lihat [ownership.md](ownership.md).
+
 ## Percakapan
 
 - Chat biasa mengikuti urutan tabel saat **Diskusi Bergilir** aktif, atau menuju kursi integrator saja saat toggle mati.
