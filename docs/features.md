@@ -361,6 +361,19 @@ Rilis v1.12.8 merangkum pekerjaan sesudah v1.12.7: tindak lanjut review 1 Des 20
 - **Perbaikan lampiran PIN**: unggahan file/gambar lewat XHR kini memasang header `X-Page-Session`; sebelumnya lampiran ditolak 401 "PIN diperlukan" walau chat biasa jalan.
 - **Launch-checks 1 Des 2026** (lihat `docs/launch-checks.md`): batas belanja harian per provider, TOTP faktor kedua di atas PIN, endpoint publik `GET /healthz`, backup otomatis harian ke `backups/`, heading Markdown semantik `<h1>`–`<h6>`.
 
+### v1.12.25 (8 Des 2026)
+
+Tiga perbaikan temuan rendah dari deep-dive 7 Des 2026, atas
+pilihan Arman (catatan rilis di
+`docs/release-v1.12.25-2026-12-08.md`): **fase verifikasi jalan
+walau batas putaran tool habis** — loop utama berhenti sesudah 12
+putaran dan fase verifikasi dilewati begitu saja; kini fase
+terpisah (maks 2 putaran) jalan juga sesudah batas habis;
+**komentar retensi ToolLog diluruskan** — 500 → 5.000 entri;
+**Panel Git tidak lagi `git init` diam-diam saat dibuka** — repo
+dibuat hanya lewat tombol Inisialisasi Git (dengan konfirmasi);
+status/log proyek tanpa repo menjawab `hasGit:false`.
+
 ### v1.12.24 (7 Des 2026)
 
 Lima nomor dari daftar 39 ide, atas perintah Arman 7 Des 2026
