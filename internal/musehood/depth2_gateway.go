@@ -426,6 +426,25 @@ func parseNativeToolCalls(raw []byte) ([]nativeToolCall, string) {
 	return calls, content
 }
 
+// nativeAssistantToolCalls mengubah panggilan tool native menjadi
+// entri tool_calls untuk pesan assistant: argumen non-JSON dibungkus
+// {"arg": ...} agar gema ke provider tetap valid. Dipakai loop utama
+// dan fase verifikasi.
+func nativeAssistantToolCalls(calls []nativeToolCall) []map[string]any {
+	assistantCalls := make([]map[string]any, 0, len(calls))
+	for _, call := range calls {
+		arguments := call.arg
+		if !strings.HasPrefix(strings.TrimSpace(arguments), "{") {
+			arguments = fmt.Sprintf(`{"arg":%s}`, strconv.Quote(call.arg))
+		}
+		assistantCalls = append(assistantCalls, map[string]any{
+			"id": call.id, "type": "function",
+			"function": map[string]any{"name": call.name, "arguments": arguments},
+		})
+	}
+	return assistantCalls
+}
+
 // nativeFinishReason membaca finish_reason pilihan pertama dari
 // respons chat completions non-streaming ("" bila tidak ada).
 func nativeFinishReason(raw []byte) string {
@@ -686,6 +705,121 @@ func (a *App) chatWithNativeTools(ctx context.Context, cfg settings, s seat, his
 	if len(history) > 0 {
 		state.Task = history[len(history)-1].Content
 	}
+	// nativeRound menjalankan satu putaran native (stream/non-stream
+	// sesuai saklar) dengan atau tanpa tools[].
+	nativeRound := func(msgs []map[string]any, withTools bool) ([]nativeToolCall, string, error) {
+		body := map[string]any{"model": *s.Model, "messages": msgs, "stream": stream}
+		if withTools {
+			body["tools"] = defs
+			body["tool_choice"] = "auto"
+		}
+		if stream {
+			calls, text, _, _, _, err := a.nativeStreamRound(ctx, target, body, headers, onDelta)
+			return calls, text, err
+		}
+		raw, err := a.gatewayDo(ctx, http.MethodPost, target, body, headers)
+		if err != nil {
+			return nil, "", err
+		}
+		calls, text := parseNativeToolCalls(raw)
+		return calls, text, nil
+	}
+	// verifyAfterLimit menjalankan fase verifikasi terpisah sesudah
+	// batas putaran utama habis, seperti jalur teks (ff3989e): batas
+	// itu membatasi loop utama, bukan fase yang memang terpisah dan
+	// berbatas sendiri (maks verificationPhaseMaxRounds putaran).
+	// Tool yang tertunda di putaran terakhir ditinggalkan — prompt
+	// fase mengarahkan model ke verifikasi, bukan ke tool yang
+	// tertunda. Mengembalikan teks balasan terakhir, apakah fase
+	// sempat jalan, dan apakah model masih meminta tool sesudah
+	// fase (sinyal untuk ringkasan akhir).
+	verifyAfterLimit := func(content string) (string, bool, bool) {
+		if !code || !state.WroteCode {
+			return content, false, false
+		}
+		ran := false
+		stillWantsTool := false
+		for phase := 0; phase < verificationPhaseMaxRounds; phase++ {
+			needsVerify := needsVerificationNudge(state.ToolsUsed, state.WroteCode)
+			needsFix := state.Verified && !state.VerifyOK
+			if !needsVerify && !needsFix {
+				break
+			}
+			prompt := verificationPhasePrompt(state)
+			if needsFix {
+				prompt = verificationFixPrompt
+			}
+			state.VerifyNudges++
+			messages = append(messages,
+				map[string]any{"role": "assistant", "content": content},
+				map[string]any{"role": "user", "content": prompt},
+			)
+			vCalls, vtext, verr := nativeRound(messages, true)
+			if verr != nil {
+				slog.Error("fase verifikasi kursi gagal", "seat", s.Code, "error", verr)
+				break
+			}
+			ran = true
+			if len(vCalls) == 0 {
+				// Provider mengabaikan tools[]: blok teks
+				// juga dijalankan, seperti loop utama.
+				if name, arg, found := parseToolBlock(vtext); found {
+					vCalls = []nativeToolCall{{id: "call_verify", name: name, arg: arg}}
+				}
+			}
+			if len(vCalls) == 0 {
+				if strings.TrimSpace(stripToolBlocks(vtext)) != "" {
+					content = vtext
+				}
+				break
+			}
+			// Jalankan tool verifikasi (biasanya run_code), lalu
+			// minta model menutup dengan teks tanpa tool baru.
+			messages = append(messages, map[string]any{"role": "assistant", "content": vtext, "tool_calls": nativeAssistantToolCalls(vCalls)})
+			for _, call := range vCalls {
+				if onActivity != nil {
+					onActivity(call.name)
+				}
+				result, image := a.runTool(ctx, cfg, s, call.name, call.arg, code)
+				if image != "" {
+					imageURL = image
+				}
+				state.recordTool(call.name, call.arg, result)
+				calls = append(calls, toolCallRecord{
+					Name:   call.name,
+					Arg:    truncateRunes(redactToolArg(call.name, call.arg), 300),
+					Result: truncateRunes(result, 600),
+					OK:     toolResultOK(result),
+				})
+				messages = append(messages, map[string]any{"role": "tool", "tool_call_id": call.id, "content": result})
+			}
+			fCalls, ftext, ferr := nativeRound(messages, false)
+			if ferr != nil {
+				slog.Error("fase verifikasi kursi gagal", "seat", s.Code, "error", ferr)
+				content = vtext
+				break
+			}
+			if len(fCalls) > 0 {
+				// Model masih ingin memakai tool sesudah
+				// verifikasi: tinggalkan panggilannya untuk
+				// ringkasan akhir, seperti jalur teks.
+				content = ftext
+				stillWantsTool = true
+				break
+			}
+			if _, _, found := parseToolBlock(ftext); found {
+				content = ftext
+				stillWantsTool = true
+				break
+			}
+			if strings.TrimSpace(stripToolBlocks(ftext)) != "" {
+				content = ftext
+			} else {
+				content = vtext
+			}
+		}
+		return content, ran, stillWantsTool
+	}
 	for round := 0; round <= limit; round++ {
 		state.Round = round + 1
 		start := time.Now()
@@ -814,6 +948,21 @@ func (a *App) chatWithNativeTools(ctx context.Context, cfg settings, s seat, his
 				state.Nudges++
 				continue
 			}
+			phaseRan := false
+			if round >= limit {
+				// Batas putaran habis: fase verifikasi tetap jalan
+				// dulu, seperti jalur teks (ff3989e) — blok tool
+				// yang tertunda di teks terakhir ditinggalkan,
+				// prompt fase mengarahkan model ke verifikasi.
+				// Sesudah fase, "masih ingin tool" dibaca dari
+				// teks fase, bukan dari blok yang tertunda.
+				var stillWantsTool bool
+				content, phaseRan, stillWantsTool = verifyAfterLimit(content)
+				if stillWantsTool {
+					content = strings.TrimSpace(stripToolBlocks(content) + "\n\n" + toolLimitNote(limit))
+				}
+				_, _, found = parseToolBlock(content)
+			}
 			text := stripToolBlocks(content)
 			if found && round >= limit {
 				// Batas putaran habis selagi model masih ingin memakai
@@ -832,16 +981,35 @@ func (a *App) chatWithNativeTools(ctx context.Context, cfg settings, s seat, his
 				a.cachePut(cacheKey, text)
 			}
 			stopReason := "completed"
-			if found && round >= limit {
+			if (found || phaseRan) && round >= limit {
 				stopReason = "round-limit"
 			}
 			return workerReply{Text: text, ImageURL: imageURL, ToolsUsed: state.ToolsUsed, ToolCalls: calls, Rollout: newRolloutRecord(s, *s.Model, state, stopReason, rolloutStart)}, true, nil
 		}
 		if round == limit {
 			// Batas putaran habis selagi model masih meminta tool:
-			// jangan jalankan tool lagi. Satu putaran ringkasan
-			// akhir tanpa tools[] (pola MAX_STEPS_PROMPT
+			// jangan jalankan tool lagi. Fase verifikasi jalan dulu
+			// bila tugas kode belum terverifikasi (seperti jalur
+			// teks, ff3989e) — batas membatasi loop utama, bukan
+			// fase yang berbatas sendiri. Sesudahnya satu putaran
+			// ringkasan akhir tanpa tools[] (pola MAX_STEPS_PROMPT
 			// opencode); bila gagal, catatan jujur.
+			content, phaseRan, stillWantsTool := verifyAfterLimit(content)
+			if phaseRan && !stillWantsTool {
+				// Fase menutup balasan dengan teksnya sendiri,
+				// seperti jalur teks: ringkasan tidak lagi perlu.
+				text := stripToolBlocks(content)
+				if strings.TrimSpace(text) == "" {
+					text = toolLimitNote(limit)
+				}
+				if code {
+					text = appendVerificationNote(text, state)
+				}
+				if onDelta != nil && text != "" {
+					onDelta(text)
+				}
+				return workerReply{Text: text, ImageURL: imageURL, ToolsUsed: state.ToolsUsed, ToolCalls: calls, Rollout: newRolloutRecord(s, *s.Model, state, "round-limit", rolloutStart)}, true, nil
+			}
 			summaryMessages := append(append([]map[string]any{}, messages...),
 				map[string]any{"role": "assistant", "content": content},
 				map[string]any{"role": "user", "content": maxStepsPrompt},
@@ -871,17 +1039,7 @@ func (a *App) chatWithNativeTools(ctx context.Context, cfg settings, s seat, his
 			}
 			return workerReply{Text: text, ImageURL: imageURL, ToolsUsed: state.ToolsUsed, ToolCalls: calls, Rollout: newRolloutRecord(s, *s.Model, state, "round-limit", rolloutStart)}, true, nil
 		}
-		assistantCalls := make([]map[string]any, 0, len(toolCalls))
-		for _, call := range toolCalls {
-			arguments := call.arg
-			if !strings.HasPrefix(strings.TrimSpace(arguments), "{") {
-				arguments = fmt.Sprintf(`{"arg":%s}`, strconv.Quote(call.arg))
-			}
-			assistantCalls = append(assistantCalls, map[string]any{
-				"id": call.id, "type": "function",
-				"function": map[string]any{"name": call.name, "arguments": arguments},
-			})
-		}
+		assistantCalls := nativeAssistantToolCalls(toolCalls)
 		messages = append(messages, map[string]any{"role": "assistant", "content": content, "tool_calls": assistantCalls})
 		for _, call := range toolCalls {
 			if onActivity != nil {

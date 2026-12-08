@@ -5,8 +5,12 @@ package musehood
 
 import (
 	"context"
+	"encoding/json"
 	"fmt"
+	"io"
 	"net"
+	"net/http"
+	"strings"
 	"testing"
 )
 
@@ -164,5 +168,175 @@ func TestCompactNativeHistoryOrphanToolBecomesUser(t *testing.T) {
 	}
 	if findNativeMessage(out, "tool", "") != nil {
 		t.Fatalf("tidak boleh ada pesan tool yatim tersisa: %+v", out)
+	}
+}
+
+// Tes regresi: jalur native harus menjalankan fase verifikasi walau
+// batas putaran tool habis (celah yang ditutup ff3989e hanya di jalur
+// teks). Mock membalas tool_calls native: dua write_file, lalu masih
+// meminta tool saat batas habis. Sesudah perbaikan, fase verifikasi
+// menjalankan run_code dan hasilnya 42 sampai ke balasan — tanpa
+// perbaikan, alur langsung ke ringkasan dan run_code tidak jalan.
+func TestNativeVerifiesAfterRoundLimit(t *testing.T) {
+	calls := 0
+	handler := func(w http.ResponseWriter, r *http.Request) {
+		switch r.Method + " " + r.URL.Path {
+		case "GET /v1/models":
+			io.WriteString(w, `{"data":[{"id":"toolbot"}]}`)
+		case "POST /v1/chat/completions":
+			var body struct {
+				Model    string
+				Messages []struct {
+					Role    string
+					Content string
+				}
+			}
+			json.NewDecoder(r.Body).Decode(&body)
+			calls++
+			last := ""
+			if len(body.Messages) > 0 {
+				last = body.Messages[len(body.Messages)-1].Content
+			}
+			replyTool := func(name, arg string) {
+				args, _ := json.Marshal(object{"arg": arg})
+				payload, _ := json.Marshal(object{"choices": []object{{"message": object{"content": "", "tool_calls": []object{{"id": "call_1", "type": "function", "function": object{"name": name, "arguments": string(args)}}}}}}})
+				w.Write(payload)
+			}
+			replyText := func(content string) {
+				payload, _ := json.Marshal(object{"choices": []object{{"message": object{"content": content}}}})
+				w.Write(payload)
+			}
+			// Fase verifikasi: model diminta menjalankan verifikasi.
+			if strings.Contains(last, "FASE VERIFIKASI") {
+				replyTool("run_code", "python\nprint(6 * 7)")
+				return
+			}
+			// Putaran ringkasan akhir (jalan bila verifikasi dilewati).
+			if strings.Contains(last, "BATAS PUTARAN TOOL") {
+				replyText("Ringkasan: menulis app.py dan app2.py, belum sempat verifikasi.")
+				return
+			}
+			switch calls {
+			case 1:
+				replyTool("write_file", "app.py\nprint(\"hi\")")
+			case 2:
+				replyTool("write_file", "app2.py\nprint(\"x\")")
+			case 3:
+				// Batas habis selagi model masih ingin memakai tool.
+				replyTool("current_time", "")
+			default:
+				// Sesudah hasil verifikasi: jawaban akhir teks saja.
+				replyText("Selesai, kode sudah dijalankan dan hasilnya 42.")
+			}
+		default:
+			http.NotFound(w, r)
+		}
+	}
+	f := setup(t, handler)
+	f.api("POST", "/api/settings", object{"settings": object{"maxToolRounds": 2}, "seats": []object{{"code": "M01", "model": "toolbot"}}}, 200)
+	f.api("POST", "/api/message", object{"text": "@M01 tulis dan uji program"}, 202)
+	msgs := f.finish(2)
+	reply := msgs[1]
+	text, _ := reply["text"].(string)
+	tools, _ := reply["toolsUsed"].([]any)
+	verified := false
+	for _, tool := range tools {
+		if tool == "run_code" {
+			verified = true
+		}
+	}
+	if !verified {
+		t.Fatalf("verifikasi harus jalan sesudah batas habis (jalur native): toolsUsed = %v, teks = %q, panggilan gateway = %d", tools, text, calls)
+	}
+	if !strings.Contains(text, "42") {
+		t.Fatalf("hasil verifikasi harus sampai ke balasan: teks = %q", text)
+	}
+	if strings.Contains(text, "belum terbukti jalan") {
+		t.Fatalf("balasan terverifikasi tidak boleh membawa catatan belum-terverifikasi: teks = %q", text)
+	}
+	if calls != 5 {
+		t.Fatalf("panggilan gateway = %d, mau 5", calls)
+	}
+}
+
+// Tes regresi: jalur native, model menjawab teks (tanpa tool) tepat
+// saat batas habis — cabang tanpa-tool-call juga harus menjalankan
+// fase verifikasi, bukan menutup balasan dengan catatan saja.
+func TestNativeVerifiesAfterRoundLimitTextReply(t *testing.T) {
+	calls := 0
+	handler := func(w http.ResponseWriter, r *http.Request) {
+		switch r.Method + " " + r.URL.Path {
+		case "GET /v1/models":
+			io.WriteString(w, `{"data":[{"id":"toolbot"}]}`)
+		case "POST /v1/chat/completions":
+			var body struct {
+				Model    string
+				Messages []struct {
+					Role    string
+					Content string
+				}
+			}
+			json.NewDecoder(r.Body).Decode(&body)
+			calls++
+			last := ""
+			if len(body.Messages) > 0 {
+				last = body.Messages[len(body.Messages)-1].Content
+			}
+			replyTool := func(name, arg string) {
+				args, _ := json.Marshal(object{"arg": arg})
+				payload, _ := json.Marshal(object{"choices": []object{{"message": object{"content": "", "tool_calls": []object{{"id": "call_1", "type": "function", "function": object{"name": name, "arguments": string(args)}}}}}}})
+				w.Write(payload)
+			}
+			replyText := func(content string) {
+				payload, _ := json.Marshal(object{"choices": []object{{"message": object{"content": content}}}})
+				w.Write(payload)
+			}
+			if strings.Contains(last, "FASE VERIFIKASI") {
+				replyTool("run_code", "python\nprint(6 * 7)")
+				return
+			}
+			if strings.Contains(last, "BATAS PUTARAN TOOL") {
+				replyText("Ringkasan: menulis app.py dan app2.py, belum sempat verifikasi.")
+				return
+			}
+			switch calls {
+			case 1:
+				replyTool("write_file", "app.py\nprint(\"hi\")")
+			case 2:
+				replyTool("write_file", "app2.py\nprint(\"x\")")
+			case 3:
+				// Batas habis selagi model menjawab teks tanpa tool.
+				replyText("Kode sudah ditulis, tinggal dijalankan.")
+			default:
+				replyText("Selesai, kode sudah dijalankan dan hasilnya 42.")
+			}
+		default:
+			http.NotFound(w, r)
+		}
+	}
+	f := setup(t, handler)
+	f.api("POST", "/api/settings", object{"settings": object{"maxToolRounds": 2}, "seats": []object{{"code": "M01", "model": "toolbot"}}}, 200)
+	f.api("POST", "/api/message", object{"text": "@M01 tulis dan uji program"}, 202)
+	msgs := f.finish(2)
+	reply := msgs[1]
+	text, _ := reply["text"].(string)
+	tools, _ := reply["toolsUsed"].([]any)
+	verified := false
+	for _, tool := range tools {
+		if tool == "run_code" {
+			verified = true
+		}
+	}
+	if !verified {
+		t.Fatalf("verifikasi harus jalan sesudah batas habis (jalur native, balasan teks): toolsUsed = %v, teks = %q, panggilan gateway = %d", tools, text, calls)
+	}
+	if !strings.Contains(text, "42") {
+		t.Fatalf("hasil verifikasi harus sampai ke balasan: teks = %q", text)
+	}
+	if strings.Contains(text, "belum terbukti jalan") {
+		t.Fatalf("balasan terverifikasi tidak boleh membawa catatan belum-terverifikasi: teks = %q", text)
+	}
+	if calls != 5 {
+		t.Fatalf("panggilan gateway = %d, mau 5", calls)
 	}
 }
