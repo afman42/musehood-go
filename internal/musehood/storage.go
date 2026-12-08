@@ -29,7 +29,14 @@ func (s jsonStore) save(d data) error {
 }
 
 // openStore memilih backend penyimpanan untuk direktori data.
+// Sebelum backend dibuka, direktori dikunci (lihat storage_lock.go):
+// proses lain yang memakai direktori yang sama langsung gagal dengan
+// pesan jelas. Bila backend gagal dibuka, kunci dilepas lagi.
 func openStore(dir string) (dataStore, error) {
+	lock, err := acquireDataDirLock(dir)
+	if err != nil {
+		return nil, err
+	}
 	choice := strings.ToLower(strings.TrimSpace(os.Getenv("MUSEHOOD_STORAGE")))
 	useSQLite := false
 	switch choice {
@@ -43,7 +50,12 @@ func openStore(dir string) (dataStore, error) {
 		}
 	}
 	if useSQLite {
-		return openSQLiteStore(dir)
+		store, err := openSQLiteStore(dir)
+		if err != nil {
+			lock.Release()
+			return nil, err
+		}
+		return store, nil
 	}
 	return jsonStore{dir: dir}, nil
 }
