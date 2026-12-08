@@ -13,6 +13,7 @@ import (
 	"os"
 	"path/filepath"
 	"strings"
+	"time"
 )
 
 type dataStore interface {
@@ -69,6 +70,7 @@ func (a *App) persistLocked(d data) error {
 	// fungsi ini, jadi hook di sini mencakup pesan, job, settings,
 	// dan tool sekaligus.
 	a.broadcastEvent("state", d.ActiveRoomID)
+	start := time.Now()
 	var err error
 	if a.store != nil {
 		err = a.store.save(d)
@@ -78,6 +80,10 @@ func (a *App) persistLocked(d data) error {
 	if err == nil {
 		// Saklar log proses mengikuti pengaturan yang baru tersimpan.
 		a.events.enabled.Store(d.Settings.eventLogOn())
+		// Ukur simpan (ukuran blob + durasi) dan majukan nomor urut
+		// (lihat save_seq.go). Kegagalan pencatatan tidak
+		// menggagalkan simpan yang sudah berhasil.
+		recordSave(a.dir, a.store, time.Since(start))
 	}
 	return err
 }
