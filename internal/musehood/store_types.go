@@ -656,7 +656,7 @@ type data struct {
 	// WorkerToken adalah token acak untuk endpoint antrean pekerja Muse
 	// saat PIN aktif. Tidak pernah dikirim ke klien lewat API/state.
 	WorkerToken string `json:"workerToken,omitempty"`
-	// ToolLog adalah log audit pemakaian tool oleh kursi (maks 500 entri).
+	// ToolLog adalah log audit pemakaian tool oleh kursi (maks 5000 entri).
 	ToolLog []toolLogEntry `json:"toolLog,omitempty"`
 	// DailyUsage adalah pemakaian token+biaya per tanggal ("2006-01-02")
 	// per kode kursi (fitur 5 budget harian).
