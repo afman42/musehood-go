@@ -167,7 +167,11 @@ if [ -f "$HOST_ARC" ]; then
     TMPD="$(mktemp -d)"
     case "$HOST_ARC" in
         *.zip)    unzip -q "$HOST_ARC" -d "$TMPD" ;;
-        *.tar.gz) tar -xzf "$HOST_ARC" -C "$TMPD" ;;
+        # --no-same-owner: arsip menyimpan uid/gid pemilik build
+        # (root:nogroup); di VM ini chown ke gid itu ditolak
+        # ("Operation not permitted") sehingga ekstrak gagal walau
+        # arsipnya sehat. Pemilik file tidak relevan untuk uji jalan.
+        *.tar.gz) tar --no-same-owner -xzf "$HOST_ARC" -C "$TMPD" ;;
     esac
     HOST_BIN="$TMPD/musehood-go"
     [ -f "$HOST_BIN" ] || HOST_BIN="$TMPD/musehood-go.exe"
