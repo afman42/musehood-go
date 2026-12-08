@@ -138,7 +138,7 @@ VPS tetap jadi jalur utama, atau tunnel cukup bila URL-nya stabil?
 | 15 | Harness Book 1 & 2 (prompt, budget, verifikasi) | 30 Nov 2026 | `fcdf0e2` (18:31), `72e8723` (19:05) | Opsi Book 1 disetujui Arman 30 Nov 2026; aturan diabadikan di `AGENTS.md` ("Institusi harness") | berlaku; diperbaiki `5a851cd` (7 Des 2026, samakan satuan ke rune + lindungi ringkasan ruang) dan `ff3989e` (7 Des 2026, verifikasi tetap jalan walau batas ronde habis) |
 | 16 | Ronde fitur pilihan Arman 4 Des 2026 | 4 Des 2026 | `bb52c96` (#10 proxy tepercaya), `21fa1b4` (#11 kurangi Sleep di tes), `395f342` (#9 ekspor PDF + per topik), `bafcb71` (#3 kesehatan per model), `a31b466` (#1 Panel Git tuntas) | Arman memilih nomor 10, 11, 9, 3, 1 dari daftar ide fitur (`docs/features-round-2026-12-04.md`) | berlaku |
 | 17 | Ronde fitur pilihan Arman 7 Des 2026 | 7 Des 2026 | `1bf3b01` (#8 log viewer), `c75ce47` (#24 notifikasi desktop), `e4b8cd5` + `d06897e` (#33 pendalaman RAG), `f2a657b` (#39 touch target ≥28px), `13fb034` (#34 panel Debug) | Arman memilih #8, #24, #33, #39, #34 dari daftar 39 item (`docs/features-8-24-33-39-34-2026-12-07.md`); rilis v1.12.24 | berlaku |
-| 18 | Perbaikan deep-dive + v1.12.25 | 7–8 Des 2026 | `664ab9b`, `5a851cd`, `17f0978`, `5a67c16`, `9c11f50`, `ae5aaf4`, `aaa43e5` (7 Des 2026); `ff3989e`, `8939e2f`, `2ea9c64`, `860b79b`, `28de06a`, `032ba12`, `3729709` (8 Des 2026) | 8 perbaikan deep-dive + 3 perbaikan rendah; rencana di luar repo (`~/workspace/musehood-go-fixes-2026-12-08/plan.md`) | berlaku; v1.12.25 adalah HEAD saat dokumen ini ditulis |
+| 18 | Perbaikan deep-dive + v1.12.25 | 7–8 Des 2026 | `664ab9b`, `5a851cd`, `17f0978`, `5a67c16`, `9c11f50`, `ae5aaf4`, `aaa43e5` (7 Des 2026); `ff3989e`, `8939e2f`, `2ea9c64`, `860b79b`, `28de06a`, `032ba12`, `3729709` (8 Des 2026) | 8 perbaikan deep-dive + 3 perbaikan rendah; rencana di luar repo (`~/workspace/musehood-go-fixes-2026-12-08/plan.md`) | berlaku; v1.12.26 (9 perbaikan + 1 integration fix, `302ca79`, `4e175d8`, `c14c460`, `ce6d653`, `5d20721`, `781a299`, `ebfabc3`, `6f9ae2e`, `cb9ceb0`, `f57b780`) dirilis 8 Des 2026 |
 
 ## 3. Keputusan yang digantikan
 
@@ -195,10 +195,10 @@ hanya di dokumen luar repo dan memori percakapan.
 |---|---|---|
 | 1 | Sisa daftar 39 item (7 Des 2026): dashboard biaya, memori kursi bisa dicari, rantai kursi visual, Telegram Mini App, Musehood server MCP, mode rapat terjadwal, dan sisanya | `[planned, not started]` — belum dipilih Arman |
 | 2 | Usulan first-principles #2 (`docs/first-principles.md`): tambah `/usr/local/bin` ke PATH mode fallback sandbox | `[planned, not started]` — tercatat "Belum dilakukan." |
-| 3 | Celah verifikasi jalur native: di batas putaran, jalur native langsung ke ringkasan tanpa dorongan verifikasi; perlu restrukturisasi cabang batas | `[planned, not started]` — dicatat di `docs/release-v1.12.25-2026-12-08.md` |
+| 3 | Celah verifikasi jalur native: di batas putaran, jalur native langsung ke ringkasan tanpa dorongan verifikasi; perlu restrukturisasi cabang batas | `[done]` — diperbaiki di v1.12.26 (`302ca79`, "Jalankan fase verifikasi di jalur native walau batas putaran habis") |
 | 4 | Lomba `refresh()` di panel Git: bisa menampilkan status proyek yang salah; sudah ada sebelumnya, minor | `[planned, not started]` — tidak diperbaiki di v1.12.25 |
 | 5 | Penerimaan live Telegram: apakah jembatan Telegram sudah diuji live sampai tuntas oleh Arman | `[open, unconfirmed]` |
-| 6 | Rilis berikutnya: v1.12.25 live; belum ada daftar fitur untuk v1.12.26 | `[planned, not started]` |
+| 6 | Rilis berikutnya: v1.12.26 dirilis 8 Des 2026 — sembilan perbaikan + 1 integration fix | `[done]` |
 
 ## 7. Angka tanpa alasan (catatan)
 

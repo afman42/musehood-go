@@ -363,6 +363,23 @@ Rilis v1.12.8 merangkum pekerjaan sesudah v1.12.7: tindak lanjut review 1 Des 20
 - **Perbaikan lampiran PIN**: unggahan file/gambar lewat XHR kini memasang header `X-Page-Session`; sebelumnya lampiran ditolak 401 "PIN diperlukan" walau chat biasa jalan.
 - **Launch-checks 1 Des 2026** (lihat `docs/launch-checks.md`): batas belanja harian per provider, TOTP faktor kedua di atas PIN, endpoint publik `GET /healthz`, backup otomatis harian ke `backups/`, heading Markdown semantik `<h1>`–`<h6>`.
 
+### v1.12.26 (8 Des 2026)
+
+Sembilan perbaikan dari laporan `/reframe` 8 Des 2026, atas
+pilihan Arman ("semuanya"; catatan rilis di
+`docs/release-v1.12.26-2026-12-08.md`): **verifikasi jalur
+native di batas putaran** — celah yang ditunda di v1.12.25 kini
+ditutup; **kontrak antrean file + nomor urut SSE** — balasan
+antrean dipakai sekali, dead-letter, nomor urut monotonik;
+**kunci DATA_DIR** — satu proses saja yang menulis; **rotasi
+token pekerja + audit ambient authority** — token bisa diputar
+dari Pengaturan; **ukur blob state + nomor urut simpan**;
+**arsip ToolLog sebelum FIFO memotong**; **token streaming
+dicatat + biaya tes kesehatan dipisah** — `/biaya` bukan lagi
+batas bawah; **produk satu pemilik di docs**; **`docs/
+decisions.md`** — catatan keputusan besar. Dashboard biaya
+tidak termasuk (dikecualikan Arman secara eksplisit).
+
 ### v1.12.25 (8 Des 2026)
 
 Tiga perbaikan temuan rendah dari deep-dive 7 Des 2026, atas
@@ -452,7 +469,7 @@ Rilis dokumentasi dan operasi; tidak ada perubahan kode dari v1.12.14. Dokumenta
 
 ### v1.12.14 (1 Des 2026)
 
-Menu bot Telegram bertambah sepuluh fitur. **Percakapan Baru** (`/baru`) membuat ruang bersih dan menjadikannya ruang aktif chat. **Riwayat** (`/riwayat`) mendaftar ruang menurut pesan terakhir; ketuk untuk melanjutkan. **Hentikan pekerjaan**: layar Status punya tombol ⏹ per pekerjaan yang berjalan, dan `/stop` menghentikan pekerjaan terbaru di ruang chat. **Persetujuan**: notifikasi persetujuan kini membawa tombol **Setujui/Tolak** yang diteruskan ke mekanisme persetujuan yang sama dengan web. **Lampiran**: foto dan file yang dikirim ke bot diunduh lewat `getFile` (maks 10 MB; ekstensi program seperti .exe/.bat/.sh ditolak) dan diteruskan sebagai lampiran ke kursi terpilih, lengkap dengan caption. **Mode Senyap** (`/senyap`) menyalakan/mematikan notifikasi per jenis (selesai, error, persetujuan) per chat. **Biaya** (`/biaya`) menampilkan token dan estimasi biaya per kursi hari ini (panggilan streaming tidak mencatat token, jadi angka ini batas bawah). **Jadwal** (`/jadwal`) mendaftar tugas terjadwal bawaan dengan tombol jalankan sekarang. **Skill** (`/skill`) mendaftar skill terpasang. **Git** (`/git`) menampilkan proyek, file berubah, dan commit terakhir — baca-saja, tanpa stage/commit dari Telegram.
+Menu bot Telegram bertambah sepuluh fitur. **Percakapan Baru** (`/baru`) membuat ruang bersih dan menjadikannya ruang aktif chat. **Riwayat** (`/riwayat`) mendaftar ruang menurut pesan terakhir; ketuk untuk melanjutkan. **Hentikan pekerjaan**: layar Status punya tombol ⏹ per pekerjaan yang berjalan, dan `/stop` menghentikan pekerjaan terbaru di ruang chat. **Persetujuan**: notifikasi persetujuan kini membawa tombol **Setujui/Tolak** yang diteruskan ke mekanisme persetujuan yang sama dengan web. **Lampiran**: foto dan file yang dikirim ke bot diunduh lewat `getFile` (maks 10 MB; ekstensi program seperti .exe/.bat/.sh ditolak) dan diteruskan sebagai lampiran ke kursi terpilih, lengkap dengan caption. **Mode Senyap** (`/senyap`) menyalakan/mematikan notifikasi per jenis (selesai, error, persetujuan) per chat. **Biaya** (`/biaya`) menampilkan token dan estimasi biaya per kursi hari ini (sebelum v1.12.26, panggilan streaming tidak mencatat token, jadi angka ini batas bawah; kini streaming juga dicatat). **Jadwal** (`/jadwal`) mendaftar tugas terjadwal bawaan dengan tombol jalankan sekarang. **Skill** (`/skill`) mendaftar skill terpasang. **Git** (`/git`) menampilkan proyek, file berubah, dan commit terakhir — baca-saja, tanpa stage/commit dari Telegram.
 
 ### v1.12.13 (1 Des 2026)
 

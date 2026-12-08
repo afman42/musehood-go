@@ -20,6 +20,10 @@ Pemeriksaan 30 Nov 2026 (skill launch-tips: 25 item di balik halaman, disesuaika
 - **Monitoring eksternal**: endpoint publik `GET /healthz` (hanya `{status, version}`, tanpa PIN) siap di-ping layanan uptime mana pun; pilihan layanannya tetap di Arman. Watchdog lokal tetap berjalan (kini pemeriksaan tiap 5 menit — lihat catatan 2 Des di bawah).
 - **Backup terjadwal**: otomatis harian ke folder `backups/` di samping data (isi sama dengan `GET /api/backup`, rahasia dikosongkan), 7 berkas terakhir dipertahankan; saklar di Pengaturan → Cadangan (`autoBackupEnabled`, bawaan aktif). Uji restore berkala tetap manual.
 
+## Diperbarui 8 Des 2026 (9 perbaikan + rilis v1.12.26)
+
+- **Rilis v1.12.26** (8 Des 2026): sembilan perbaikan dari laporan `/reframe` — verifikasi jalur native di batas putaran (celah yang ditunda di v1.12.25 kini ditutup), kontrak antrean file + nomor urut SSE, kunci DATA_DIR, rotasi token pekerja + audit ambient authority, ukur blob state + nomor urut simpan, arsip ToolLog sebelum FIFO memotong, token streaming dicatat + biaya tes kesehatan dipisah, produk satu pemilik di docs, dan `docs/decisions.md`. Catatan rilis di `docs/release-v1.12.26-2026-12-08.md`. Suite backend hijau; frontend tidak berubah di rilis ini. Yang ditunda: lomba refresh panel Git.
+
 ## Diperbarui 8 Des 2026 (3 perbaikan temuan rendah + rilis v1.12.25)
 
 - **Rilis v1.12.25** (8 Des 2026): tiga perbaikan temuan rendah dari deep-dive 7 Des 2026 — fase verifikasi jalan walau batas 12 putaran tool habis (sebelumnya kode terkirim tanpa verifikasi justru pada tugas tersulit), komentar retensi ToolLog diluruskan 500 → 5.000 entri, dan Panel Git tidak lagi `git init` diam-diam saat dibuka (repo hanya dari tombol Inisialisasi Git dengan konfirmasi; endpoint baca/tulis menjawab `hasGit:false` atau menolak dengan pesan jelas). Catatan rilis di `docs/release-v1.12.25-2026-12-08.md`. Suite backend hijau (2 paket ok, 464 dtk); frontend check 0 error, unit 156, component 65; E2E Panel Git 12 PASS. Yang ditunda: dorongan verifikasi di putaran batas jalur native, dan lomba refresh panel Git.

@@ -62,8 +62,8 @@ func TestTelegramCostShowsHealthSeparately(t *testing.T) {
 	f.app.mu.Lock()
 	f.app.data.DailyUsage = map[string]map[string]*dailyUsage{
 		dailyUsageKey(): {
-			"M01":                 {TokensIn: 1000, TokensOut: 500, CostUSD: 0.0123},
-			healthUsageSeatCode:   {TokensIn: 100, TokensOut: 20, CostUSD: 0.0004},
+			"M01":               {TokensIn: 1000, TokensOut: 500, CostUSD: 0.0123},
+			healthUsageSeatCode: {TokensIn: 100, TokensOut: 20, CostUSD: 0.0004},
 		},
 	}
 	f.app.mu.Unlock()

@@ -5,9 +5,10 @@ import "fmt"
 // Batas belanja provider (launch-checks): tiap provider terdaftar bisa
 // diberi batas biaya harian (DailyLimitUSD). Biaya dihitung dari token
 // yang tercatat pada panggilan sukses memakai harga token provider.
-// Batas 0 berarti tanpa batas. Panggilan streaming tidak mencatat token
-// (recordStat menerima 0,0 pada jalur stream), jadi biayanya tidak ikut
-// terhitung — batas ini penjaga kasar, bukan meteran persis.
+// Batas 0 berarti tanpa batas. Sejak v1.12.26, panggilan streaming
+// juga mencatat token (dulu `recordStat` menerima 0,0 pada jalur
+// stream), jadi biayanya ikut terhitung — batas ini tetap penjaga
+// kasar, bukan meteran persis.
 
 // providerForConfig mencari provider terdaftar yang cocok dengan cfg
 // gateway: nama/alias sama dengan cfg.ProviderName, atau BaseURL sama.

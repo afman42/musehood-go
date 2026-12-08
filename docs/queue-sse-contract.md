@@ -3,7 +3,7 @@
 Dokumen ini menulis perjanjian pengiriman antara server Musehood Go dan
 pekerja Muse eksternal (antrean berkas `queue/`), serta antara server dan
 klien SSE (`/api/events`). Tulis di sini agar perilaku saat gagal bisa
-diuji, bukan ditebak. Berlaku sejak v1.12.25 (item perbaikan 2).
+diuji, bukan ditebak. Berlaku sejak v1.12.26 (item perbaikan 2).
 
 ## 1. Antrean berkas: semantik at-least-once
 
