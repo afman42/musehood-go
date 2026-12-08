@@ -10,6 +10,8 @@ import (
 	"log/slog"
 	"net"
 	"net/http"
+	"os"
+	"path/filepath"
 	"strconv"
 	"strings"
 	"time"
@@ -95,6 +97,44 @@ func (a *App) clearPageSessions() {
 	a.pageMu.Lock()
 	a.pageSessions = map[string]time.Time{}
 	a.pageMu.Unlock()
+}
+
+// regenerateWorkerTokenLocked membuat token pekerja baru. Token lama
+// langsung tidak berlaku karena authorizeAPI membaca a.data.WorkerToken
+// tiap permintaan; worker-token.txt ditulis ulang agar skrip pekerja
+// Muse memakai token baru. Pemanggil wajib memegang a.mu.
+func (a *App) regenerateWorkerTokenLocked() (string, error) {
+	raw := make([]byte, 32)
+	if _, err := rand.Read(raw); err != nil {
+		return "", err
+	}
+	token := hex.EncodeToString(raw)
+	previous := a.data.WorkerToken
+	a.data.WorkerToken = token
+	if err := a.saveLocked(); err != nil {
+		a.data.WorkerToken = previous
+		return "", err
+	}
+	if err := a.writeWorkerTokenFileLocked(token); err != nil {
+		a.data.WorkerToken = previous
+		if rerr := a.saveLocked(); rerr != nil {
+			return "", err
+		}
+		return "", err
+	}
+	// Token baru ikut disamarkan bila muncul di keluaran tool/log.
+	a.rememberKeyLocked(token)
+	return token, nil
+}
+
+// writeWorkerTokenFileLocked menulis token pekerja ke worker-token.txt
+// (0600) di direktori data. Pemanggil wajib memegang a.mu.
+func (a *App) writeWorkerTokenFileLocked(token string) error {
+	tokenFile := filepath.Join(a.dir, "worker-token.txt")
+	if err := os.WriteFile(tokenFile, []byte(token+"\n"), 0600); err != nil {
+		return err
+	}
+	return os.Chmod(tokenFile, 0600)
 }
 
 func hashPIN(pin string) (string, error) {

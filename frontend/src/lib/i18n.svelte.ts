@@ -86,6 +86,8 @@ const dict: Record<string, Record<Locale, string>> = {
   telegramChatId: { id: 'ID chat Telegram', en: 'Telegram chat ID' },
   externalToken: { id: 'Token API eksternal', en: 'External API token' },
   externalTokenHint: { id: 'Untuk POST /api/external/message dengan header Authorization: Bearer. Token ditampilkan sekali saat dibuat.', en: 'For POST /api/external/message with an Authorization: Bearer header. The token is shown once when generated.' },
+  workerToken: { id: 'Token pekerja', en: 'Worker token' },
+  workerTokenHint: { id: 'Untuk antrean pekerja Muse (header X-Worker-Token). Token ditampilkan sekali saat dibuat; token lama langsung tidak berlaku dan worker-token.txt diperbarui.', en: 'For the Muse worker queue (X-Worker-Token header). The token is shown once when generated; the old token stops working immediately and worker-token.txt is updated.' },
   regenerateToken: { id: 'Buat token baru', en: 'Generate new token' },
   checkUpdate: { id: 'Cek pembaruan', en: 'Check for updates' },
   applyUpdate: { id: 'Terapkan pembaruan', en: 'Apply update' },

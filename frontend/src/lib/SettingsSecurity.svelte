@@ -13,6 +13,7 @@
   let totpPin = $state('');
   let busy = $state(false);
   let externalToken = $state('');
+  let workerToken = $state('');
   let updateInfo = $state<{ current: string; latest: string; updateAvailable: boolean } | undefined>(undefined);
   let updateBusy = $state(false);
 
@@ -21,6 +22,14 @@
       const out = await api<{ token: string }>('/api/external-token/regenerate', {});
       externalToken = out.token;
       notify('Token API eksternal dibuat. Salin sekarang — hanya ditampilkan sekali.');
+    } catch (error) { notify(errorText(error), true); }
+  }
+
+  async function regenerateWorkerToken() {
+    try {
+      const out = await api<{ token: string }>('/api/worker-token/regenerate', {});
+      workerToken = out.token;
+      notify('Token pekerja dibuat. Salin sekarang — hanya ditampilkan sekali. Token lama langsung tidak berlaku; pekerja harus memakai token baru dari worker-token.txt.');
     } catch (error) { notify(errorText(error), true); }
   }
 
@@ -152,6 +161,12 @@
     <button class="secondary-button" type="button" onclick={regenerateToken}>{t('regenerateToken')}</button>
   </div>
   {#if externalToken}<p class="hint"><code>{externalToken}</code></p>{/if}
+  <h4>{t('workerToken')}</h4>
+  <p class="hint">{t('workerTokenHint')}</p>
+  <div class="settings-actions">
+    <button class="secondary-button" type="button" onclick={regenerateWorkerToken}>{t('regenerateToken')}</button>
+  </div>
+  {#if workerToken}<p class="hint"><code>{workerToken}</code></p>{/if}
   <h4>{t('checkUpdate')}</h4>
   {#if updateInfo}
     <p class="hint">{t('currentVersion')}: {updateInfo.current} — {updateInfo.updateAvailable ? `${t('updateAvailable')}: ${updateInfo.latest}` : t('upToDate')}</p>

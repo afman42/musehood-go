@@ -25,7 +25,7 @@ func (a *App) api(w http.ResponseWriter, r *http.Request) (int, json.RawMessage,
 			return 0, nil, problem(405, "Metode tidak diizinkan untuk endpoint ini.")
 		}
 		want = r.Method
-	case "/api/settings", "/api/message", "/api/test-connection", "/api/test-model", "/api/clear", "/api/upload-avatar", "/api/upload-image", "/api/upload-file", "/api/seats", "/api/login", "/api/logout", "/api/lock", "/api/pin", "/api/totp/setup", "/api/totp/enable", "/api/totp/disable", "/api/skills/install", "/api/update/apply", "/api/external-token/regenerate", "/api/external/message", "/api/review", "/api/commit-workflow", "/api/git/stage", "/api/git/commit", "/api/git/push", "/api/git/init", "/api/debug/launch", "/api/debug/breakpoint", "/api/debug/breakpoint/remove", "/api/debug/breakpoint/toggle", "/api/debug/step", "/api/debug/evaluate", "/api/debug/watch", "/api/debug/watch/remove", "/api/debug/stop":
+	case "/api/settings", "/api/message", "/api/test-connection", "/api/test-model", "/api/clear", "/api/upload-avatar", "/api/upload-image", "/api/upload-file", "/api/seats", "/api/login", "/api/logout", "/api/lock", "/api/pin", "/api/totp/setup", "/api/totp/enable", "/api/totp/disable", "/api/skills/install", "/api/update/apply", "/api/external-token/regenerate", "/api/worker-token/regenerate", "/api/external/message", "/api/review", "/api/commit-workflow", "/api/git/stage", "/api/git/commit", "/api/git/push", "/api/git/init", "/api/debug/launch", "/api/debug/breakpoint", "/api/debug/breakpoint/remove", "/api/debug/breakpoint/toggle", "/api/debug/step", "/api/debug/evaluate", "/api/debug/watch", "/api/debug/watch/remove", "/api/debug/stop":
 		want = http.MethodPost
 	default:
 		if strings.HasPrefix(path, "/api/queue/muse/") && !strings.Contains(strings.TrimPrefix(path, "/api/queue/muse/"), "/") {
@@ -143,6 +143,18 @@ func (a *App) api(w http.ResponseWriter, r *http.Request) (int, json.RawMessage,
 			}
 			return map[string]any{"token": token}, nil
 		})
+	case "/api/worker-token/regenerate":
+		// mustJSON, bukan respondLocked: token baru didaftarkan sebagai
+		// rahasia redaksi di regenerateWorkerTokenLocked agar tidak bocor
+		// lewat keluaran lain, tapi respons ini harus menampilkan token
+		// sekali — jsonLocked akan menyamarkannya.
+		a.mu.Lock()
+		token, err := a.regenerateWorkerTokenLocked()
+		a.mu.Unlock()
+		if err != nil {
+			return 0, nil, err
+		}
+		return 200, mustJSON(map[string]any{"token": token}), nil
 	case "/api/external/message":
 		return a.externalMessage(w, r)
 	case "/api/update/check":
