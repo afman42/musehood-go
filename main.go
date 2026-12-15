@@ -42,19 +42,10 @@ func parseConfig(args []string, getenv func(string) string) (config, error) {
 		}
 		return fallback
 	}
-	defaultPort := 3001
-	if raw := getenv("PORT"); raw != "" {
-		number, err := strconv.Atoi(raw)
-		if err != nil || number < 1 || number > 65535 {
-			return config{}, errors.New("PORT harus berupa angka 1–65535")
-		}
-		defaultPort = number
-	}
-
 	flags := flag.NewFlagSet("musehood-go", flag.ContinueOnError)
 	flags.SetOutput(os.Stderr)
 	host := flags.String("host", envOr("HOST", "127.0.0.1"), "host untuk mendengarkan (kosongkan untuk semua antarmuka)")
-	port := flags.Int("port", defaultPort, "port untuk mendengarkan")
+	port := flags.Int("port", 3001, "port untuk mendengarkan")
 	dataDir := flags.String("data-dir", getenv("DATA_DIR"), "direktori data runtime (bawaan: direktori kerja)")
 	trustedHosts := flags.String("trusted-hosts", getenv("TRUSTED_HOSTS"), "host tambahan yang dipercaya, dipisahkan koma (hostname, IP, *.domain, atau * untuk semua host; port diabaikan)")
 	trustedProxies := flags.String("trusted-proxies", getenv("TRUSTED_PROXIES"), "IP/CIDR proxy yang header X-Forwarded-For/Proto-nya dipercaya, dipisahkan koma (kosong = loopback saja)")
@@ -62,7 +53,18 @@ func parseConfig(args []string, getenv func(string) string) (config, error) {
 	if err := flags.Parse(args); err != nil {
 		return config{}, err
 	}
-	if *port < 1 || *port > 65535 {
+	portFromFlag := false
+	flags.Visit(func(f *flag.Flag) { portFromFlag = portFromFlag || f.Name == "port" })
+	if !portFromFlag && !*showVersion {
+		if raw := getenv("PORT"); raw != "" {
+			number, err := strconv.Atoi(raw)
+			if err != nil || number < 1 || number > 65535 {
+				return config{}, errors.New("PORT harus berupa angka 1–65535")
+			}
+			*port = number
+		}
+	}
+	if portFromFlag && (*port < 1 || *port > 65535) {
 		return config{}, errors.New("port harus berupa angka 1–65535")
 	}
 	return config{
