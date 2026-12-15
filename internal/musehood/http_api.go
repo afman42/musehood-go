@@ -437,20 +437,48 @@ func (a *App) api(w http.ResponseWriter, r *http.Request) (int, json.RawMessage,
 		})
 	case "/api/message":
 		var body struct {
-			Text       string      `json:"text"`
-			ReplyTo    string      `json:"replyTo"`
-			ImageURL   string      `json:"imageUrl"`
-			Attachment *attachment `json:"attachment"`
-			RoomID     string      `json:"roomId"`
+			SubmissionID string      `json:"submissionId"`
+			Text         string      `json:"text"`
+			ReplyTo      string      `json:"replyTo"`
+			ImageURL     string      `json:"imageUrl"`
+			Attachment   *attachment `json:"attachment"`
+			RoomID       string      `json:"roomId"`
 		}
 		if err := readObject(w, r, &body); err != nil {
 			return 0, nil, err
+		}
+		// Periksa sebelum perluasan agar kiriman ulang juga tidak mengulang !cmd.
+		if id := body.SubmissionID; id != "" {
+			if len(id) > 128 {
+				return 0, nil, problem(400, "ID kiriman terlalu panjang.")
+			}
+			a.mu.Lock()
+			for _, j := range a.data.Jobs {
+				if j.SubmissionID == id {
+					defer a.mu.Unlock()
+					return 202, a.jsonLocked(a.jobResponseLocked(j)), nil
+				}
+			}
+			if a.submitting[id] {
+				a.mu.Unlock()
+				return 0, nil, problem(503, "Server masih memproses kiriman ini.")
+			}
+			if a.submitting == nil {
+				a.submitting = make(map[string]bool)
+			}
+			a.submitting[id] = true
+			a.mu.Unlock()
+			defer func() {
+				a.mu.Lock()
+				delete(a.submitting, id)
+				a.mu.Unlock()
+			}()
 		}
 		// @file + !cmd ala opencode/pi diperluas sebelum masuk
 		// antrean (di luar kunci: !cmd menjalankan proses).
 		body.Text = a.expandOwnerMessage(r.Context(), body.Text)
 		return a.respondLocked(202, func() (any, error) {
-			j, err := a.submitLocked(body.Text, body.ReplyTo, body.ImageURL, body.Attachment, body.RoomID, false)
+			j, err := a.submitWithIDLocked(body.Text, body.ReplyTo, body.ImageURL, body.Attachment, body.RoomID, false, body.SubmissionID)
 			if err != nil {
 				return nil, err
 			}

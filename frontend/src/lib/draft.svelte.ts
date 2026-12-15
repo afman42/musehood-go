@@ -8,7 +8,13 @@
 import { loadDraft, saveDraft } from './draft';
 
 export class DraftSync {
-  text = $state('');
+  #text = $state('');
+  revision = 0;
+  get text() { return this.#text; }
+  set text(value: string) {
+    if (this.#text !== value) this.revision++;
+    this.#text = value;
+  }
   #roomId = '';
 
   // Dipanggil effect tiap ruang aktif atau teks berubah. Ruang baru:

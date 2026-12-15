@@ -86,6 +86,10 @@ func (a *App) routeLocked(text string, r *room) (string, []step) {
 	return "chat", mentioned
 }
 func (a *App) submitLocked(text, replyTo, imageURL string, att *attachment, roomID string, progress bool) (*job, error) {
+	return a.submitWithIDLocked(text, replyTo, imageURL, att, roomID, progress, "")
+}
+
+func (a *App) submitWithIDLocked(text, replyTo, imageURL string, att *attachment, roomID string, progress bool, submissionID string) (*job, error) {
 	text = strings.TrimSpace(text)
 	if (text == "" && imageURL == "" && att == nil) || jsLength(text) > 20000 {
 		return nil, problem(400, "Pesan wajib berisi teks, gambar, atau lampiran, maksimal 20.000 karakter.")
@@ -127,7 +131,7 @@ func (a *App) submitLocked(text, replyTo, imageURL string, att *attachment, room
 	for i := range steps {
 		steps[i].Status = "pending"
 	}
-	j := &job{ID: uuid(), Prompt: text, Kind: kind, CreatedAt: now(), Status: "processing", Steps: steps, RoomID: r.ID, BranchID: r.activeBranch()}
+	j := &job{SubmissionID: submissionID, ID: uuid(), Prompt: text, Kind: kind, CreatedAt: now(), Status: "processing", Steps: steps, RoomID: r.ID, BranchID: r.activeBranch()}
 	previous := a.data.clone()
 	a.data.Jobs = append(a.data.Jobs, j)
 	a.data.Messages = append(a.data.Messages, &message{ID: uuid(), CreatedAt: now(), AuthorType: "owner", JobID: j.ID, Text: text, Status: "completed", ReplyTo: replyTo, ImageURL: imageURL, Attachment: att, RoomID: r.ID, BranchID: r.activeBranch()})

@@ -120,7 +120,9 @@ test('sendMessage memposting payload lengkap lalu refresh', async () => {
   await chat.sendMessage({ text: 'hai', replyTo: 'm1' });
   assert.equal(calls[0].url, '/api/message');
   assert.equal(calls[0].method, 'POST');
-  assert.deepEqual(calls[0].body, { text: 'hai', roomId: 'r2', replyTo: 'm1' });
+  const { submissionId, ...payload } = calls[0].body;
+  assert.ok(submissionId);
+  assert.deepEqual(payload, { text: 'hai', roomId: 'r2', replyTo: 'm1' });
   assert.equal(calls[1].url, '/api/state');
 });
 
@@ -226,6 +228,74 @@ test('sendMessage: refresh gagal sesudah POST sukses tidak melaporkan gagal', as
   // Pesan sudah terkirim (POST sukses); refresh yang gagal tidak boleh
   // membuat pemanggil mengira pengiriman gagal (risiko kirim ganda).
   await chat.sendMessage({ text: 'halo' });
+});
+
+function outboxFixture(t, items = []) {
+  stubFetch();
+  const old = globalThis.localStorage;
+  const store = new Map([['musehood-outbox', JSON.stringify(items)]]);
+  globalThis.localStorage = {
+    getItem: k => store.get(k), setItem: (k,v) => store.set(k,v), removeItem: k => store.delete(k),
+  };
+  t.after(() => { globalThis.localStorage = old; });
+  return () => JSON.parse(store.get('musehood-outbox') ?? '[]');
+}
+
+for (const offline of [true, false]) {
+  test(`antrean penuh saat ${offline ? 'luring' : 'koneksi putus'} menolak kiriman`, async t => {
+    outboxFixture(t);
+    localStorage.setItem = () => { throw new Error('penuh'); };
+    Object.defineProperty(navigator, 'onLine', { value: !offline, configurable: true });
+    t.after(() => { delete navigator.onLine; });
+    const chat = createChat({});
+    globalThis.fetch = async () => { throw new TypeError('putus'); };
+    await assert.rejects(chat.sendMessage({ text: 'jangan hilang' }), /antrean/i);
+    assert.equal(chat.notice, undefined);
+  });
+}
+
+for (const status of [429, 503, 422]) {
+  test(`antrean HTTP ${status} menjaga pesan dan membatasi percobaan`, async t => {
+    const read = outboxFixture(t, [{ text: 'pesan lama' }]);
+    const fallback = fetch;
+    const ids = [];
+    globalThis.fetch = async (url, init) => {
+      if (url !== '/api/message') return fallback(url, init);
+      ids.push(JSON.parse(init.body).submissionId);
+      return new Response(status === 503 ? 'down' : JSON.stringify({ error: 'ditolak' }), { status });
+    };
+    const chat = createChat({});
+    for (let i = 0; i < 6; i++) {
+      const stop = chat.startPolling();
+      await wait(10);
+      stop();
+      assert.equal(read()[0]?.text, 'pesan lama');
+    }
+    assert.equal(ids.length, status === 422 ? 1 : 3);
+    assert.ok(ids[0]);
+    assert.equal(new Set(ids).size, 1);
+    assert.ok(chat.notice?.error);
+    assert.match(chat.notice.text, /pesan lama/);
+  });
+}
+
+test('kirim langsung mengantrekan 503 dan memakai ID yang sama saat berhasil', async t => {
+  const read = outboxFixture(t);
+  const fallback = fetch;
+  const ids = [];
+  globalThis.fetch = async (url, init) => {
+    if (url !== '/api/message') return fallback(url, init);
+    ids.push(JSON.parse(init.body).submissionId);
+    return new Response('{}', { status: ids.length === 1 ? 503 : 202 });
+  };
+  const chat = createChat({});
+  await chat.sendMessage({ text: 'ulang' });
+  assert.ok(read()[0]?.submissionId);
+  const stop = chat.startPolling();
+  await wait(20);
+  stop();
+  assert.deepEqual(ids, [ids[0], ids[0]]);
+  assert.deepEqual(read(), []);
 });
 
 test('flushOutbox: pesan yang diantrekan di tengah flush tidak hilang', async () => {

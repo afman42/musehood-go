@@ -234,7 +234,7 @@ Selain fitur inti di atas, aplikasi punya lapisan pendalaman (semua dapat diatur
 - **Koreksi otomatis balasan**: bila diaktifkan (`settings.AutoReview` + `settings.ReviewerSeat`), balasan kursi ditinjau kursi peninjau sebelum tampil; teks asli tersimpan (`message.OriginalText`).
 - **Lampiran dokumen (RAG)**: unggah dokumen per ruang (multipart, maks 5 MB; PDF diekstrak via `pdftotext` bila tersedia), dipecah menjadi chunk 1200/200 karakter, dan 3 chunk paling relevan disisipkan ke prompt kursi. Tiap potongan berlabel `[nama-dokumen#nomor]` agar kursi bisa menyitasi sumbernya; balasan menyimpan sumber yang terverifikasi (sitasi tertulis yang cocok dengan potongan yang disisipkan, atau kutipan kata per kata) sebagai chip yang bisa diklik untuk melihat potongannya. API: `POST/GET/DELETE /api/rooms/{id}/documents`, `GET /api/rooms/{id}/documents/{docId}` (detail potongan), `GET /api/rooms/{id}/documents/search?q=` (potongan berskor).
 - **Ringkasan harian terjadwal**: ringkasan ruang dikirim tiap hari pada jam yang diatur (`DailySummaryEnabled/Time/Channel`, zona WIB) ke inbox aplikasi, webhook, atau Telegram.
-- **Offline PWA penuh**: service worker `musehood-v2` menyimpan snapshot `/api/state`; pesan yang ditulis saat offline masuk antrean lokal dan terkirim otomatis saat koneksi kembali.
+- **Antrean lokal**. Jika koneksi putus atau server menjawab 429 atau 5xx, browser menyimpan pesan lalu mencoba lagi hingga tiga kali dengan ID yang sama. Server mengenali ID selama pekerjaan asal masih tersimpan. Jika server menolak pesan dengan 4xx lain atau percobaan habis, aplikasi menampilkan kesalahan dan menghentikan percobaan. Pesan antrean yang gagal tetap ada di `localStorage`. Jika browser gagal menyimpan pesan, komposer mempertahankan teks dan lampiran. Respons terlambat tidak menghapus draf baru.
 - **Ekspor Markdown**: `GET /api/export?format=markdown` menghasilkan Markdown ber-frontmatter YAML yang siap dibuka di Notion/Obsidian.
 - **Rating balasan**: pemilik memberi 👍/👎 pada balasan kursi (`POST /api/message/{id}/rate`); statistik per kursi/model tampil di Pengaturan.
 
@@ -509,7 +509,7 @@ Perbaikan celah terbuka dari `docs/review-2026-12-01.md`, disetujui Arman 1 Des 
 
 ## PWA, tema, dan bahasa
 
-- **PWA**: aplikasi dapat di-install (manifest + ikon 192/512 + service worker `musehood-v2`). Service worker meng-cache shell aplikasi, menyimpan snapshot `/api/state` untuk mode offline, dan memakai network-first untuk `/api/` sehingga data selalu segar; pesan yang ditulis saat offline masuk antrean lokal dan terkirim saat koneksi kembali.
+- **PWA**: aplikasi dapat di-install (manifest + ikon 192/512 + service worker `musehood-v2`). Service worker meng-cache shell aplikasi, menyimpan snapshot `/api/state` untuk mode offline, dan memakai network-first untuk `/api/` sehingga data selalu segar; browser mencoba mengirim antrean lokal saat koneksi kembali.
 - **Tema**: Terang / Gelap / **Otomatis** (mengikuti sistem) dan ukuran font Kecil/Sedang/Besar — diatur di Pengaturan → Diskusi, tersimpan sebagai `settings.theme`/`settings.fontSize`.
 - **Bahasa antarmuka**: Indonesia / English untuk chrome utama (composer, baris ruang, pencarian, dialog jadwal, label pengaturan); balasan kursi tidak diterjemahkan. Pilihan tersimpan di browser.
 - **Aksesibilitas**: menghormati `prefers-reduced-motion` dan mengumumkan balasan kursi baru lewat region `aria-live` untuk pembaca layar.

@@ -1,24 +1,37 @@
-import { api, apiDelete, clearAppCaches, errorText, getPageSession, setPageSession } from './api';
+import { HttpError, api, apiDelete, clearAppCaches, errorText, getPageSession, setPageSession } from './api';
 import { NOTIFY_KEY, notificationsEnabled, showDesktopAlert } from './desktopNotify';
 import type { Attachment, Message, Notice, RolePreset, Room, RoomDocument, ScheduledMessage, SearchFilters, SearchResult, State } from './types';
 
 export const OUTBOX_KEY = 'musehood-outbox';
 
-type OutboxItem = { text: string; roomId?: string; replyTo?: string; imageUrl?: string; attachment?: Attachment };
+type OutboxItem = {
+  submissionId: string; attempts?: number; failure?: string;
+  text: string; roomId?: string; replyTo?: string; imageUrl?: string; attachment?: Attachment;
+};
+
+function newSubmissionId() {
+  return Array.from(crypto.getRandomValues(new Uint8Array(16)), n => n.toString(16).padStart(2, '0')).join('');
+}
+
+function temporary(error: unknown) {
+  return error instanceof TypeError || (error instanceof Error && error.name === 'TimeoutError') ||
+    (error instanceof HttpError && (error.status === 429 || error.status >= 500));
+}
 
 function loadOutbox(): OutboxItem[] {
   try {
     const raw = localStorage.getItem(OUTBOX_KEY);
     const parsed = raw ? JSON.parse(raw) : [];
-    return Array.isArray(parsed) ? parsed : [];
-  } catch { return []; }
+    if (!Array.isArray(parsed) || parsed.some(i => typeof i?.text !== 'string')) throw new Error();
+    return parsed;
+  } catch { throw new Error('Gagal membaca antrean lokal.'); }
 }
 
 function saveOutbox(items: OutboxItem[]) {
   try {
     if (items.length === 0) localStorage.removeItem(OUTBOX_KEY);
     else localStorage.setItem(OUTBOX_KEY, JSON.stringify(items));
-  } catch { /* penyimpanan tidak tersedia */ }
+  } catch { throw new Error('Gagal menyimpan antrean lokal. Periksa ruang penyimpanan browser.'); }
 }
 
 export { NOTIFY_KEY, notificationsEnabled } from './desktopNotify';
@@ -320,6 +333,7 @@ export function createChat(hooks: ChatHooks = {}) {
       window.addEventListener('online', onOnline);
       window.addEventListener('offline', onOffline);
     }
+    polling = true;
     void flushOutbox();
     let stopped = false;
     let pollTimer: ReturnType<typeof setTimeout>;
@@ -410,6 +424,8 @@ export function createChat(hooks: ChatHooks = {}) {
     void poll();
     return () => {
       stopped = true;
+      polling = false;
+      clearTimeout(retryTimer);
       sse?.close();
       clearTimeout(sseRefreshTimer);
       clearTimeout(pollTimer);
@@ -425,6 +441,7 @@ export function createChat(hooks: ChatHooks = {}) {
 
   async function sendMessage(payload: { text: string; replyTo?: string; imageUrl?: string; attachment?: Attachment }) {
     const item: OutboxItem = {
+      submissionId: newSubmissionId(),
       text: payload.text,
       ...(current?.activeRoomId ? { roomId: current.activeRoomId } : {}),
       ...(payload.replyTo ? { replyTo: payload.replyTo } : {}),
@@ -439,15 +456,11 @@ export function createChat(hooks: ChatHooks = {}) {
     try {
       await api('/api/message', item);
     } catch (error) {
-      // Kegagalan jaringan (fetch TypeError) → antre; error server (4xx/5xx
-      // dengan pesan) diteruskan ke pemanggil.
-      if (error instanceof TypeError) {
-        online = false;
-        saveOutbox([...loadOutbox(), item]);
-        notify('Koneksi terputus — pesan masuk antrean dan akan terkirim saat online kembali.');
-        return;
-      }
-      throw error;
+      if (!temporary(error)) throw error;
+      saveOutbox([...loadOutbox(), item]);
+      notify('Pesan masuk antrean lokal. Aplikasi akan mencoba lagi.');
+      scheduleRetry();
+      return;
     }
     // Pesan sudah terkirim; refresh yang gagal tidak boleh dilaporkan
     // sebagai kegagalan kirim (pemanggil bisa mengirim ulang → ganda).
@@ -455,32 +468,55 @@ export function createChat(hooks: ChatHooks = {}) {
     await refresh().catch(() => { /* dimuat ulang oleh polling */ });
   }
 
+  let polling = false;
+  let retryTimer: ReturnType<typeof setTimeout>;
+  function scheduleRetry() {
+    if (!polling || !online) return;
+    clearTimeout(retryTimer);
+    retryTimer = setTimeout(() => void flushOutbox(), 5000);
+  }
+
   let flushing = false;
   async function flushOutbox() {
     if (flushing || !online) return;
-    const items = loadOutbox();
-    if (items.length === 0) return;
     flushing = true;
     try {
-      const remaining: OutboxItem[] = [];
-      for (let i = 0; i < items.length; i++) {
-        try {
-          await api('/api/message', items[i]);
-        } catch (error) {
-          if (error instanceof TypeError) {
-            online = false;
-            remaining.push(...items.slice(i));
-            break;
-          }
-          // Error server untuk item ini: buang agar tidak menyumbat antrean.
-        }
+      const items = loadOutbox();
+      // Simpan ID antrean versi lama sebelum POST pertama.
+      if (items.some(i => !i.submissionId)) {
+        for (const i of items) i.submissionId ||= newSubmissionId();
+        saveOutbox(items);
       }
-      // Pesan yang diantrekan sendMessage di tengah flush berada di
-      // ekor daftar tersimpan sesudah `items`; pertahankan agar tidak
-      // tertimpa hasil flush ini.
-      const appended = loadOutbox().slice(items.length);
-      saveOutbox([...remaining, ...appended]);
-      if (remaining.length === 0) await refresh().catch(() => { /* dimuat ulang oleh polling */ });
+      let sent = false;
+      for (const item of items) {
+        if (!online) break;
+        if (item.failure) continue;
+        const { attempts = 0, failure, ...payload } = item;
+        let accepted = false;
+        try {
+          await api('/api/message', payload);
+          accepted = sent = true;
+        } catch (error) {
+          item.attempts = attempts + 1;
+          if (!temporary(error) || item.attempts >= 3) item.failure = errorText(error) || 'Gagal kirim';
+        }
+        // Pertahankan kiriman lain yang masuk selama menunggu respons.
+        const latest = loadOutbox();
+        const index = latest.findIndex(i => i.submissionId === item.submissionId);
+        if (index < 0) continue;
+        if (accepted) latest.splice(index, 1);
+        else latest[index] = item;
+        saveOutbox(latest);
+      }
+      const left = loadOutbox();
+      if (left.some(i => !i.failure)) scheduleRetry();
+      const failed = left.filter(i => i.failure);
+      if (failed.length) {
+        notify(failed.map(i => `Gagal mengirim “${i.text.slice(0, 60) || i.attachment?.name || 'gambar'}”. ${i.failure}`).join('\n'), true);
+      }
+      if (sent) await refresh().catch(() => { /* polling */ });
+    } catch (error) {
+      notify(errorText(error), true);
     } finally {
       flushing = false;
     }

@@ -481,14 +481,15 @@ type messageSource struct {
 }
 
 type job struct {
-	ID          string `json:"id"`
-	Prompt      string `json:"prompt"`
-	Kind        string `json:"kind"`
-	CreatedAt   string `json:"createdAt"`
-	CompletedAt string `json:"completedAt,omitempty"`
-	Status      string `json:"status"`
-	Index       int    `json:"index"`
-	Steps       []step `json:"steps"`
+	SubmissionID string `json:"submissionId,omitempty"`
+	ID           string `json:"id"`
+	Prompt       string `json:"prompt"`
+	Kind         string `json:"kind"`
+	CreatedAt    string `json:"createdAt"`
+	CompletedAt  string `json:"completedAt,omitempty"`
+	Status       string `json:"status"`
+	Index        int    `json:"index"`
+	Steps        []step `json:"steps"`
 	// RoomID adalah ruang tempat pekerjaan ini berjalan.
 	RoomID string `json:"roomId,omitempty"`
 	// BranchID adalah branch percakapan pekerjaan ini (fitur 14).

@@ -244,14 +244,17 @@
       replyToId: replyTo?.id,
     });
     if (plan.kind === 'ignore') return;
+    const roomId = current?.activeRoomId;
+    const revision = draft.revision;
     submitting = true;
     try {
       forceScroll = true;
       await chat.sendMessage(plan.payload);
-      await composer?.setText('');
-      replyTo = undefined;
-      uploads.pendingImage = '';
-      uploads.pendingFile = null;
+      if (roomId !== current?.activeRoomId) return;
+      if (replyTo?.id === plan.payload.replyTo) replyTo = undefined;
+      if (uploads.pendingImage === plan.payload.imageUrl) uploads.pendingImage = '';
+      if (uploads.pendingFile === plan.payload.attachment) uploads.pendingFile = null;
+      if (draft.revision === revision) await composer?.setText('');
     } catch (error) { chat.notify(errorText(error), true); }
     finally { submitting = false; composer?.focus(); }
   }
