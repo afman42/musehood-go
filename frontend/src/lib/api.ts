@@ -56,6 +56,14 @@ function authHeaders(extra?: Record<string, string>): Record<string, string> | u
 // XHR sendiri (uploads.svelte.ts) dengan timeout-nya sendiri.
 const API_TIMEOUT_MS = 60_000;
 
+export class HttpError extends Error {
+  readonly status: number;
+  constructor(status: number, message: string) {
+    super(message);
+    this.status = status;
+  }
+}
+
 export async function api<T = unknown>(route: string, body?: object | FormData): Promise<T> {
   const multipart = body instanceof FormData;
   const headers = body === undefined || multipart ? authHeaders() : authHeaders({ 'Content-Type': 'application/json' });
@@ -65,8 +73,11 @@ export async function api<T = unknown>(route: string, body?: object | FormData):
     : { method: 'POST', body: multipart ? body : JSON.stringify(body), headers, signal });
   let result;
   try { result = await response.json(); }
-  catch { throw new Error('Respons server tidak valid.'); }
-  if (!response.ok) throw new Error(result.error || `HTTP ${response.status}`);
+  catch {
+    if (!response.ok) throw new HttpError(response.status, `HTTP ${response.status}`);
+    throw new Error('Respons server tidak valid.');
+  }
+  if (!response.ok) throw new HttpError(response.status, result?.error || `HTTP ${response.status}`);
   // Respons login/pasang PIN membawa id sesi halaman baru.
   if (typeof result?.pageSession === 'string' && result.pageSession) {
     pageSession = result.pageSession;
