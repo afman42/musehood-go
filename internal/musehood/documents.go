@@ -225,7 +225,7 @@ func (a *App) deleteDocumentLocked(roomID, docID string) error {
 	for i, doc := range a.data.Documents {
 		if doc.ID == docID && doc.RoomID == roomID {
 			previous := a.data.Documents
-			a.data.Documents = append(a.data.Documents[:i], a.data.Documents[i+1:]...)
+			a.data.Documents = slices.Concat(previous[:i], previous[i+1:])
 			if err := a.saveLocked(); err != nil {
 				a.data.Documents = previous
 				return err
