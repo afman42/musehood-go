@@ -17,13 +17,14 @@ export type SendPlan = { kind: 'ignore' } | { kind: 'send'; payload: SendPayload
 export type SendInput = {
   text: string;
   submitting: boolean;
+  uploading: boolean;
   pendingImage: string;
   pendingFile: Attachment | null;
   replyToId?: string;
 };
 
 export function planSend(input: SendInput): SendPlan {
-  if ((!input.text.trim() && !input.pendingImage && !input.pendingFile) || input.submitting) {
+  if ((!input.text.trim() && !input.pendingImage && !input.pendingFile) || input.submitting || input.uploading) {
     return { kind: 'ignore' };
   }
   const outgoing = input.text.trim();

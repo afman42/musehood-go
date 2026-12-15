@@ -7,9 +7,16 @@ import { emptySearchFilters, type Message, type SearchFilters } from './types';
 
 export class MessageSearch {
   open = $state(false);
-  query = $state('');
+  #query = $state('');
+  get query() { return this.#query; }
+  set query(value: string) {
+    if (value !== this.#query) this.matchIndex = 0;
+    this.#query = value;
+  }
   filters = $state<SearchFilters>(emptySearchFilters());
-  matchIndex = $state(0);
+  #position = $state(0);
+  get matchIndex() { return Math.max(0, Math.min(this.#position, this.matches.length - 1)); }
+  set matchIndex(value: number) { this.#position = value; }
   #getMessages: () => Message[];
 
   constructor(getMessages: () => Message[]) {

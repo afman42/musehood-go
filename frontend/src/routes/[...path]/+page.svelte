@@ -1,5 +1,5 @@
 <script lang="ts">
-  import { onMount, tick } from 'svelte';
+  import { onMount, tick, untrack } from 'svelte';
   import Toast from '../../lib/Toast.svelte';
   import LoginScreen from '../../lib/LoginScreen.svelte';
   import GroupHeader from '../../lib/GroupHeader.svelte';
@@ -151,6 +151,10 @@
 
   // Unggahan gambar/file komposer (state tertunda, sibuk, progres).
   const uploads = new Uploads();
+  $effect.pre(() => {
+    const roomId = current?.activeRoomId ?? '';
+    untrack(() => uploads.switchRoom(roomId));
+  });
   const uploadHooks = { notify: chat.notify, onDone: () => composer?.focus() };
 
   // Pencarian pesan dalam ruang (keadaan bilah + hasil turunan).
@@ -239,6 +243,7 @@
     const plan = planSend({
       text: draft.text,
       submitting,
+      uploading: uploads.uploadingImage || uploads.uploadingFile,
       pendingImage: uploads.pendingImage,
       pendingFile: uploads.pendingFile,
       replyToId: replyTo?.id,

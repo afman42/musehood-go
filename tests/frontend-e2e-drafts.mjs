@@ -42,8 +42,32 @@ try {
       if (await file.isVisible()) await file.getByRole('button').click();
     }
   }
+  const goTo = async name => {
+    await page.locator('.room-chip', { hasText: name }).click();
+    await page.locator('.room-chip.active', { hasText: name }).waitFor();
+  };
   await attach('tetap.txt');
   await file.waitFor();
+  await goTo('Utama');
+  report.check('lampiran siap tetap di ruang asal', !await file.isVisible());
+  const upload = Promise.withResolvers();
+  const started = Promise.withResolvers();
+  await page.route('**/api/upload-file', async route => {
+    started.resolve();
+    await upload.promise;
+    await route.continue();
+  }, { times: 1 });
+  await attach('lambat.txt');
+  await started.promise;
+  report.check('tombol kirim menunggu unggahan', await send.isDisabled());
+  await goTo('Ruang kedua');
+  const finished = page.waitForResponse('**/api/upload-file');
+  upload.resolve();
+  await (await finished).finished();
+  await goTo('Utama');
+  report.check('hasil unggahan lama tidak muncul saat kembali', !await file.isVisible());
+  await goTo('Ruang kedua');
+  report.check('ruang kedua mempertahankan lampirannya', (await file.textContent()).includes('tetap.txt'));
   await input.fill('teks luring');
   await page.evaluate(() => {
     const set = Storage.prototype.setItem;

@@ -23,6 +23,31 @@ function fakeInput(file) {
   return { files: file ? [file] : [], value: 'C:\\fakepath\\x' };
 }
 
+test('Uploads: hasil lama tidak mengganti pilihan terakhir', async () => {
+  const uploads = new Uploads();
+  const gate = Promise.withResolvers();
+  const old = uploads.chooseImage(fakeInput({ size: 1 }), () => gate.promise, hooks());
+  await uploads.chooseImage(fakeInput({ size: 1 }), async () => 'baru', hooks());
+  gate.resolve('lama');
+  await old;
+  assert.equal(uploads.pendingImage, 'baru');
+});
+
+test('Uploads: progres file tetap ada saat gambar selesai', async () => {
+  const uploads = new Uploads();
+  const gate = Promise.withResolvers();
+  const file = uploads.chooseFile(fakeInput({ size: 1 }), (_, progress) => {
+    progress(42);
+    return gate.promise;
+  }, hooks());
+  await uploads.chooseImage(fakeInput({ size: 1 }), async () => 'gambar', hooks());
+  assert.equal(uploads.uploadingFile, true);
+  assert.equal(uploads.progress, 42);
+  gate.resolve({ name: 'a.pdf' });
+  await file;
+  assert.equal(uploads.progress, null);
+});
+
 function hooks() {
   const notes = [];
   let done = 0;
