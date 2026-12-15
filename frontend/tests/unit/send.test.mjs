@@ -15,6 +15,10 @@ function input(overrides = {}) {
   };
 }
 
+test('planSend: tunggu unggahan selesai walau ada teks', () => {
+  assert.equal(planSend(input({ uploading: true })).kind, 'ignore');
+});
+
 test('planSend: kirim normal → payload teks saja', () => {
   const plan = planSend(input());
   assert.deepEqual(plan, { kind: 'send', payload: { text: 'halo semua' } });
