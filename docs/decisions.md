@@ -196,7 +196,7 @@ hanya di dokumen luar repo dan memori percakapan.
 | 1 | Sisa daftar 39 item (7 Des 2026): dashboard biaya, memori kursi bisa dicari, rantai kursi visual, Telegram Mini App, Musehood server MCP, mode rapat terjadwal, dan sisanya | `[planned, not started]` — belum dipilih Arman |
 | 2 | Usulan first-principles #2 (`docs/first-principles.md`): tambah `/usr/local/bin` ke PATH mode fallback sandbox | `[planned, not started]` — tercatat "Belum dilakukan." |
 | 3 | Celah verifikasi jalur native: di batas putaran, jalur native langsung ke ringkasan tanpa dorongan verifikasi; perlu restrukturisasi cabang batas | `[done]` — diperbaiki di v1.12.26 (`302ca79`, "Jalankan fase verifikasi di jalur native walau batas putaran habis") |
-| 4 | Lomba `refresh()` di panel Git: bisa menampilkan status proyek yang salah; sudah ada sebelumnya, minor | `[planned, not started]` — tidak diperbaiki di v1.12.25 |
+| 4 | Lomba `refresh()` di panel Git: bisa menampilkan status proyek yang salah; sudah ada sebelumnya, minor | `[done]` — diperbaiki di `481153d` (generation counter + guard proyek aktif, E2E Panel Git 24/24), belum masuk rilis |
 | 5 | Penerimaan live Telegram: apakah jembatan Telegram sudah diuji live sampai tuntas oleh Arman | `[open, unconfirmed]` |
 | 6 | Rilis berikutnya: v1.12.26 dirilis 8 Des 2026 — sembilan perbaikan + 1 integration fix | `[done]` |
 
