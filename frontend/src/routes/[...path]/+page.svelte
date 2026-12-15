@@ -1,5 +1,5 @@
 <script lang="ts">
-  import { onMount, tick } from 'svelte';
+  import { onMount, tick, untrack } from 'svelte';
   import Toast from '../../lib/Toast.svelte';
   import LoginScreen from '../../lib/LoginScreen.svelte';
   import GroupHeader from '../../lib/GroupHeader.svelte';
@@ -151,6 +151,10 @@
 
   // Unggahan gambar/file komposer (state tertunda, sibuk, progres).
   const uploads = new Uploads();
+  $effect.pre(() => {
+    const roomId = current?.activeRoomId ?? '';
+    untrack(() => uploads.switchRoom(roomId));
+  });
   const uploadHooks = { notify: chat.notify, onDone: () => composer?.focus() };
 
   // Pencarian pesan dalam ruang (keadaan bilah + hasil turunan).
@@ -239,19 +243,23 @@
     const plan = planSend({
       text: draft.text,
       submitting,
+      uploading: uploads.uploadingImage || uploads.uploadingFile,
       pendingImage: uploads.pendingImage,
       pendingFile: uploads.pendingFile,
       replyToId: replyTo?.id,
     });
     if (plan.kind === 'ignore') return;
+    const roomId = current?.activeRoomId;
+    const revision = draft.revision;
     submitting = true;
     try {
       forceScroll = true;
       await chat.sendMessage(plan.payload);
-      await composer?.setText('');
-      replyTo = undefined;
-      uploads.pendingImage = '';
-      uploads.pendingFile = null;
+      if (roomId !== current?.activeRoomId) return;
+      if (replyTo?.id === plan.payload.replyTo) replyTo = undefined;
+      if (uploads.pendingImage === plan.payload.imageUrl) uploads.pendingImage = '';
+      if (uploads.pendingFile === plan.payload.attachment) uploads.pendingFile = null;
+      if (draft.revision === revision) await composer?.setText('');
     } catch (error) { chat.notify(errorText(error), true); }
     finally { submitting = false; composer?.focus(); }
   }
