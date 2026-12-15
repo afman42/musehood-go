@@ -2,6 +2,7 @@ package musehood
 
 import (
 	"fmt"
+	"slices"
 	"strconv"
 	"strings"
 	"time"
@@ -368,7 +369,7 @@ func (a *App) deleteScheduledLocked(id string) error {
 	for i := range a.data.Scheduled {
 		if a.data.Scheduled[i].ID == id {
 			previous := a.data.Scheduled
-			a.data.Scheduled = append(a.data.Scheduled[:i], a.data.Scheduled[i+1:]...)
+			a.data.Scheduled = slices.Concat(previous[:i], previous[i+1:])
 			if err := a.saveLocked(); err != nil {
 				a.data.Scheduled = previous
 				return err
@@ -386,58 +387,57 @@ func (a *App) runSchedulesLocked() {
 		return
 	}
 	nowTime := time.Now()
-	changed := false
-	kept := a.data.Scheduled[:0]
-	for _, s := range a.data.Scheduled {
+	for i := 0; i < len(a.data.Scheduled); {
+		s := a.data.Scheduled[i]
 		if !s.Enabled || s.NextAt == "" {
-			kept = append(kept, s)
+			i++
 			continue
 		}
 		next, err := parseScheduleTime(s.NextAt)
 		if err != nil || next.After(nowTime) {
-			kept = append(kept, s)
+			i++
 			continue
 		}
-		// Jatuh tempo: kirim sebagai pesan pemilik di ruangnya.
-		if _, err := a.submitLocked(s.Text, "", "", nil, s.RoomID, false); err != nil {
+		// submitLocked menyimpan pesan dan jadwal sekaligus. Sisakan
+		// semua jadwal lain, termasuk yang belum kita periksa.
+		previous := a.data.Scheduled
+		once := s.Recur == "" && strings.TrimSpace(s.Repeat) == ""
+		if once {
+			a.data.Scheduled = slices.Concat(previous[:i], previous[i+1:])
+		} else {
+			nextAt, err := computeNextAt(s, nowTime)
+			if err != nil || !nextAt.After(nowTime) {
+				nextAt = nowTime.Add(time.Hour)
+			}
+			a.data.Scheduled = slices.Clone(previous)
+			a.data.Scheduled[i].NextAt = formatScheduleTime(nextAt)
+			a.data.Scheduled[i].LastSentAt = now()
+		}
+		_, err = a.submitLocked(s.Text, "", "", nil, s.RoomID, false)
+		if err != nil {
+			// Kiriman gagal juga menghabiskan satu giliran. Simpan
+			// penghapusan atau waktu berikutnya tanpa mencatat sukses.
+			if !once {
+				a.data.Scheduled[i].LastSentAt = s.LastSentAt
+			}
 			a.logEvent(eventLogEntry{
 				Kind: "schedule", OK: boolPtr(false),
 				Summary: "jadwal gagal terkirim: " + truncateRunes(s.Text, 200),
 				Detail:  map[string]any{"scheduleId": s.ID, "error": err.Error()},
 			})
-			// Jangan coba lagi tiap tick (750 ms): lewati kejadian
-			// ini dan majukan ke jadwal berikutnya, seperti rantai.
-			if nextAt, cerr := computeNextAt(s, nowTime); cerr == nil {
-				s.NextAt = formatScheduleTime(nextAt)
-				changed = true
-			} else if s.Recur == "" && strings.TrimSpace(s.Repeat) == "" {
-				continue // sekali kirim dan gagal: buang
-			} else {
-				// Jadwal berulang tapi NextAt tak bisa dihitung:
-				// tunda sejam agar tidak berputar tiap tick.
-				s.NextAt = formatScheduleTime(nowTime.Add(time.Hour))
-				changed = true
+			if err := a.saveLocked(); err != nil {
+				a.data.Scheduled = previous
+				return
 			}
-			kept = append(kept, s)
-			continue
+		} else {
+			a.logEvent(eventLogEntry{
+				Kind: "schedule", OK: boolPtr(true),
+				Summary: "jadwal terkirim: " + truncateRunes(s.Text, 200),
+				Detail:  map[string]any{"scheduleId": s.ID},
+			})
 		}
-		a.logEvent(eventLogEntry{
-			Kind: "schedule", OK: boolPtr(true),
-			Summary: "jadwal terkirim: " + truncateRunes(s.Text, 200),
-			Detail:  map[string]any{"scheduleId": s.ID},
-		})
-		changed = true
-		s.LastSentAt = now()
-		if s.Recur == "" && strings.TrimSpace(s.Repeat) == "" {
-			continue // sekali kirim: buang dari daftar
+		if !once {
+			i++
 		}
-		if nextAt, err := computeNextAt(s, nowTime); err == nil {
-			s.NextAt = formatScheduleTime(nextAt)
-		}
-		kept = append(kept, s)
-	}
-	a.data.Scheduled = kept
-	if changed {
-		a.saveJobLocked()
 	}
 }
