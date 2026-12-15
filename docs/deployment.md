@@ -40,7 +40,7 @@ Pola yang dipakai di instalasi pemilik: pemeriksaan berkala tiap 5 menit menjala
 
 Binary produksi di VM adalah salinan berversi `musehood-go-v1.12.26` di root repo (salinan `dist/linux-amd64/musehood-go`), dan `ExecStart` di `musehood-go.service` menunjuk ke sana. Build dev (`./build.sh`) dan tes E2E menulis/membaca `dist/dev/musehood-go`, bukan path produksi, jadi build dev tidak lagi bisa menimpa binary yang dipakai service. Cadangan binary lama diarsipkan di `~/workspace/musehood-go-backups/`.
 
-Instalasi pemilik berjalan di dua tempat dengan binary yang sama: VM pengembangan (port 3001) dan VPS yang melayani publik di **https://just-wrapper.my.id** — di VPS, nginx mendengarkan HTTPS di port internal 3001 (mode satu port, lihat bagian HTTPS di bawah) dan mem-proxy ke aplikasi di port 3002. Rilis v1.12.26 live di keduanya (8 Des 2026). Log server ditulis terstruktur lewat `log/slog` (handler teks ke stderr: `time=... level=... msg=... kunci=nilai`), terbaca di `journalctl` dan bisa diproses mesin.
+Instalasi pemilik berjalan di dua tempat dengan binary yang sama: VM pengembangan (port 3001) dan VPS yang melayani publik di **https://msgo.just-wrapper.my.id** — di VPS, nginx mendengarkan HTTPS di port internal 3001 (mode satu port, lihat bagian HTTPS di bawah) dan mem-proxy ke aplikasi di port 3002. Rilis v1.12.26 live di keduanya (8 Des 2026). Log server ditulis terstruktur lewat `log/slog` (handler teks ke stderr: `time=... level=... msg=... kunci=nilai`), terbaca di `journalctl` dan bisa diproses mesin.
 
 ## Mulai
 
