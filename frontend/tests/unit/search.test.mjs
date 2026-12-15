@@ -46,6 +46,23 @@ test('MessageSearch: step memutar di ujung daftar dua arah', () => {
   assert.equal(search.matchIndex, 1);
 });
 
+test('MessageSearch: kata kunci baru mulai dari hasil pertama', () => {
+  const search = new MessageSearch(() => messages);
+  search.query = 'halo';
+  search.step(1);
+  search.query = 'a';
+  assert.equal(search.matchIndex, 0);
+});
+
+test('MessageSearch: posisi mengikuti jumlah hasil saat pesan berkurang', () => {
+  const search = new MessageSearch(() => messages);
+  search.query = 'halo';
+  search.step(1);
+  search.matches = [messages[0]];
+  assert.equal(search.matchIndex, 0);
+  assert.equal(search.step(-1), 'm1');
+});
+
 test('MessageSearch: step tanpa hasil mengembalikan null', () => {
   const search = new MessageSearch(() => messages);
   assert.equal(search.step(1), null);
