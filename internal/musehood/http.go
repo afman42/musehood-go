@@ -70,6 +70,7 @@ type App struct {
 	wg              sync.WaitGroup
 	museWait        time.Duration
 	mu              sync.Mutex
+	submitting      map[string]bool // Dilindungi mu selama perluasan teks di luar kunci.
 	skillsMu        sync.Mutex
 	skillsCache     []skillDef
 	skillsCacheAt   time.Time
