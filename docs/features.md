@@ -364,6 +364,17 @@ Rilis v1.12.8 merangkum pekerjaan sesudah v1.12.7: tindak lanjut review 1 Des 20
 - **Perbaikan lampiran PIN**: unggahan file/gambar lewat XHR kini memasang header `X-Page-Session`; sebelumnya lampiran ditolak 401 "PIN diperlukan" walau chat biasa jalan.
 - **Launch-checks 1 Des 2026** (lihat `docs/launch-checks.md`): batas belanja harian per provider, TOTP faktor kedua di atas PIN, endpoint publik `GET /healthz`, backup otomatis harian ke `backups/`, heading Markdown semantik `<h1>`–`<h6>`.
 
+### v1.12.27 (18 Des 2026)
+
+Perbaikan review 15 Des 2026 (catatan rilis di
+`docs/release-v1.12.27-2026-12-18.md`): **draf aman saat
+pengiriman gagal** dan pesan memakai ID tetap agar tidak
+ganda; **jadwal disimpan bersama pesan** agar restart tidak
+menggandakan kiriman; **lampiran dipisah per ruang** dan
+posisi pencarian dibatasi agar sesuai hasil; **port dipilih
+satu kali** — flag mengalahkan env `PORT` dan `-version`
+tetap jalan.
+
 ### v1.12.26 (8 Des 2026)
 
 Sembilan perbaikan dari laporan `/reframe` 8 Des 2026, atas

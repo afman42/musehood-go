@@ -20,6 +20,10 @@ Pemeriksaan 30 Nov 2026 (skill launch-tips: 25 item di balik halaman, disesuaika
 - **Monitoring eksternal**: endpoint publik `GET /healthz` (hanya `{status, version}`, tanpa PIN) siap di-ping layanan uptime mana pun; pilihan layanannya tetap di Arman. Watchdog lokal tetap berjalan (kini pemeriksaan tiap 5 menit — lihat catatan 2 Des di bawah).
 - **Backup terjadwal**: otomatis harian ke folder `backups/` di samping data (isi sama dengan `GET /api/backup`, rahasia dikosongkan), 7 berkas terakhir dipertahankan; saklar di Pengaturan → Cadangan (`autoBackupEnabled`, bawaan aktif). Uji restore berkala tetap manual.
 
+## Diperbarui 18 Des 2026 (perbaikan review 15 Des + rilis v1.12.27)
+
+- **Rilis v1.12.27** (18 Des 2026): perbaikan review 15 Des 2026 — draf aman saat kirim gagal + ID pesan tetap, jadwal disimpan bersama pesan, lampiran dipisah per ruang + posisi pencarian dibatasi, port dipilih satu kali (flag mengalahkan `PORT`, `-version` tetap jalan). Riwayat lokal dan remote yang divergen tetapi isinya identik digabung dengan merge commit, tanpa force-push. Catatan rilis di `docs/release-v1.12.27-2026-12-18.md`.
+
 ## Diperbarui 8 Des 2026 (9 perbaikan + rilis v1.12.26)
 
 - **Rilis v1.12.26** (8 Des 2026): sembilan perbaikan dari laporan `/reframe` — verifikasi jalur native di batas putaran (celah yang ditunda di v1.12.25 kini ditutup), kontrak antrean file + nomor urut SSE, kunci DATA_DIR, rotasi token pekerja + audit ambient authority, ukur blob state + nomor urut simpan, arsip ToolLog sebelum FIFO memotong, token streaming dicatat + biaya tes kesehatan dipisah, produk satu pemilik di docs, dan `docs/decisions.md`. Catatan rilis di `docs/release-v1.12.26-2026-12-08.md`. Suite backend hijau; frontend tidak berubah di rilis ini. Yang ditunda: lomba refresh panel Git.
