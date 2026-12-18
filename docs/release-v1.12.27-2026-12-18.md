@@ -27,8 +27,11 @@ Riwayat lokal (5 commit bersih di atas `481153d`) dan
 `origin/main` (26 commit berpesan sama di atas basis yang sama)
 divergen, tetapi isi pohonnya identik (tree hash sama,
 `git diff` kosong). Keduanya digabung dengan merge commit
-`16ed038` agar tidak ada riwayat yang hilang; tidak ada
-force-push dan tidak ada perubahan isi dari penggabungan ini.
+agar tidak ada riwayat yang hilang; tidak ada force-push dan
+tidak ada perubahan isi dari penggabungan ini. Push memakai
+Git Data API (token git lama mati), jadi SHA commit di remote
+berbeda dari lokal karena zona waktu dinormalkan GitHub;
+pohon tiap commit terverifikasi sama.
 
 ## Keamanan (tetap berlaku)
 
