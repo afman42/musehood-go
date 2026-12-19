@@ -57,7 +57,7 @@
 <article class={['message', { 'message-owner': own, 'message-final': message.label }]} data-message-id={message.id}>
   <img class="message-avatar" src={withPageSession(avatar)} alt={name}>
   <div class="bubble">
-    <div class="message-meta"><span class="author-name">{name}</span><span class="author-role">{own ? 'Pemilik' : seat?.role ?? ''}</span><time datetime={message.createdAt} title={date.toLocaleString('id-ID')}>{clock.format(date)}</time>{#if message.editedAt}<span class="edited-label" title="Diedit {new Date(message.editedAt).toLocaleString('id-ID')}">(diedit)</span>{/if}{#if message.pinned}<span class="pin-label" title="Pesan tersemat">📌</span>{/if}{#if message.chainId}<span class="chain-label" title="Langkah rantai prompt">⛓ Langkah {message.chainStep}</span>{/if}</div>
+    <div class="message-meta"><span class="author-name">{name}</span><span class="author-role">{own ? 'Pemilik' : seat?.role ?? ''}</span><time datetime={message.createdAt} title={date.toLocaleString('id-ID')}>{clock.format(date)}</time>{#if message.editedAt}<span class="edited-label" title="Diedit {new Date(message.editedAt).toLocaleString('id-ID')}">(diedit)</span>{/if}{#if message.pinned}<span class="pin-label" title="Pesan tersemat">📌</span>{/if}</div>
     {#if message.label}<div class="final-label">{message.label}</div>{/if}
     {#if message.demo}<span class="demo-label">DEMO</span>{/if}
     {#if quoted}

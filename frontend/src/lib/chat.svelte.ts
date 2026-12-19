@@ -248,7 +248,7 @@ export function createChat(hooks: ChatHooks = {}) {
   }
 
   // Pembaruan optimistis untuk aksi toggle kecil (rating, pin pesan,
-  // reaksi, pin ruang, hapus pesan, pilih pemenang A/B): UI berubah
+  // reaksi, pin ruang, hapus pesan): UI berubah
   // SEKETIKA, server menyusul di latar belakang. Tanpa ini klik
   // terasa lambat karena harus menunggu POST + GET /api/state (di
   // tunnel publik bisa >1 detik). Bila server menolak, keadaan
@@ -659,7 +659,7 @@ export function createChat(hooks: ChatHooks = {}) {
       xhr.onload = () => {
         let result;
         try { result = JSON.parse(xhr.responseText); } catch { reject(new Error('Respons server tidak valid.')); return; }
-        if (xhr.status < 200 || xhr.status >= 300) { reject(new Error(result.error || `HTTP ${xhr.status}`)); return; }
+        if (xhr.status < 200 || xhr.status >= 300) { reject(new Error(result?.error || `HTTP ${xhr.status}`)); return; }
         onProgress(100);
         resolve(result as T);
       };

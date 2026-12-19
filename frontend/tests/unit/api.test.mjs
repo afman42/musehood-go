@@ -127,3 +127,8 @@ test('dismissBackdrop: klik di luar dialog menutup, di dalam tidak', () => {
   dismissBackdrop({ target: dialog, clientX: 200, clientY: 400 }, dialog);
   assert.equal(closed, 2);
 });
+
+test('apiDelete: badan JSON null pada error memberi pesan HTTP, bukan TypeError', async () => {
+  stubFetch(async () => jsonResponse(false, 500, null));
+  await assert.rejects(apiDelete('/api/rooms/r1'), /HTTP 500/);
+});

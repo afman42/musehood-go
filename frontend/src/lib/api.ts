@@ -91,7 +91,7 @@ export async function apiDelete<T = unknown>(route: string): Promise<T> {
   let result;
   try { result = await response.json(); }
   catch { throw new Error('Respons server tidak valid.'); }
-  if (!response.ok) throw new Error(result.error || `HTTP ${response.status}`);
+  if (!response.ok) throw new Error(result?.error || `HTTP ${response.status}`);
   return result as T;
 }
 

@@ -64,7 +64,6 @@ export type Message = {
   toolCalls?: ToolCallRecord[];
   rollout?: RolloutRecord;
   branchId?: string; tags?: string[];
-  chainId?: string; chainStep?: number;
   originalText?: string; rating?: number;
   sources?: MessageSource[];
 };
