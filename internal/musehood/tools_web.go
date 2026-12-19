@@ -8,6 +8,7 @@ import (
 	"io"
 	"net"
 	"net/http"
+	"net/netip"
 	"net/url"
 	"os"
 	"path"
@@ -85,11 +86,63 @@ func checkPublicURL(ctx context.Context, raw string) error {
 		return fmt.Errorf("host tidak dapat dijangkau")
 	}
 	for _, ip := range ips {
-		if ip.IsLoopback() || ip.IsPrivate() || ip.IsLinkLocalUnicast() || ip.IsLinkLocalMulticast() || ip.IsMulticast() || ip.IsUnspecified() {
+		if !isPublicIP(ip) {
 			return fmt.Errorf("alamat privat tidak diizinkan")
 		}
 	}
 	return nil
+}
+
+// nonPublicPrefixes adalah rentang khusus yang tidak boleh dijangkau
+// tool jaringan: bukan hanya privat RFC 1918, tetapi juga CGNAT
+// (termasuk metadata cloud 100.100.100.200), 0.0.0.0/8, benchmarking,
+// reserved, dokumentasi, dan padanan IPv6-nya. net.IP.IsPrivate dan
+// netip.Addr.IsGlobalUnicast sama-sama meloloskan sebagian rentang ini.
+var nonPublicPrefixes = func() []netip.Prefix {
+	raw := []string{
+		"0.0.0.0/8", "10.0.0.0/8", "100.64.0.0/10", "127.0.0.0/8",
+		"169.254.0.0/16", "172.16.0.0/12", "192.0.0.0/24",
+		"192.0.2.0/24", "192.88.99.0/24", "192.168.0.0/16",
+		"198.18.0.0/15", "198.51.100.0/24", "203.0.113.0/24",
+		"224.0.0.0/4", "240.0.0.0/4",
+		"::/128", "::1/128", "64:ff9b:1::/48", "100::/64",
+		"2001::/32", "2001:2::/48", "2001:db8::/32", "2001:20::/28",
+		"fc00::/7", "fe80::/10", "fec0::/10", "ff00::/8",
+	}
+	prefixes := make([]netip.Prefix, 0, len(raw))
+	for _, item := range raw {
+		prefixes = append(prefixes, netip.MustParsePrefix(item))
+	}
+	return prefixes
+}()
+
+// isPublicIP melaporkan apakah ip alamat publik yang boleh dijangkau.
+// IPv4 yang tertanam di NAT64 (64:ff9b::/96) dan 6to4 (2002::/16)
+// diperiksa sebagai IPv4-nya, jadi 64:ff9b::7f00:1 tidak menyamar
+// sebagai alamat publik padahal menunjuk 127.0.0.1.
+func isPublicIP(ip net.IP) bool {
+	addr, ok := netip.AddrFromSlice(ip)
+	if !ok {
+		return false
+	}
+	addr = addr.Unmap()
+	if addr.Is6() {
+		bytes := addr.As16()
+		switch {
+		case bytes[0] == 0x00 && bytes[1] == 0x64 && bytes[2] == 0xff && bytes[3] == 0x9b:
+			// NAT64 well-known prefix: 32 bit terakhir adalah IPv4.
+			addr = netip.AddrFrom4([4]byte{bytes[12], bytes[13], bytes[14], bytes[15]})
+		case bytes[0] == 0x20 && bytes[1] == 0x02:
+			// 6to4: bit 16-48 adalah IPv4 relay/tujuan.
+			addr = netip.AddrFrom4([4]byte{bytes[2], bytes[3], bytes[4], bytes[5]})
+		}
+	}
+	for _, prefix := range nonPublicPrefixes {
+		if prefix.Contains(addr) {
+			return false
+		}
+	}
+	return true
 }
 
 // checkRedirectPublic memvalidasi setiap hop redirect dengan penjaga
