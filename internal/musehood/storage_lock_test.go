@@ -207,3 +207,32 @@ func TestDataDirLockRestartSameProcess(t *testing.T) {
 	}
 	defer second.Close()
 }
+
+// TestDataDirLockDoubleRelease: Release kedua pada pegangan yang sama
+// tidak berbuat apa-apa, juga saat pegangan lain masih memegang kunci.
+func TestDataDirLockDoubleRelease(t *testing.T) {
+	dir := t.TempDir()
+	h1, err := acquireDataDirLock(dir)
+	if err != nil {
+		t.Fatal(err)
+	}
+	h2, err := acquireDataDirLock(dir)
+	if err != nil {
+		t.Fatal(err)
+	}
+	h1.Release()
+	h1.Release()
+	// h2 masih memegang: catatan kunci harus tetap ada dengan refs=1.
+	dataDirLocksMu.Lock()
+	held, ok := dataDirLocks[canonicalDataDir(dir)]
+	refs := 0
+	if ok {
+		refs = held.refs
+	}
+	dataDirLocksMu.Unlock()
+	if !ok || refs != 1 {
+		t.Fatalf("sesudah double-release h1: ok=%v refs=%d, mau ok=true refs=1", ok, refs)
+	}
+	h2.Release()
+	h2.Release()
+}

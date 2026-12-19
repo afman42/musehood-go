@@ -114,11 +114,11 @@ func (h *dataDirLockHandle) Release() {
 		return
 	}
 	held.refs--
+	h.lock = nil
 	if held.refs > 0 {
 		return
 	}
 	delete(dataDirLocks, h.key)
 	_ = unlockFile(held.file)
 	_ = held.file.Close()
-	h.lock = nil
 }
