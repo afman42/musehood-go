@@ -25,7 +25,10 @@ node tests/frontend-perf.mjs
 node tests/frontend-e2e-health.mjs    # --update untuk baseline kursi-sehat
 node tests/frontend-e2e-mobile-ui.mjs # UI mobile 390x844: tombol satu baris geser + textarea ringkas + kartu persetujuan utuh
 node tests/frontend-e2e-mobile-input.mjs # input mobile: tap tidak melompat, tap luar/kirim tidak menutup fokus
+.agents/skills/verify-musehood-go/control-musehood-go.mjs all # verifikasi runtime: instance uji data kosong + UI asli + bukti
 ```
+
+Verifikasi runtime (`/verify-musehood-go`, skill di `.agents/skills/verify-musehood-go/`): satu perintah menjalankan instance uji terpisah dari data kosong di port bebas (produksi 3001 tidak disentuh), doctor, lalu mengemudikan UI asli di Chromium dengan mock gateway untuk 5 fitur inti (chat kursi, ruang, pencarian, pengaturan, persetujuan tool). Bukti screenshot/log tinggal di `/tmp/musehood-verify-evidence/<run-id>/` dan tetap ada sesudah cleanup mematikan PID uji. Peta fitur dan resepnya di `.agents/skills/verify-musehood-go/features/`; audit berkala lewat `/maintain-verification-skill`. Pertama dijalankan 19 Des 2026: doctor 5/5 dan drive 6/6 PASS pada binary dev dan v1.12.28, produksi tetap `healthz` v1.12.28.
 
 `tests/live-e2e.mjs` menjalankan binary asli terhadap gateway mock dan menguji 46 skenario end-to-end. Uji Chromium menggunakan instalasi Playwright lokal. Isi `PLAYWRIGHT_CHROMIUM_EXECUTABLE_PATH` bila menggunakan executable Chromium dari lokasi lain. Hasil dan cakupan pengujian tercatat di file ini.
 
