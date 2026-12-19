@@ -105,10 +105,8 @@ export type State = {
   pendingQuestions?: Question[];
   reactions?: ReactionStats;
   ratings?: RatingStats;
-  dailyUsage?: Record<string, Record<string, DailyUsage>>;
   loginLog?: LoginEvent[];
 };
-export type DailyUsage = { tokensIn: number; tokensOut: number; costUsd: number };
 export type LoginEvent = { time: string; ip: string; success: boolean };
 export type Notice = { text: string; error: boolean; target: string | null };
 export type SeatEdit = { code: string; name: string; role: string; provider: 'muse' | 'gateway'; model?: string; prompt: string; fallbackModel: string; fallbackModels: string; disabledTools: string[]; memory: string; skills: string; autoMemory: boolean; dailyBudgetUsd: number; modelChat: string; modelTools: string; modelSummary: string; rolePreset: string };

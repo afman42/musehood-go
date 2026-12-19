@@ -110,13 +110,12 @@ func TestDailyBudgetSkipsSeat(t *testing.T) {
 	if msgs[1]["text"] != "balasan array" {
 		t.Fatal(msgs[1])
 	}
-	// Pemakaian harian tercatat.
-	s := f.state()
-	daily, _ := s["dailyUsage"].(object)
-	day, _ := daily[dailyUsageKey()].(object)
-	usage, _ := day["M01"].(object)
-	if usage == nil || usage["costUsd"] != 2.0 {
-		t.Fatal("pemakaian harian tidak tercatat:", daily)
+	// Pemakaian harian tercatat (internal; tidak ikut /api/state).
+	f.app.mu.Lock()
+	usage := f.app.data.DailyUsage[dailyUsageKey()]["M01"]
+	f.app.mu.Unlock()
+	if usage == nil || usage.CostUSD != 2.0 {
+		t.Fatal("pemakaian harian tidak tercatat:", usage)
 	}
 	// Panggilan kedua: M01 dilewati dengan catatan budget.
 	f.api("POST", "/api/message", object{"text": "@M01 kedua"}, 202)

@@ -179,10 +179,8 @@ func TestHeavyRestartMidJob(t *testing.T) {
 	defer srv2.Close()
 	f2 := fixture{t: t, server: srv2, dir: dir, app: app2}
 	s := f2.wait(func(s object) bool {
-		for _, j := range asObjects(s["jobs"]) {
-			if j["status"] != "completed" {
-				return false
-			}
+		if !f2.jobsCompleted() {
+			return false
 		}
 		for _, m := range messages(s) {
 			if m["authorType"] == "seat" && m["status"] == "completed" && strings.Contains(m["text"].(string), "balasan sesudah restart") {

@@ -105,15 +105,11 @@ func (a *App) stateLocked() any {
 	// titik hijau/merah/abu di UI jujur; Present pada salinan ini berarti
 	// "sehat" (hijau) dan dipakai hitungan Hadir di header.
 	a.overlaySeatHealthLocked(d.Seats)
-	// Salin provider dan kosongkan key-nya: klien hanya menerima tampilan
-	// aman (hasApiKey/active) lewat field Providers di bawah. Tampilan
-	// dihitung SEBELUM key dikosongkan, supaya hasApiKey tetap benar.
+	// Klien hanya menerima tampilan provider yang aman (hasApiKey/active)
+	// lewat field Providers di bawah; provider mentah beserta key-nya
+	// tidak pernah masuk tampilan state.
 	views := d.providerViews()
 	a.overlayHealth(views)
-	d.Providers = slices.Clone(d.Providers)
-	for i := range d.Providers {
-		d.Providers[i].APIKey = ""
-	}
 	// Tampilan klien hanya memuat pesan ruang aktif pada branch aktif
 	// (fitur 14); pesan ruang/branch lain tetap tersimpan.
 	if active := d.activeRoom(); active != nil {
@@ -168,11 +164,7 @@ func (a *App) stateLocked() any {
 		}
 		d.Settings.MCPServers = servers
 	}
-	d.WorkerToken = ""
-	d.ToolLog = nil
-	// Chunk dokumen terlampir (fitur 26) tidak ikut state agar polling
-	// tetap ringan; daftar dokumen diakses lewat endpoint khusus.
-	d.Documents = nil
+	d.Settings.TOTPLastCounter = 0
 	present := 0
 	if d.Owner.Present {
 		present++
@@ -182,13 +174,27 @@ func (a *App) stateLocked() any {
 			present++
 		}
 	}
+	// Tampilan state dinyatakan eksplisit, bukan menyematkan seluruh
+	// blob data: hanya field yang dibaca frontend (tipe State di
+	// frontend/src/lib/types.ts) yang keluar. Jobs, jadwal, memori,
+	// hub/delegasi, pemakaian skill/harian, offset/pilihan Telegram,
+	// log tool, dokumen, dan token pekerja internal atau punya
+	// endpoint sendiri (/api/scheduled, /api/memories, /api/tool-log,
+	// dokumen per ruang), jadi tidak ikut payload polling/refetch.
 	return struct {
-		data
-		Providers []gatewayProviderView `json:"providers"`
-		// Rooms menimpa field data.Rooms agar state menyertakan
-		// messageCount per ruang (badge belum dibaca di bilah ruang).
-		Rooms    []map[string]any `json:"rooms"`
-		Settings struct {
+		Version      int                   `json:"version"`
+		Group        identity              `json:"group"`
+		Owner        owner                 `json:"owner"`
+		Seats        []seat                `json:"seats"`
+		Providers    []gatewayProviderView `json:"providers"`
+		Messages     []*message            `json:"messages"`
+		Connection   *connection           `json:"connection"`
+		Rooms        []map[string]any      `json:"rooms"`
+		ActiveRoomID string                `json:"activeRoomId"`
+		Presets      []seatPreset          `json:"presets,omitempty"`
+		Stats        map[string]*usageStat `json:"stats,omitempty"`
+		LoginLog     []loginEvent          `json:"loginLog,omitempty"`
+		Settings     struct {
 			settings
 			HasAPIKey        bool `json:"hasApiKey"`
 			HasPin           bool `json:"hasPin"`
@@ -204,15 +210,24 @@ func (a *App) stateLocked() any {
 		PendingQuestions []question     `json:"pendingQuestions"`
 		Reactions        map[string]any `json:"reactions"`
 		Ratings          map[string]any `json:"ratings"`
-	}{d, views, a.roomViewsLocked(), struct {
-		settings
-		HasAPIKey        bool `json:"hasApiKey"`
-		HasPin           bool `json:"hasPin"`
-		HasTotp          bool `json:"hasTotp"`
-		HasTelegramToken bool `json:"hasTelegramToken"`
-		HasGithubToken   bool `json:"hasGithubToken"`
-	}{d.Settings, len(key) > 0, hasPin, hasTotp, hasTelegramToken, hasGithubToken}, struct {
-		Present int `json:"present"`
-		Total   int `json:"total"`
-	}{present, 1 + len(d.Seats)}, a.pendingApprovals(), a.pendingQuestions(), a.reactionsStatsLocked(), a.ratingsStatsLocked()}
+	}{
+		Version: d.Version, Group: d.Group, Owner: d.Owner, Seats: d.Seats,
+		Providers: views, Messages: d.Messages, Connection: d.Connection,
+		Rooms: a.roomViewsLocked(), ActiveRoomID: d.ActiveRoomID,
+		Presets: d.Presets, Stats: d.Stats, LoginLog: d.LoginLog,
+		Settings: struct {
+			settings
+			HasAPIKey        bool `json:"hasApiKey"`
+			HasPin           bool `json:"hasPin"`
+			HasTotp          bool `json:"hasTotp"`
+			HasTelegramToken bool `json:"hasTelegramToken"`
+			HasGithubToken   bool `json:"hasGithubToken"`
+		}{d.Settings, len(key) > 0, hasPin, hasTotp, hasTelegramToken, hasGithubToken},
+		Presence: struct {
+			Present int `json:"present"`
+			Total   int `json:"total"`
+		}{present, 1 + len(d.Seats)},
+		PendingApprovals: a.pendingApprovals(), PendingQuestions: a.pendingQuestions(),
+		Reactions: a.reactionsStatsLocked(), Ratings: a.ratingsStatsLocked(),
+	}
 }

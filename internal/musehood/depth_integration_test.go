@@ -111,12 +111,7 @@ func TestIntegrationRerunCancelsRunningJob(t *testing.T) {
 	close(release)
 
 	state = f.wait(func(s object) bool {
-		for _, j := range asObjects(s["jobs"]) {
-			if j["status"] != "completed" {
-				return false
-			}
-		}
-		return completedSeatReplies(s) >= 1
+		return f.jobsCompleted() && completedSeatReplies(s) >= 1
 	})
 	all := ""
 	for _, m := range messagesOf(state) {

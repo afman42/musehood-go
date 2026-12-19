@@ -352,14 +352,7 @@ func TestHeavy2CheckpointRewindWhileJobRuns(t *testing.T) {
 		}
 		// Balasan job yang pesannya terpotong rewind boleh tidak tampil,
 		// tetapi job harus berstatus selesai.
-		jobs, _ := s["jobs"].([]any)
-		for _, item := range jobs {
-			job, _ := item.(map[string]any)
-			if job["status"] == "completed" {
-				return true
-			}
-		}
-		return false
+		return f.anyJobCompleted()
 	})
 }
 

@@ -168,19 +168,36 @@ func asObjects(value any) []object {
 	return out
 }
 func messages(s object) []object { return asObjects(s["messages"]) }
+
+// jobsCompleted membaca status job dari data internal: jobs tidak lagi
+// ikut /api/state (frontend tidak membacanya), jadi tes menunggu lewat
+// sini, bukan lewat payload wire.
+func (f fixture) jobsCompleted() bool {
+	f.app.mu.Lock()
+	defer f.app.mu.Unlock()
+	for _, j := range f.app.data.Jobs {
+		if j.Status != "completed" {
+			return false
+		}
+	}
+	return true
+}
+
+func (f fixture) anyJobCompleted() bool {
+	f.app.mu.Lock()
+	defer f.app.mu.Unlock()
+	for _, j := range f.app.data.Jobs {
+		if j.Status == "completed" {
+			return true
+		}
+	}
+	return false
+}
+
 func (f fixture) finish(count int) []object {
 	f.t.Helper()
 	return messages(f.wait(func(s object) bool {
-		m := messages(s)
-		if len(m) != count {
-			return false
-		}
-		for _, j := range asObjects(s["jobs"]) {
-			if j["status"] != "completed" {
-				return false
-			}
-		}
-		return true
+		return len(messages(s)) == count && f.jobsCompleted()
 	}))
 }
 func (f fixture) pending(kind string) object {
