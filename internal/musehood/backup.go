@@ -214,15 +214,7 @@ func (a *App) restore(w http.ResponseWriter, r *http.Request) {
 		a.writeJSON(w, r, 0, nil, err)
 		return
 	}
-	a.rememberKeyLocked(a.data.Settings.APIKey)
-	for _, p := range a.data.Providers {
-		a.rememberKeyLocked(p.APIKey)
-	}
-	for _, server := range a.data.Settings.MCPServers {
-		for _, value := range server.Env {
-			a.rememberKeyLocked(value)
-		}
-	}
+	a.rememberAllSecretsLocked(a.data)
 	_ = a.cancelQueueLocked()
 	a.tickLocked()
 	a.mu.Unlock()

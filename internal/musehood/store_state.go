@@ -30,6 +30,33 @@ func (a *App) rememberKeyLocked(key string) {
 		a.redactor = strings.NewReplacer(pairs...)
 	}
 }
+
+// rememberAllSecretsLocked mendaftarkan semua rahasia tersimpan ke
+// redactor. Satu daftar ini dipakai saat proses mulai dan saat
+// cadangan dipulihkan, agar rahasia baru tidak terdaftar di satu
+// jalur saja. APIToken sengaja tidak didaftarkan: token itu harus
+// bisa ditampilkan sekali oleh endpoint regenerate (fitur 42), dan
+// bidangnya tetap dikosongkan di state dan cadangan.
+func (a *App) rememberAllSecretsLocked(d data) {
+	a.rememberKeyLocked(d.Settings.APIKey)
+	a.rememberKeyLocked(d.Settings.PINHash)
+	a.rememberKeyLocked(d.Settings.TelegramBotToken)
+	a.rememberKeyLocked(d.Settings.TOTPSecret)
+	a.rememberKeyLocked(d.Settings.GitHubToken)
+	a.rememberKeyLocked(d.WorkerToken)
+	for _, provider := range d.Providers {
+		a.rememberKeyLocked(provider.APIKey)
+	}
+	for _, server := range d.Settings.MCPServers {
+		for _, value := range server.Env {
+			a.rememberKeyLocked(value)
+		}
+		for _, value := range server.Headers {
+			a.rememberKeyLocked(value)
+		}
+	}
+}
+
 func (a *App) redactLocked(s string) string {
 	if a.redactor == nil {
 		return s

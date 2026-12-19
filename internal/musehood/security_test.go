@@ -13,6 +13,7 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
+	"testing/fstest"
 	"time"
 )
 
@@ -255,4 +256,46 @@ func TestSecurityApprovalContextCancel(t *testing.T) {
 	}
 	// Keputusan untuk ID asing tidak berpengaruh.
 	app.decideApproval("tidak-ada", true)
+}
+
+// TestRedactionAfterRestart: semua rahasia tersimpan harus tersensor
+// sesudah restart, bukan hanya yang didaftarkan saat diatur lewat
+// Pengaturan. Token GitHub, secret TOTP, dan header MCP dulu hilang
+// dari redactor tiap proses dimulai ulang.
+func TestRedactionAfterRestart(t *testing.T) {
+	dir := t.TempDir()
+	frontend := fstest.MapFS{"index.html": {Data: []byte("<!doctype html>Musehood")}}
+	app, err := New(Options{DataDir: dir, Frontend: frontend, TrustedHosts: "muse.test"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	secrets := map[string]string{
+		"github":   "ghp-nilai-palsu-123456",
+		"totp":     "JBSWY3DPEHPK3PXP-palsu",
+		"mcpHead":  "Bearer header-palsu-123456",
+		"telegram": "123456:token-telegram-palsu",
+	}
+	app.mu.Lock()
+	app.data.Settings.GitHubToken = secrets["github"]
+	app.data.Settings.TOTPSecret = secrets["totp"]
+	app.data.Settings.TelegramBotToken = secrets["telegram"]
+	app.data.Settings.MCPServers = []mcpServerConfig{{Name: "uji", Headers: map[string]string{"Authorization": secrets["mcpHead"]}}}
+	err = app.saveLocked()
+	app.mu.Unlock()
+	if err != nil {
+		t.Fatal(err)
+	}
+	app.Close()
+	restarted, err := New(Options{DataDir: dir, Frontend: frontend, TrustedHosts: "muse.test"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer restarted.Close()
+	restarted.mu.Lock()
+	defer restarted.mu.Unlock()
+	for name, value := range secrets {
+		if got := restarted.redactLocked("bocor: " + value); strings.Contains(got, value) {
+			t.Errorf("%s tidak tersensor sesudah restart: %q", name, got)
+		}
+	}
 }

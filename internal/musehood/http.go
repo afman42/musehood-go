@@ -288,21 +288,7 @@ func New(opts Options) (*App, error) {
 	// Permit only SvelteKit 3.4's static accessibility-announcer style attribute.
 	const announcerStyle = "style-src-attr 'unsafe-hashes' 'sha256-S8qMpvofolR8Mpjy4kQvEm7m1q8clzU4dfDH0AmvZjo='"
 	a.csp = "default-src 'self'; " + scripts + "; " + styles + "; " + announcerStyle + "; img-src 'self' data:; connect-src 'self'; worker-src 'self'; manifest-src 'self'; object-src 'none'; base-uri 'none'; frame-ancestors 'none'; form-action 'self'"
-	a.rememberKeyLocked(d.Settings.APIKey)
-	a.rememberKeyLocked(d.Settings.PINHash)
-	// APIToken sengaja TIDAK didaftarkan sebagai rahasia redaksi: token
-	// harus bisa ditampilkan sekali oleh endpoint regenerate (fitur 42).
-	// Bidang ini tetap dikosongkan di state dan cadangan.
-	a.rememberKeyLocked(d.Settings.TelegramBotToken)
-	a.rememberKeyLocked(d.WorkerToken)
-	for _, p := range d.Providers {
-		a.rememberKeyLocked(p.APIKey)
-	}
-	for _, server := range d.Settings.MCPServers {
-		for _, value := range server.Env {
-			a.rememberKeyLocked(value)
-		}
-	}
+	a.rememberAllSecretsLocked(d)
 	if err := a.saveLocked(); err != nil {
 		return nil, err
 	}
