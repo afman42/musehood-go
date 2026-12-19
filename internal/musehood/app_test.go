@@ -196,8 +196,21 @@ func (f fixture) anyJobCompleted() bool {
 
 func (f fixture) finish(count int) []object {
 	f.t.Helper()
+	// Status pesan dibaca dari snapshot state yang sama: memeriksa job
+	// internal sesudah snapshot diambil bisa lolos sesaat sebelum teks
+	// balasan masuk snapshot itu (balasan kosong).
 	return messages(f.wait(func(s object) bool {
-		return len(messages(s)) == count && f.jobsCompleted()
+		m := messages(s)
+		if len(m) != count || !f.jobsCompleted() {
+			return false
+		}
+		for _, msg := range m {
+			switch msg["status"] {
+			case "typing", "waiting", "processing", "pending":
+				return false
+			}
+		}
+		return true
 	}))
 }
 func (f fixture) pending(kind string) object {
