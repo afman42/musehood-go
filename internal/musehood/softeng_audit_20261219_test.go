@@ -8,6 +8,8 @@ import (
 	"io"
 	"net/http"
 	"net/http/httptest"
+	"os"
+	"path/filepath"
 	"strings"
 	"testing"
 )
@@ -79,5 +81,101 @@ func TestCSVExportNeutralizesFormulas(t *testing.T) {
 	}
 	if !strings.Contains(csvText, ",-5") {
 		t.Fatalf("angka negatif sah tidak boleh diubah: %q", csvText)
+	}
+}
+
+// Unduhan update yang ukurannya tidak sama dengan ukuran aset di
+// rilis GitHub harus ditolak sebelum binary diganti. Binary lama
+// harus tetap utuh.
+func TestUpdateApplyRejectsSizeMismatch(t *testing.T) {
+	assetName := updateAssetName()
+	var server *httptest.Server
+	server = httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if strings.HasSuffix(r.URL.Path, "/releases/latest") {
+			io.WriteString(w, `{"tag_name":"v9.9.9","assets":[{"name":"`+assetName+`","size":999,"browser_download_url":"`+server.URL+`/download"}]}`)
+			return
+		}
+		io.WriteString(w, "PENDEK")
+	}))
+	defer server.Close()
+	origBase, origRestart, origExe := githubAPIBase, restartProcess, executablePath
+	githubAPIBase = server.URL
+	restartProcess = func(path string) error { return nil }
+	exePath := filepath.Join(t.TempDir(), "musehood-go")
+	if err := os.WriteFile(exePath, []byte("BINARY-LAMA"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	executablePath = func() (string, error) { return exePath, nil }
+	t.Cleanup(func() { githubAPIBase, restartProcess, executablePath = origBase, origRestart, origExe })
+
+	f := setup(t, nil)
+	f.app.version = "v1.0.0"
+	f.api("POST", "/api/update/apply", nil, 502)
+	raw, err := os.ReadFile(exePath)
+	if err != nil || string(raw) != "BINARY-LAMA" {
+		t.Fatalf("binary lama harus utuh sesudah unduhan ditolak: %q %v", raw, err)
+	}
+}
+
+// Bila restart sesudah penggantian binary gagal, binary lama harus
+// dikembalikan. Tanpa itu aplikasi tertinggal dengan binary baru yang
+// belum terbukti bisa jalan.
+func TestUpdateApplyRollsBackOnRestartFailure(t *testing.T) {
+	assetName := updateAssetName()
+	var server *httptest.Server
+	server = httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if strings.HasSuffix(r.URL.Path, "/releases/latest") {
+			io.WriteString(w, `{"tag_name":"v9.9.9","assets":[{"name":"`+assetName+`","size":11,"browser_download_url":"`+server.URL+`/download"}]}`)
+			return
+		}
+		io.WriteString(w, "BINARY-BARU")
+	}))
+	defer server.Close()
+	origBase, origRestart, origExe := githubAPIBase, restartProcess, executablePath
+	githubAPIBase = server.URL
+	restartProcess = func(path string) error { return io.ErrUnexpectedEOF }
+	exePath := filepath.Join(t.TempDir(), "musehood-go")
+	if err := os.WriteFile(exePath, []byte("BINARY-LAMA"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	executablePath = func() (string, error) { return exePath, nil }
+	t.Cleanup(func() { githubAPIBase, restartProcess, executablePath = origBase, origRestart, origExe })
+
+	f := setup(t, nil)
+	f.app.version = "v1.0.0"
+	status, _, _ := doRaw(t, "POST", f.server.URL+"/api/update/apply", nil, nil)
+	if status == 200 {
+		t.Fatal("restart gagal harus dilaporkan sebagai error")
+	}
+	raw, err := os.ReadFile(exePath)
+	if err != nil || string(raw) != "BINARY-LAMA" {
+		t.Fatalf("binary lama harus kembali sesudah restart gagal: %q %v", raw, err)
+	}
+}
+
+// Rilis terbaru yang sama atau lebih lama dari versi berjalan bukan
+// update. Perbandingan harus numerik: v9.9.9 lebih lama dari v10.0.0.
+func TestUpdateCheckIgnoresSameOrOlderRelease(t *testing.T) {
+	assetName := updateAssetName()
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		io.WriteString(w, `{"tag_name":"v9.9.9","assets":[{"name":"`+assetName+`","size":11,"browser_download_url":"https://example.invalid/download"}]}`)
+	}))
+	defer server.Close()
+	origBase := githubAPIBase
+	githubAPIBase = server.URL
+	t.Cleanup(func() { githubAPIBase = origBase })
+
+	f := setup(t, nil)
+	for _, current := range []string{"v9.9.9", "v10.0.0"} {
+		f.app.version = current
+		out := f.api("GET", "/api/update/check", nil, 200)
+		if out["updateAvailable"] != false {
+			t.Fatalf("versi %s tidak boleh ditawari v9.9.9: %v", current, out)
+		}
+	}
+	f.app.version = "v9.9.8"
+	out := f.api("GET", "/api/update/check", nil, 200)
+	if out["updateAvailable"] != true {
+		t.Fatalf("versi v9.9.8 harus ditawari v9.9.9: %v", out)
 	}
 }

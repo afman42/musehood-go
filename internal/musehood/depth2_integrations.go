@@ -20,6 +20,7 @@ import (
 	"os"
 	"path/filepath"
 	"runtime"
+	"strconv"
 	"strings"
 	"sync/atomic"
 	"time"
@@ -324,6 +325,7 @@ type githubRelease struct {
 	TagName string `json:"tag_name"`
 	Assets  []struct {
 		Name               string `json:"name"`
+		Size               int64  `json:"size"`
 		BrowserDownloadURL string `json:"browser_download_url"`
 	} `json:"assets"`
 }
@@ -357,6 +359,50 @@ func (a *App) fetchLatestRelease(ctx context.Context) (*githubRelease, error) {
 	return &release, nil
 }
 
+// versionNewer melaporkan apakah latest lebih baru dari current.
+// Perbandingan numerik per bagian ("v10.0.0" > "v9.9.9"); versi yang
+// tidak bisa diuraikan dianggap bukan update agar tidak menawarkan
+// penurunan versi. Build "dev" selalu boleh update.
+func versionNewer(latest, current string) bool {
+	if current == "dev" || current == "" {
+		return true
+	}
+	parse := func(v string) ([]int, bool) {
+		v = strings.TrimPrefix(strings.TrimSpace(v), "v")
+		if i := strings.IndexAny(v, "-+"); i >= 0 {
+			v = v[:i]
+		}
+		parts := strings.Split(v, ".")
+		nums := make([]int, len(parts))
+		for i, part := range parts {
+			n, err := strconv.Atoi(part)
+			if err != nil || n < 0 {
+				return nil, false
+			}
+			nums[i] = n
+		}
+		return nums, len(nums) > 0
+	}
+	l, okL := parse(latest)
+	c, okC := parse(current)
+	if !okL || !okC {
+		return false
+	}
+	for i := 0; i < len(l) || i < len(c); i++ {
+		var lv, cv int
+		if i < len(l) {
+			lv = l[i]
+		}
+		if i < len(c) {
+			cv = c[i]
+		}
+		if lv != cv {
+			return lv > cv
+		}
+	}
+	return false
+}
+
 // updateCheck membandingkan versi saat ini dengan rilis terbaru.
 func (a *App) updateCheck(ctx context.Context) (map[string]any, error) {
 	release, err := a.fetchLatestRelease(ctx)
@@ -367,8 +413,7 @@ func (a *App) updateCheck(ctx context.Context) (map[string]any, error) {
 	if current == "" {
 		current = "dev"
 	}
-	latest := strings.TrimPrefix(release.TagName, "v")
-	available := current == "dev" || strings.TrimPrefix(current, "v") != latest
+	available := versionNewer(release.TagName, current)
 	assetName := updateAssetName()
 	downloadURL := ""
 	for _, asset := range release.Assets {
@@ -395,9 +440,11 @@ func (a *App) updateApply(ctx context.Context) (map[string]any, error) {
 	}
 	assetName := updateAssetName()
 	downloadURL := ""
+	var assetSize int64
 	for _, asset := range release.Assets {
 		if asset.Name == assetName {
 			downloadURL = asset.BrowserDownloadURL
+			assetSize = asset.Size
 			break
 		}
 	}
@@ -433,8 +480,17 @@ func (a *App) updateApply(ctx context.Context) (map[string]any, error) {
 		tmp.Close()
 		return nil, fmt.Errorf("unduhan update mengembalikan status %d", resp.StatusCode)
 	}
-	written, err := io.Copy(tmp, io.LimitReader(resp.Body, 512<<20))
+	const maxUpdateBytes = 512 << 20
+	written, err := io.Copy(tmp, io.LimitReader(resp.Body, maxUpdateBytes+1))
 	if err != nil {
+		tmp.Close()
+		return nil, err
+	}
+	if written > maxUpdateBytes {
+		tmp.Close()
+		return nil, problem(502, "Unduhan update terlalu besar.")
+	}
+	if err := tmp.Sync(); err != nil {
 		tmp.Close()
 		return nil, err
 	}
@@ -443,6 +499,11 @@ func (a *App) updateApply(ctx context.Context) (map[string]any, error) {
 	}
 	if written == 0 {
 		return nil, problem(502, "Unduhan update kosong.")
+	}
+	// Ukuran aset dari API GitHub adalah janji integritas unduhan:
+	// berkas terpotong atau tertukar tidak boleh mengganti binary.
+	if assetSize > 0 && written != assetSize {
+		return nil, problem(502, "Ukuran unduhan update tidak sama dengan ukuran aset rilis; binary lama dipertahankan.")
 	}
 	if err := os.Chmod(tmpName, 0o755); err != nil {
 		return nil, err
@@ -457,6 +518,11 @@ func (a *App) updateApply(ctx context.Context) (map[string]any, error) {
 		return nil, err
 	}
 	if err := restartProcess(exe); err != nil {
+		// Kembalikan binary lama: aplikasi tidak boleh tertinggal
+		// dengan binary baru yang belum terbukti bisa jalan.
+		if rerr := os.Rename(backup, exe); rerr != nil {
+			return nil, fmt.Errorf("restart update gagal (%v) dan binary lama gagal dikembalikan: %w", err, rerr)
+		}
 		return nil, err
 	}
 	return map[string]any{"ok": true, "version": release.TagName}, nil
