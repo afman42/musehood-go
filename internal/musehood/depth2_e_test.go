@@ -31,7 +31,7 @@ func TestLoginRateLimitAndAudit(t *testing.T) {
 	}
 	// IP lain (X-Forwarded-For) tidak ikut terblokir dan suksesnya
 	// tercatat di log audit.
-	other := map[string]string{"X-Forwarded-For": "203.0.113.9, 10.0.0.1"}
+	other := map[string]string{"X-Forwarded-For": "198.51.100.99, 203.0.113.9"}
 	status, header, loginRaw := doRaw(t, "POST", base+"/api/login", object{"pin": "1234"}, other)
 	if status != 200 {
 		t.Fatalf("login IP lain = %d", status)

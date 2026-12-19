@@ -284,15 +284,18 @@ func (a *App) fromTrustedProxy(r *http.Request) bool {
 	return false
 }
 
-// clientIP mengambil IP klien: hop pertama X-Forwarded-For hanya bila
+// clientIP mengambil IP klien: hop terakhir X-Forwarded-For hanya bila
 // permintaan datang dari proxy tepercaya; selain itu alamat remote.
-// Tanpa ini, siapa pun bisa memalsukan IP untuk rate limit login
-// dan audit (fitur 28).
+// Proxy tepercaya menempel IP asli di belakang header kiriman klien
+// (nginx $proxy_add_x_forwarded_for), jadi hop pertama bisa dipalsukan
+// klien untuk menghindari rate limit login dan audit (fitur 28).
+// Hop terakhir adalah nilai yang ditambah proxy tepercaya itu sendiri.
 func (a *App) clientIP(r *http.Request) string {
 	if a.fromTrustedProxy(r) {
 		if forwarded := r.Header.Get("X-Forwarded-For"); forwarded != "" {
-			if first, _, _ := strings.Cut(forwarded, ","); strings.TrimSpace(first) != "" {
-				return strings.TrimSpace(first)
+			parts := strings.Split(forwarded, ",")
+			if last := strings.TrimSpace(parts[len(parts)-1]); last != "" {
+				return last
 			}
 		}
 	}

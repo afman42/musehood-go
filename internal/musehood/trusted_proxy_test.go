@@ -49,7 +49,8 @@ func TestClientIPTrustedProxy(t *testing.T) {
 		{"loopback v6 dipercaya", "[::1]:5000", "203.0.113.7", "203.0.113.7"},
 		{"spoof dari IP asing diabaikan", "198.51.100.9:5000", "203.0.113.7", "198.51.100.9"},
 		{"tanpa header pakai remote", "198.51.100.9:5000", "", "198.51.100.9"},
-		{"hop pertama yang dipakai", "127.0.0.1:5000", "203.0.113.7, 10.0.0.1", "203.0.113.7"},
+		{"hop terakhir yang dipakai", "127.0.0.1:5000", "203.0.113.7, 10.0.0.1", "10.0.0.1"},
+		{"nilai palsu klien di depan diabaikan", "127.0.0.1:5000", "198.51.100.1, 203.0.113.9", "203.0.113.9"},
 	}
 	for _, tc := range cases {
 		if got := app.clientIP(proxyRequest(tc.remote, tc.xff, "")); got != tc.want {
