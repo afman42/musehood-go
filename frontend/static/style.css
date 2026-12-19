@@ -78,7 +78,7 @@ html.dark .builtin-note{background:#24352c;color:#7fc3a4}
 html.dark .secondary-button{background:#24352c;border-color:#3a4a3f;color:#8fd0ae}
 html.dark .danger-button{background:#3a272c;color:#e7a3ad;border-color:#5c3a42}
 html.dark .toast{background:#31544a}
-html.dark .mention-dialog{background:#212e27;color:var(--ink)}@media(hover:hover) and (pointer:fine){html.dark .mention-option:hover{background:#2b3a31}}@media(hover:hover) and (pointer:fine){html.dark .msg-action:hover{background:#2b3a31}}
+html.dark .mention-dialog{background:#212e27;color:var(--ink)}html.dark .mention-option>span:last-child{color:var(--muted)}@media(hover:hover) and (pointer:fine){html.dark .mention-option:hover{background:#2b3a31}}@media(hover:hover) and (pointer:fine){html.dark .msg-action:hover{background:#2b3a31}}
 html.dark .emoji-picker{background:#26332b;border-color:#3a4a3f;box-shadow:0 8px 30px #00000066}@media(hover:hover) and (pointer:fine){html.dark .emoji-picker button:hover{background:#33453a}}
 html.dark .reaction-pill{background:#2b3a31;border-color:#3a4a3f}
 html.dark .reaction-pill.mine{background:#24352c;border-color:var(--green)}

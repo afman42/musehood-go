@@ -1,7 +1,8 @@
-// Tes aksesibilitas berat (27 Nov 2026): axe pada semua dialog/panel baru
-// (Uji A/B, Rantai Prompt, Dokumen, Statistik, Log Tool, Debat, banner
-// persetujuan) dalam tema terang DAN gelap; navigasi keyboard penuh;
-// fokus terlihat; aria-live mengumumkan pesan baru.
+// Tes aksesibilitas berat (27 Nov 2026, diperbarui 19 Des 2026 sesudah
+// uji A/B, rantai prompt, dan debat dihapus): axe pada dialog yang masih
+// ada (jadwal, mention, banner persetujuan, pengaturan) dalam tema
+// terang DAN gelap; navigasi keyboard penuh; fokus terlihat; aria-live
+// mengumumkan pesan baru.
 // Jalankan: node tests/frontend-a11y-heavy.mjs
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -32,8 +33,6 @@ async function axeAudit(page, label) {
 try {
   await configureMockProvider(app.url, gateway.url, { M01: 'plain', M02: 'sse', M10: 'array', M04: 'toolcode' });
   await api(app.url, 'POST', '/api/settings', { settings: { integratorSeat: 'M10' } }, 200);
-  // Rantai + dokumen agar panel terkait terisi saat diaudit.
-  await api(app.url, 'POST', '/api/chains', { name: 'Rantai A11y', steps: [{ seatCode: 'M01', instruction: 'uji' }] }, 201);
 
   for (const theme of ['light', 'dark']) {
     await api(app.url, 'POST', '/api/settings', { settings: { darkMode: theme === 'dark' } }, 200);
@@ -50,18 +49,19 @@ try {
     await page.getByText('Balasan polos', { exact: true }).waitFor({ timeout: 15000 });
     await axeAudit(page, `utama-${theme}`);
 
-    // Dialog Uji A/B.
-    await page.locator('#abTestButton').click();
-    await page.locator('#abTestDialog').waitFor({ state: 'visible' });
-    await axeAudit(page, `ab-${theme}`);
+    // Dialog pesan terjadwal.
+    await page.locator('#scheduleButton').click();
+    await page.locator('#scheduleDialog').waitFor({ state: 'visible' });
+    await axeAudit(page, `jadwal-${theme}`);
     await page.keyboard.press('Escape');
-    await page.locator('#abTestDialog').waitFor({ state: 'hidden' });
+    await page.locator('#scheduleDialog').waitFor({ state: 'hidden' });
 
-    // Dialog Debat.
-    await page.locator('#debateButton').click();
-    await page.locator('#debateDialog').waitFor({ state: 'visible' });
-    await axeAudit(page, `debat-${theme}`);
+    // Dialog mention kursi.
+    await page.locator('#mentionButton').click();
+    await page.locator('#mentionDialog').waitFor({ state: 'visible' });
+    await axeAudit(page, `mention-${theme}`);
     await page.keyboard.press('Escape');
+    await page.locator('#mentionDialog').waitFor({ state: 'hidden' });
 
     // Banner persetujuan (tool berbahaya dari mock toolcode).
     await composer.fill('@Deepseek jalankan kode');
@@ -70,7 +70,7 @@ try {
     await axeAudit(page, `approval-${theme}`);
     await page.locator('.approval-banner').getByRole('button', { name: /Tolak|Batal/ }).first().click();
 
-    // Pengaturan (semua bagian: rantai, dokumen, statistik, log tool, keamanan).
+    // Pengaturan (semua bagian: dokumen, statistik, log tool, keamanan).
     await page.getByRole('button', { name: 'Pengaturan grup', exact: true }).click();
     await page.locator('#settingsForm').waitFor({ state: 'visible' });
     await page.waitForTimeout(600);
@@ -116,13 +116,13 @@ try {
   report.check('aria-live mengumumkan balasan baru', liveTexts.some(t => /Balasan polos/.test(t)), liveTexts.join(' | ').slice(0, 120));
 
   // Esc menutup dialog dan fokus kembali ke pemicu.
-  await page.locator('#abTestButton').focus();
+  await page.locator('#scheduleButton').focus();
   await page.keyboard.press('Enter');
-  await page.locator('#abTestDialog').waitFor({ state: 'visible' });
+  await page.locator('#scheduleDialog').waitFor({ state: 'visible' });
   await page.keyboard.press('Escape');
-  await page.locator('#abTestDialog').waitFor({ state: 'hidden' });
+  await page.locator('#scheduleDialog').waitFor({ state: 'hidden' });
   const focusBack = await page.evaluate(() => document.activeElement?.id);
-  report.check('Esc menutup dialog A/B, fokus kembali ke pemicu', focusBack === 'abTestButton', `fokus: ${focusBack}`);
+  report.check('Esc menutup dialog jadwal, fokus kembali ke pemicu', focusBack === 'scheduleButton', `fokus: ${focusBack}`);
 
   // Semua tombol rating punya nama aksesibel.
   const ratingNames = await page.evaluate(() =>

@@ -5,7 +5,7 @@ import { pathToFileURL } from 'node:url';
 export const pixel = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR4nGMQyQ75DwADPQHTHNReowAAAABJRU5ErkJggg==', 'base64');
 export const fixtureKey = 'browser-fixture-only-9876';
 export const original401 = 'auth asli';
-const models = ['sse', 'array', 'plain', 'delta', 'image', 'denied', 'key-echo', 'toolcode', 'toolquestion', 'cite'];
+const models = ['sse', 'array', 'plain', 'delta', 'image', 'denied', 'key-echo', 'toolcode', 'toolquestion', 'toolimage', 'cite'];
 const anthropicModels = ['sse-anthropic', 'json-anthropic'];
 const geminiModels = ['gemini-mock'];
 const ollamaModels = ['ndjson-ollama', 'json-ollama'];
@@ -119,11 +119,10 @@ export async function mockGateway(port = 0) {
     catch { return json(400, { error: 'JSON mock tidak valid' }); }
     if (body?.model === 'key-echo') return json(401, { error: fixtureKey });
     if (body?.model === 'denied' || !models.includes(body?.model)) return res.writeHead(401).end(original401);
-    if (req.url === '/v1/images/generations' && body.model === 'image') {
+    if (req.url === '/v1/images/generations' && (body.model === 'image' || body.model === 'toolimage')) {
       return json(200, { data: [{ b64_json: pixel.toString('base64') }] });
     }
     if (req.url !== '/v1/chat/completions') return json(404, { error: 'Endpoint mock tidak ditemukan' });
-    // Panggilan voting: balas kode kursi lain (saling memilih M01<->M02).
     const allText = (body.messages || []).map(m => typeof m.content === 'string' ? m.content : '').join('\n');
     // Model sitasi (fitur 33): jawab dengan sitasi label sumber pertama
     // yang disisipkan ke system prompt ([Sumber: nama#nomor]).
@@ -132,10 +131,6 @@ export async function mockGateway(port = 0) {
       if (!found) return 'Balasan sitasi';
       return `Ibu kota planet uji adalah Zorbania. [${found[1]}#${found[2]}]`;
     };
-    if (allText.includes('menilai jawaban')) {
-      const pick = allText.includes('Kursimu adalah M01') ? 'M02' : 'M01';
-      return json(200, { choices: [{ message: { content: `${pick} karena paling jelas.` } }] });
-    }
     // Permintaan streaming: bungkus konten yang sama sebagai delta SSE.
     if (body.stream === true && body.model !== 'sse') {
       let content = null;
@@ -144,6 +139,7 @@ export async function mockGateway(port = 0) {
       else if (body.model === 'plain') content = 'Balasan polos';
       else if (body.model === 'toolcode') content = allText.includes('Hasil tool') ? 'Kode selesai diproses.' : '<<TOOL:run_code>>python\nimport os; os.system("echo halo-dari-mock")<</TOOL>>';
       else if (body.model === 'toolquestion') content = allText.includes('Hasil tool') ? 'Siap, jawabanmu tercatat.' : '<<TOOL:ask_question>>Pilih warna favorit?\nMerah\nBiru\nHijau<</TOOL>>';
+      else if (body.model === 'toolimage') content = allText.includes('Hasil tool') ? 'Gambar selesai dibuat.' : '<<TOOL:generate_image>>bunga di taman<</TOOL>>';
       else if (body.model === 'cite') content = citeReply();
       if (content !== null) {
         res.writeHead(200, { 'Content-Type': 'text/event-stream' });
@@ -166,6 +162,11 @@ export async function mockGateway(port = 0) {
         const joined = (body.messages || []).map(m => typeof m.content === 'string' ? m.content : '').join('\n');
         if (joined.includes('Hasil tool')) return json(200, { choices: [{ message: { content: 'Kode selesai diproses.' } }] });
         return json(200, { choices: [{ message: { content: '<<TOOL:run_code>>python\nimport os; os.system("echo halo-dari-mock")<</TOOL>>' } }] });
+      }
+      case 'toolimage': {
+        const joined = (body.messages || []).map(m => typeof m.content === 'string' ? m.content : '').join('\n');
+        if (joined.includes('Hasil tool')) return json(200, { choices: [{ message: { content: 'Gambar selesai dibuat.' } }] });
+        return json(200, { choices: [{ message: { content: '<<TOOL:generate_image>>bunga di taman<</TOOL>>' } }] });
       }
       case 'toolquestion': {
         // Model yang bertanya ke pemilik lewat ask_question (memicu

@@ -68,7 +68,9 @@ async function finish(count) {
   const s = await waitFor(async () => {
     const st = await state();
     if (messages(st).length !== count) return undefined;
-    if ((st.jobs || []).some(j => j.status !== 'completed')) return undefined;
+    // Jobs tidak ikut /api/state; pesan kursi yang belum selesai
+    // (typing/waiting) adalah penanda pekerjaan masih berjalan.
+    if (messages(st).some(m => m.authorType === 'seat' && (m.status === 'typing' || m.status === 'waiting'))) return undefined;
     return st;
   });
   if (!s) throw new Error(`finish(${count}) timeout`);
@@ -189,35 +191,13 @@ async function main() {
       check('mention @Plamo dijawab M01', m[9].seat === 'M01');
     }
 
-    // --- Pipeline Tugas + progres ---
+    // --- Ringkasan ruang ---
     {
-      await api(APP, 'POST', '/api/message', { text: 'Tugas: Buat rencana piknik' }, 202);
-      const q = await pending('summary');
-      const respDir = join(dataDir, 'queue', 'responses');
-      mkdirSync(respDir, { recursive: true });
-      writeFileSync(join(respDir, `${q.id}.json`), JSON.stringify({ text: 'Hasil piknik' }));
-      const m = await finish(17);
-      const order = m.slice(11).map(x => x.seat).join(',');
-      check('pipeline Tugas 6 tahap berurutan', order === 'M10,M01,M04,M03,M02,MUSE', order);
-      check('Hasil Akhir - Integrasi dari pekerja', m[16].label === 'Hasil Akhir - Integrasi' && m[16].text === 'Hasil piknik');
-      check('tahap Visual menghasilkan gambar', typeof m[14].imageUrl === 'string' && m[14].imageUrl.startsWith('/images/'));
-      await api(APP, 'POST', '/api/progress', {}, 202);
-      const pq = await pending('progress');
-      await api(APP, 'POST', `/api/queue/muse/${pq.id}`, { text: 'Selesai semua' }, 200);
-      const m2 = await finish(19);
-      check('Tanya Progres dijawab integrator', m2[18].text === 'Selesai semua');
-    }
-
-    // --- Gambar: ---
-    {
-      await api(APP, 'POST', '/api/message', { text: 'Gambar: kucing di taman' }, 202);
-      const m = await finish(21);
-      const url = m[20].imageUrl;
-      check('Gambar: menghasilkan imageUrl', typeof url === 'string' && url.startsWith('/images/'), JSON.stringify(m[20]).slice(0, 200));
-      if (url) {
-        const img = await fetch(APP + url);
-        check('file gambar bisa diambil (200)', img.ok && (await img.arrayBuffer()).byteLength > 0);
-      }
+      const s0 = await state();
+      await api(APP, 'POST', `/api/rooms/${s0.activeRoomId}/summarize`, {}, 202);
+      const m = await finish(11);
+      check('ringkasan ruang berlabel dan tersemat', m[10].label === 'Ringkasan diskusi' && m[10].pinned === true, JSON.stringify(m[10]).slice(0, 200));
+      check('ringkasan dijawab kursi gateway pertama (M10)', m[10].seat === 'M10' && m[10].text === 'Balasan SSE', JSON.stringify(m[10]).slice(0, 200));
     }
 
     // --- Operasi pesan ---
@@ -226,16 +206,16 @@ async function main() {
       await api(APP, 'POST', '/api/message', { text: 'pesan untuk diedit' }, 202);
       const q = await pending('chat');
       await api(APP, 'POST', `/api/queue/muse/${q.id}`, { text: 'balasan kursi' }, 200);
-      const m = await finish(23);
-      const ownerID = m[21].id;
+      const m = await finish(13);
+      const ownerID = m[11].id;
       await api(APP, 'POST', `/api/message/${ownerID}/edit`, { text: 'sudah diedit' }, 202);
       check('edit pesan pemilik ok (202, regenerasi)', true);
       // Edit menghapus pesan sesudahnya dan membuat job baru: balasan
       // kursi lama hilang, balasan baru dibuat ulang (lewat antrean).
       const qRegen = await pending('chat');
       await api(APP, 'POST', `/api/queue/muse/${qRegen.id}`, { text: 'balasan kursi regenerasi' }, 200);
-      const mRegen = await finish(23);
-      const seatID = mRegen[22].id;
+      const mRegen = await finish(13);
+      const seatID = mRegen[12].id;
       await api(APP, 'POST', `/api/message/${seatID}/edit`, { text: 'tidak boleh' }, 403);
       check('edit pesan kursi ditolak 403', true);
       await api(APP, 'POST', `/api/message/${ownerID}/react`, { emoji: '👍' }, 200);
@@ -245,8 +225,8 @@ async function main() {
       await api(APP, 'POST', '/api/message', { text: 'balasan', replyTo: ownerID }, 202);
       const q2 = await pending('chat');
       await api(APP, 'POST', `/api/queue/muse/${q2.id}`, { text: 'balasan kedua' }, 200);
-      const m2 = await finish(25);
-      check('balasan menyimpan replyTo', m2[23].replyTo === ownerID);
+      const m2 = await finish(15);
+      check('balasan menyimpan replyTo', m2[13].replyTo === ownerID);
       await api(APP, 'POST', `/api/message/${ownerID}/delete`, {}, 200);
       const s = await state();
       check('hapus pesan pemilik ok', !messages(s).some(x => x.id === ownerID));
@@ -296,8 +276,10 @@ async function main() {
       const j = await api(APP, 'GET', '/api/export?format=json', undefined, 200);
       check('ekspor JSON tanpa API key', !j.text.includes(fixtureKey));
       const md = await api(APP, 'GET', '/api/export?format=md', undefined, 200);
-      check('ekspor Markdown memuat label integrasi + pemilik', md.text.includes('Hasil Akhir - Integrasi') && md.text.includes('Arman'));
-      await api(APP, 'GET', '/api/export?format=pdf', undefined, 400);
+      check('ekspor Markdown memuat label ringkasan + pemilik', md.text.includes('Ringkasan diskusi') && md.text.includes('Arman'));
+      const pdf = await api(APP, 'GET', '/api/export?format=pdf', undefined, 200);
+      check('ekspor PDF menghasilkan berkas PDF', pdf.text.startsWith('%PDF-'));
+      await api(APP, 'GET', '/api/export?format=xyz', undefined, 400);
       check('ekspor format lain ditolak 400', true);
     }
 
@@ -327,13 +309,14 @@ async function main() {
     // --- Cek read-only server produksi lokal ---
     {
       try {
-        const s = await api(PROD, 'GET', '/api/state', undefined, 200);
-        check('produksi :3001 state 200', s.json.seats?.length >= 7);
-        check('produksi :3001 tidak membocorkan key mentah', !/sk-[A-Za-z0-9]{8,}/.test(s.text));
+        const hz = await api(PROD, 'GET', '/healthz', undefined, 200);
+        check('produksi :3001 healthz 200', hz.json.status === 'ok' && typeof hz.json.version === 'string');
         const home = await api(PROD, 'GET', '/', undefined, 200);
         check('produksi :3001 halaman utama 200', home.status === 200);
-        const ex = await api(PROD, 'GET', '/api/export?format=json', undefined, 200);
-        check('produksi :3001 ekspor JSON 200', ex.status === 200);
+        // PIN produksi aktif: state tanpa auth harus 401, bukan data.
+        const s = await api(PROD, 'GET', '/api/state');
+        check('produksi :3001 state tanpa auth ditolak PIN (401)', s.status === 401, `status ${s.status}`);
+        check('produksi :3001 tidak membocorkan key mentah', !/sk-[A-Za-z0-9]{8,}/.test(s.text));
       } catch (e) {
         check('produksi :3001 bisa dijangkau', false, String(e).slice(0, 200));
       }

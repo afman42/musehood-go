@@ -1,6 +1,7 @@
-// Visual regression berat (27 Nov 2026): baseline baru untuk dialog Uji
-// A/B, panel Rantai Prompt, banner offline, dan kartu rating — terang +
-// gelap. Buat/perbarui baseline: node tests/frontend-visual-heavy.mjs --update
+// Visual regression berat (27 Nov 2026, diperbarui 19 Des 2026 sesudah
+// uji A/B dan rantai prompt dihapus): baseline untuk dialog jadwal,
+// panel Pengaturan, banner offline, dan kartu rating — terang + gelap.
+// Buat/perbarui baseline: node tests/frontend-visual-heavy.mjs --update
 // Jalankan: node tests/frontend-visual-heavy.mjs
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
@@ -50,7 +51,6 @@ async function compareScreenshot(page, name) {
 
 try {
   await configureMockProvider(app.url, gateway.url);
-  await api(app.url, 'POST', '/api/chains', { name: 'Rantai Visual', steps: [{ seatCode: 'M01', instruction: 'uji visual' }] }, 201);
 
   for (const theme of ['light', 'dark']) {
     await api(app.url, 'POST', '/api/settings', { settings: { darkMode: theme === 'dark' } }, 200);
@@ -76,19 +76,22 @@ try {
     await page.waitForTimeout(300);
     await compareScreenshot(page, `heavy-rating-${theme}`);
 
-    // Dialog Uji A/B.
-    await page.locator('#abTestButton').click();
-    await page.locator('#abTestDialog').waitFor({ state: 'visible' });
+    // Dialog pesan terjadwal.
+    await page.locator('#scheduleButton').click();
+    await page.locator('#scheduleDialog').waitFor({ state: 'visible' });
     await page.waitForTimeout(300);
-    await compareScreenshot(page, `heavy-ab-${theme}`);
+    await compareScreenshot(page, `heavy-jadwal-${theme}`);
     await page.keyboard.press('Escape');
+    await page.locator('#scheduleDialog').waitFor({ state: 'hidden' });
 
-    // Panel Rantai Prompt di Pengaturan.
+    // Panel Pengaturan.
     await page.getByRole('button', { name: 'Pengaturan grup', exact: true }).click();
     await page.locator('#settingsForm').waitFor({ state: 'visible' });
-    await page.getByText('Rantai Visual').first().scrollIntoViewIfNeeded().catch(() => {});
+    // Gulir ke Statistik: bagian atas Pengaturan memuat URL provider
+    // berport acak + badge latensi, tidak deterministik untuk baseline.
+    await page.getByRole('heading', { name: 'Statistik pemakaian' }).scrollIntoViewIfNeeded();
     await page.waitForTimeout(400);
-    await compareScreenshot(page, `heavy-rantai-${theme}`);
+    await compareScreenshot(page, `heavy-pengaturan-${theme}`);
     await page.keyboard.press('Escape');
 
     // Banner offline.

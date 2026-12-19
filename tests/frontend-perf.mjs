@@ -143,7 +143,7 @@ try {
   report.check('skema gelap + mobile tanpa overflow', darkOverflow <= 0);
   await darkContext.close();
 
-  // Permukaan baru (dialog debat, bantuan shortcut, pengaturan) pada
+  // Permukaan dialog (jadwal, bantuan shortcut, pengaturan) pada
   // matriks viewport: dialog tidak melebihi lebar layar, tanpa overflow.
   const fitsViewport = async (locator, width) => {
     const box = await locator.boundingBox();
@@ -152,12 +152,12 @@ try {
   };
   for (const width of [1280, 768, 390]) {
     await page.setViewportSize({ width, height: 844 });
-    await page.locator('#debateButton').click();
-    const debateDialog = page.getByRole('dialog', { name: 'Mode Debat' });
-    await debateDialog.waitFor();
-    report.check(`dialog debat muat di viewport ${width}px`, await fitsViewport(debateDialog, width));
+    await page.locator('#scheduleButton').click();
+    const scheduleDialog = page.getByRole('dialog', { name: 'Pesan terjadwal' });
+    await scheduleDialog.waitFor();
+    report.check(`dialog jadwal muat di viewport ${width}px`, await fitsViewport(scheduleDialog, width));
     await page.keyboard.press('Escape');
-    await debateDialog.waitFor({ state: 'hidden' });
+    await scheduleDialog.waitFor({ state: 'hidden' });
     // Pastikan fokus bukan di input/textarea agar '?' membuka bantuan.
     await page.evaluate(() => { document.activeElement?.blur(); document.body.focus(); });
     await page.keyboard.press('?');
@@ -173,18 +173,18 @@ try {
   report.check('dialog pengaturan muat di viewport 390px', await fitsViewport(settingsDialog, 390));
   await page.keyboard.press('Escape');
 
-  // Perangkat sentuh: dialog debat bisa dibuka dan muat di layar iPhone.
-  const touchDebateContext = await browser.newContext({ ...devices['iPhone 13'] });
-  const touchDebatePage = await touchDebateContext.newPage();
-  await touchDebatePage.goto(app.url);
-  await touchDebatePage.getByText(/Pemilik Arman - Admin Muse - Hadir \d+\/8/).waitFor();
-  await touchDebatePage.locator('#debateButton').tap();
-  const touchDebate = touchDebatePage.getByRole('dialog', { name: 'Mode Debat' });
-  await touchDebate.waitFor();
-  const touchBox = await touchDebate.boundingBox();
-  const touchOverflow = await touchDebatePage.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth);
-  report.check('dialog debat muat di iPhone 13 (sentuh)', touchBox !== null && touchBox.width <= 391 && touchOverflow <= 0);
-  await touchDebateContext.close();
+  // Perangkat sentuh: dialog jadwal bisa dibuka dan muat di layar iPhone.
+  const touchScheduleContext = await browser.newContext({ ...devices['iPhone 13'] });
+  const touchSchedulePage = await touchScheduleContext.newPage();
+  await touchSchedulePage.goto(app.url);
+  await touchSchedulePage.getByText(/Pemilik Arman - Admin Muse - Hadir \d+\/8/).waitFor();
+  await touchSchedulePage.locator('#scheduleButton').tap();
+  const touchSchedule = touchSchedulePage.getByRole('dialog', { name: 'Pesan terjadwal' });
+  await touchSchedule.waitFor();
+  const touchBox = await touchSchedule.boundingBox();
+  const touchOverflow = await touchSchedulePage.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth);
+  report.check('dialog jadwal muat di iPhone 13 (sentuh)', touchBox !== null && touchBox.width <= 391 && touchOverflow <= 0);
+  await touchScheduleContext.close();
 } finally {
   await browser.close();
   await gateway.stop();

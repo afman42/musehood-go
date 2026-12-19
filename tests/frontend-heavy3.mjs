@@ -1,6 +1,7 @@
-// Tes berat ronde 3 — frontend gabungan (29 Nov 2026):
-// - Rantai paralel 3 langkah (2 grup) dibuat + dijalankan via API;
-//   semua bubble hasil tampil di UI TANPA refresh (didorong SSE).
+// Tes berat ronde 3 — frontend gabungan (29 Nov 2026, diperbarui
+// 19 Des 2026 sesudah rantai prompt dihapus):
+// - Diskusi multi-kursi via API; semua bubble hasil tampil di UI TANPA
+//   refresh (didorong SSE).
 // - Perubahan settings dari sesi lain (API) tampil di UI tanpa
 //   refresh (SSE /api/events).
 // - Panel kerja dengan 100 todo dirender terukur tanpa long task
@@ -45,25 +46,20 @@ try {
   report.check(`muatan awal JS+CSS ${(initialBytes / 1024).toFixed(1)} KB < 350 KB, siap ${readyMs} ms`, initialBytes < 350 * 1024);
   report.check(`SSE /api/events tersambung sejak muat pertama (${eventsRequests}x)`, eventsRequests >= 1);
 
-  // Rantai paralel via API -> tampil tanpa refresh.
-  const chain = await api(app.url, 'POST', '/api/chains', {
-    name: 'Heavy3',
-    steps: [
-      { seatCode: 'M01', instruction: 'langkah heavy3 A', group: 1 },
-      { seatCode: 'M02', instruction: 'langkah heavy3 B', group: 1 },
-      { seatCode: 'M01', instruction: 'langkah heavy3 C' },
-    ],
-  }, 201);
-  await api(app.url, 'POST', `/api/chains/${chain.id}/run`, { text: 'mulai heavy3' }, 202);
+  // Diskusi multi-kursi via API -> tampil tanpa refresh. Batasi ruang
+  // ke dua kursi gateway agar tidak menunggu antrean Muse.
+  const roomId0 = (await api(app.url, 'GET', '/api/state', undefined, 200)).activeRoomId;
+  await api(app.url, 'POST', `/api/rooms/${roomId0}`, { seatCodes: ['M01', 'M02'] }, 200);
+  await api(app.url, 'POST', '/api/message', { text: 'mulai heavy3' }, 202);
   await eventually(async () => {
     const state = await api(app.url, 'GET', '/api/state', undefined, 200);
-    const done = (state.messages ?? []).filter(m => m.chainId === chain.id && m.status === 'completed').length;
-    return done >= 3;
+    const done = (state.messages ?? []).filter(m => m.authorType === 'seat' && m.status === 'completed').length;
+    return done >= 2;
   }, 30000);
   // Tanpa reload: bubble hasil harus sudah tampil (SSE mendorong refetch).
   await page.waitForTimeout(1000);
   const bubbles = await page.locator('.message').count();
-  report.check(`hasil rantai paralel tampil tanpa refresh (${bubbles} bubble)`, bubbles >= 3);
+  report.check(`hasil diskusi multi-kursi tampil tanpa refresh (${bubbles} bubble)`, bubbles >= 3);
 
   // Perubahan dari sesi lain tampil tanpa refresh: buat ruang baru
   // lewat API, namanya harus muncul di bilah ruang (SSE mendorong).

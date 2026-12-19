@@ -140,6 +140,17 @@ baseline bertambah baris, atau coverage yang diberikan
 Menurunkan baseline butuh alasan tertulis di commit; menaikkan
 baseline karena membaik selalu boleh.
 
+## Menghapus fitur
+
+Hapusan fitur wajib menyapu rujukannya dalam commit yang sama:
+grep nama fitur, rute API, dan id dialog/tombolnya di `frontend/src`,
+`tests/`, dan baseline visual. Skrip tes yang menguji fitur itu
+dihapus atau dialihkan ke alur yang masih ada, baseline visualnya
+dihapus atau dibuat ulang, dan pola rujukannya ditambah ke cek
+fitur terhapus di `scripts/ratchet.sh`. Audit 19 Des 2026 menemukan
+rantai prompt, uji A/B, debat, voting, peserta ruang, dan Tanya
+Progres masih dirujuk skrip tes lama sesudah fiturnya dihapus.
+
 ## Laporan kemajuan
 
 Kalimat biasa: apa yang berubah, apa yang gagal, apa berikutnya. Mulai dari tiga baris; tambah detail hanya bila mengubah tindakan berikutnya.

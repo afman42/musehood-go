@@ -2,7 +2,8 @@
 # Ratchet Musehood Go: baseline hanya boleh membaik.
 # Pakai: bash scripts/ratchet.sh [--lines-only] [coverage.txt]
 # Gagal (exit 1) bila: file .go baru melewati maxlines, file baseline
-# bertambah baris, atau coverage di bawah baseline.
+# bertambah baris, coverage di bawah baseline, atau skrip tes/frontend
+# masih merujuk rute/dialog fitur yang sudah dihapus.
 set -u
 cd "$(dirname "$0")/.." || exit 2
 BASELINE="scripts/ratchet-baseline.txt"
@@ -53,6 +54,18 @@ if [ "$LINES_ONLY" -eq 0 ] && [ -n "$COVERAGE_FILE" ]; then
   else
     echo "coverage $cov% >= baseline $base_cov% OK"
   fi
+fi
+# Fitur yang dihapus (rantai prompt, uji A/B, debat, voting, peserta
+# ruang, Tanya Progres) tidak boleh
+# dirujuk lagi oleh skrip tes atau frontend: rujukan basi membuat suite
+# browser gagal di rute/dialog yang sudah tidak ada. Hapusan fitur
+# berikutnya wajib menambah polanya di sini dalam commit yang sama.
+stale_refs=$(grep -RInE '/api/chains|/api/abtest|/api/progress|/participants|abTest(Button|Dialog)|debate(Button|Dialog)|voteButton|authorSelect|Tanya Progres' \
+  tests frontend/src --include='*.mjs' --include='*.ts' --include='*.svelte' 2>/dev/null || true)
+if [ -n "$stale_refs" ]; then
+  echo "RATCHET GAGAL: rujukan fitur terhapus masih ada:"
+  echo "$stale_refs"
+  fail=1
 fi
 if [ "$fail" -eq 0 ]; then
   echo "ratchet OK (batas $maxlines baris, baseline di $BASELINE)"

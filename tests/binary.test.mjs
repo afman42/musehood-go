@@ -65,7 +65,7 @@ test('binary mandiri menyajikan HTML, aset embed dan fallback SPA', async t => {
   assert.match(await avatar.text(), /<svg/);
   const state = await (await fetch(url + '/api/state')).json();
   assert.equal(state.owner.name, 'Arman');
-  assert.deepEqual(state.presence, { present: 8, total: 8 });
+  assert.deepEqual(state.presence, { present: 1, total: 8 }); // kursi tanpa model/provider sehat belum hadir
   const data = await readFile(join(dir, 'runtime', 'data.json'), 'utf8');
   assert.equal(JSON.parse(data).version, 1);
 });
@@ -106,7 +106,7 @@ test('Chromium memakai chat, pengaturan dan gambar dari binary yang sama', { ski
   await page.getByLabel('Model M10').fill('sse');
   await page.getByLabel('Model M01').fill('array');
   await page.getByLabel('Model M04').fill('plain');
-  await page.getByLabel('Model M03').fill('image');
+  await page.getByLabel('Model M03').fill('toolimage');
   await page.getByLabel('Model M02').fill('missing');
   await page.getByLabel('Model M05').fill('key-echo');
   await page.getByRole('button', { name: 'Tes Koneksi (provider aktif)' }).click();
@@ -134,21 +134,17 @@ test('Chromium memakai chat, pengaturan dan gambar dari binary yang sama', { ski
   await page.getByText('HTTP 401: {"error":"[RAHASIA DISEMBUNYIKAN]"}', { exact: true }).waitFor();
   assert.ok(!(await (await fetch(url + '/api/state')).text()).includes(secret));
   await page.getByRole('button', { name: 'Buat Gambar' }).click();
-  assert.equal(await composer.inputValue(), 'Gambar: ');
-  await composer.fill('Gambar: Bunga'); await composer.press('Enter');
+  assert.equal(await composer.inputValue(), '@Argon Buat gambar: ');
+  await composer.fill('@Argon Buat gambar: Bunga'); await composer.press('Enter');
   await page.waitForFunction(() => document.querySelector('.chat-image')?.naturalWidth === 1);
-  await composer.fill('Tugas: Susun taman'); await composer.press('Enter');
+  // Kursi Muse lewat antrean berkas: mention -> permintaan antrean ->
+  // pekerja menulis berkas respons -> balasan tampil.
+  await composer.fill('@Muse susun taman'); await composer.press('Enter');
   await page.getByText('Muse sedang mengetik...', { exact: true }).waitFor();
   const pending = async kind => eventually(async () => (await (await fetch(url + '/api/queue/muse')).json()).requests.find(r => r.kind === kind));
-  let req = await pending('summary');
-  await writeFile(join(dir, 'runtime', 'queue', 'responses', `${req.id}.json`), JSON.stringify({ text: 'Integrasi taman selesai' }));
-  await page.getByText('Integrasi taman selesai').waitFor();
-  await page.getByText('Hasil Akhir - Integrasi', { exact: true }).waitFor();
-  await page.getByRole('button', { name: 'Tanya Progres' }).click();
-  req = await pending('progress');
-  assert.equal(req.context.activeTask.title, 'Susun taman');
-  assert.equal((await fetch(url + '/api/queue/muse/' + req.id, { method: 'POST', body: '{"text":"Tugas selesai"}' })).status, 200);
-  await page.getByText('Tugas selesai', { exact: true }).waitFor();
+  const req = await pending('chat');
+  await writeFile(join(dir, 'runtime', 'queue', 'responses', `${req.id}.json`), JSON.stringify({ text: 'Taman selesai disusun' }));
+  await page.getByText('Taman selesai disusun', { exact: true }).waitFor();
   await page.getByRole('button', { name: 'Pengaturan grup', exact: true }).click();
   const clear = page.getByRole('button', { name: 'Bersihkan chat' });
   page.once('dialog', d => d.dismiss()); await clear.click();

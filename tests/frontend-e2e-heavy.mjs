@@ -1,7 +1,8 @@
-// E2E berat frontend (27 Nov 2026): alur penuh pesan + tool + approval,
-// voting, pin, fork, branch, rerun, edit, uji A/B, rantai prompt, dokumen
-// RAG, peserta ruang, perintah /slash, rating, offline antrean, ekspor
-// Markdown, dan alur PIN (pasang -> logout -> salah 5x -> benar).
+// E2E berat frontend (27 Nov 2026, diperbarui 19 Des 2026 sesudah
+// voting, uji A/B, rantai prompt, dan perintah /slash dihapus): alur
+// penuh pesan + tool + approval, diskusi multi-kursi, pin, branch, edit,
+// dokumen RAG, pesan terjadwal, rating, offline antrean,
+// ekspor Markdown, dan alur PIN (pasang -> logout -> salah 5x -> benar).
 // Jalankan: node tests/frontend-e2e-heavy.mjs
 import { api, configureMockProvider, eventually, launchBrowser, makeReporter, startApp, startGateway } from './frontend-harness.mjs';
 
@@ -58,20 +59,22 @@ try {
   await page.locator('.pinned-bar, .pinned-item').first().waitFor({ timeout: 10000 });
   report.check('pin pesan menampilkan bilah tersemat', true);
 
-  // 5. Voting: butuh >=2 jawaban dalam satu diskusi. Batasi kursi ruang ke
-  // kursi gateway (tanpa antrean Muse), kirim pesan bergilir, lalu voting.
+  // 5. Diskusi multi-kursi: batasi kursi ruang ke kursi gateway (tanpa
+  // antrean Muse), kirim pesan tanpa mention, minimal dua kursi menjawab
+  // sampai selesai. Jobs tidak ikut /api/state; cukup pesan selesai.
   const roomIdEarly = (await api(app.url, 'GET', '/api/state', undefined, 200)).activeRoomId;
   await api(app.url, 'POST', `/api/rooms/${roomIdEarly}`, { seatCodes: ['M01', 'M02', 'M10'] }, 200);
-  await composer.fill('diskusi untuk voting');
+  const seatDoneBefore = (await api(app.url, 'GET', '/api/state', undefined, 200))
+    .messages.filter(m => m.authorType === 'seat' && m.status === 'completed').length;
+  await composer.fill('diskusi untuk semua kursi');
   await composer.press('Enter');
   await eventually(async () => {
     const s = await api(app.url, 'GET', '/api/state', undefined, 200);
-    const job = s.jobs[s.jobs.length - 1];
-    return job?.status === 'completed' && s.messages.filter(m => m.jobId === job.id && m.authorType === 'seat' && m.status === 'completed').length >= 2;
+    const done = s.messages.filter(m => m.authorType === 'seat' && m.status === 'completed').length;
+    const pending = s.messages.some(m => m.authorType === 'seat' && m.status !== 'completed' && !m.error);
+    return done >= seatDoneBefore + 2 && !pending;
   }, 30000);
-  await page.locator('#voteButton').click();
-  await page.locator('.message').filter({ hasText: 'Hasil voting jawaban terbaik' }).first().waitFor({ timeout: 30000 });
-  report.check('voting menghasilkan ringkasan hasil voting', true);
+  report.check('diskusi multi-kursi: minimal dua kursi menjawab selesai', true);
 
   // 6. Edit pesan pemilik.
   const ownerMsg = page.locator('.message-owner').first();
@@ -90,40 +93,7 @@ try {
   const branchState = await api(app.url, 'GET', '/api/state', undefined, 200);
   report.check('branch dibuat (branch aktif berubah)', JSON.stringify(branchState).includes('branch'));
 
-  // 8. Uji A/B: dialog -> dua kartu -> pilih pemenang.
-  await page.locator('#abTestButton').click();
-  const ab = page.locator('#abTestDialog');
-  await ab.waitFor({ state: 'visible' });
-  await ab.locator('textarea, input[type="text"]').first().fill('Apa ibu kota Indonesia?');
-  await ab.locator('select').nth(0).selectOption('plain');
-  await ab.locator('select').nth(1).selectOption('sse');
-  await ab.getByRole('button', { name: 'Mulai Uji A/B' }).click();
-  await eventually(async () => (await page.locator('.ab-pick').count()) >= 1, 20000);
-  report.check('uji A/B menampilkan dua kartu dengan tombol Pilih ini', true);
-  await page.locator('.ab-pick').first().click();
-  await eventually(async () => {
-    const s = await api(app.url, 'GET', '/api/state', undefined, 200);
-    return s.messages.some(m => m.abWinner === true);
-  }, 10000);
-  report.check('pemenang A/B tercatat', true);
-
-  // 9. Rantai prompt 3 langkah lewat API + panel tampil di Pengaturan.
-  const chain = await api(app.url, 'POST', '/api/chains', {
-    name: 'Rantai Uji Berat',
-    steps: [
-      { seatCode: 'M01', instruction: 'Langkah satu: sebutkan topik' },
-      { seatCode: 'M02', instruction: 'Langkah dua: lanjutkan' },
-      { seatCode: 'M10', instruction: 'Langkah tiga: simpulkan' },
-    ],
-  }, 201);
-  await api(app.url, 'POST', `/api/chains/${chain.id}/run`, { text: 'topik uji' }, 202);
-  await eventually(async () => {
-    const s = await api(app.url, 'GET', '/api/state', undefined, 200);
-    return s.messages.filter(m => m.chainId === chain.id && m.status === 'completed').length === 3;
-  }, 30000);
-  report.check('rantai 3 langkah selesai berurutan', true);
-
-  // 10. Dokumen: upload .txt lewat API, detail potongan + pencarian
+  // 8. Dokumen: upload .txt lewat API, detail potongan + pencarian
   // berskor, tanya kursi (sitasi terverifikasi + chip bisa diklik),
   // lalu hapus.
   const roomId = (await api(app.url, 'GET', '/api/state', undefined, 200)).activeRoomId;
@@ -171,36 +141,28 @@ try {
   const docsAfter = await api(app.url, 'GET', `/api/rooms/${roomId}/documents`, undefined, 200);
   report.check('dokumen terhapus', docsAfter.documents.length === 0);
 
-  // 11. Peserta ruang: tambah lewat API, kirim sebagai peserta, hapus.
-  await api(app.url, 'POST', `/api/rooms/${roomId}/participants`, { name: 'Tamu Uji' }, 200);
-  await page.reload();
-  await page.getByText(/Pemilik Arman - Admin Muse - Hadir \d+\/8/).waitFor();
-  const authorSelect = page.locator('#authorSelect');
-  report.check('pemilih pengirim tampil sesudah peserta ditambah', await authorSelect.count() === 1);
-  await authorSelect.selectOption('Tamu Uji');
-  await composer.fill('@Plamo pesan dari tamu');
-  await composer.press('Enter');
+  // 9. Pesan terjadwal lewat dialog: buat jadwal harian, tercatat di
+  // API, lalu hapus lewat API.
+  await page.locator('#scheduleButton').click();
+  const scheduleDialog = page.locator('#scheduleDialog');
+  await scheduleDialog.waitFor({ state: 'visible' });
+  await scheduleDialog.getByLabel('Teks pesan terjadwal').fill('@Plamo pengingat uji berat');
+  await scheduleDialog.getByLabel('Jenis pengulangan').selectOption('daily');
+  await scheduleDialog.getByRole('button', { name: /Tambah|Simpan|Jadwalkan/ }).first().click();
+  let scheduledId = '';
   await eventually(async () => {
-    const s = await api(app.url, 'GET', '/api/state', undefined, 200);
-    return s.messages.some(m => m.author === 'Tamu Uji');
-  }, 15000);
-  report.check('pesan terkirim atas nama peserta', true);
-  await api(app.url, 'POST', `/api/rooms/${roomId}/participants/remove`, { name: 'Tamu Uji' }, 200);
-  await page.reload();
-  await page.getByText(/Pemilik Arman - Admin Muse - Hadir \d+\/8/).waitFor();
+    const out = await api(app.url, 'GET', '/api/scheduled', undefined, 200);
+    const item = (out.scheduled ?? []).find(x => x.text?.includes('pengingat uji berat'));
+    scheduledId = item?.id ?? '';
+    return Boolean(item);
+  }, 10000);
+  report.check('jadwal harian dari dialog tercatat di API', Boolean(scheduledId));
+  await page.keyboard.press('Escape');
+  await api(app.url, 'DELETE', `/api/scheduled/${scheduledId}`, undefined, 200);
+  const afterDelete = await api(app.url, 'GET', '/api/scheduled', undefined, 200);
+  report.check('jadwal terhapus', !(afterDelete.scheduled ?? []).some(x => x.id === scheduledId));
 
-  // 12. Perintah /slash: /bantu lokal, /ringkas terkirim.
-  await composer.fill('/bantu');
-  await composer.press('Enter');
-  await page.getByText(/ringkas/i).first().waitFor({ timeout: 10000 });
-  report.check('/bantu menampilkan daftar perintah lokal', true);
-  const before = (await api(app.url, 'GET', '/api/state', undefined, 200)).messages.length;
-  await composer.fill('/ringkas');
-  await composer.press('Enter');
-  await eventually(async () => (await api(app.url, 'GET', '/api/state', undefined, 200)).messages.length > before, 20000);
-  report.check('/ringkas terkirim sebagai permintaan ringkasan', true);
-
-  // 13. Offline: banner tampil, pesan masuk antrean, online -> terkirim.
+  // 10. Offline: banner tampil, pesan masuk antrean, online -> terkirim.
   await context.setOffline(true);
   await page.locator('.offline-banner').waitFor({ state: 'visible', timeout: 10000 });
   report.check('banner offline tampil', true);
@@ -214,12 +176,12 @@ try {
   }, 20000);
   report.check('pesan antrean offline terkirim sesudah online', true);
 
-  // 14. Ekspor Markdown: frontmatter benar.
+  // 11. Ekspor Markdown: frontmatter benar.
   const mdRes = await page.request.get(`${app.url}/api/export?format=markdown&room=${roomId}`);
   const mdText = await mdRes.text();
   report.check('ekspor markdown ber-frontmatter YAML', mdRes.ok() && mdText.startsWith('---') && mdText.includes('title:'));
 
-  // 15. PIN: pasang -> logout -> salah 5x (429) -> benar masuk.
+  // 12. PIN: pasang -> logout -> salah 5x (429) -> benar masuk.
   await api(app.url, 'POST', '/api/pin', { pin: '2468' }, 200);
   await page.reload();
   const pinInput = page.locator('input[type="password"]').first();

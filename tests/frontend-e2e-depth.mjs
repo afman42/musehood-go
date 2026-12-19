@@ -1,5 +1,5 @@
 // E2E frontend untuk fitur pendalaman 27 Nov 2026: reaksi toggle,
-// ekspor diskusi, fork, rerun, debat 5 tahap, urutan bicara ruang,
+// ekspor diskusi, fork, rerun, ringkasan ruang, urutan bicara ruang,
 // arsip ruang, shortcut keyboard, dan layar login PIN.
 // Jalankan: node tests/frontend-e2e-depth.mjs
 import { api, configureMockProvider, eventually, launchBrowser, makeReporter, startApp, startGateway } from './frontend-harness.mjs';
@@ -11,7 +11,7 @@ const browser = await launchBrowser();
 
 try {
   await configureMockProvider(app.url, gateway.url, { M01: 'plain', M02: 'sse', M10: 'array' });
-  // Integrator gateway agar tahap kesimpulan debat selesai tanpa pekerja antrean.
+  // Integrator gateway agar ringkasan ruang selesai tanpa pekerja antrean.
   await api(app.url, 'POST', '/api/settings', { settings: { integratorSeat: 'M10' } }, 200);
   const page = await browser.newPage({ viewport: { width: 1280, height: 900 } });
   page.on('dialog', d => d.accept());
@@ -79,22 +79,10 @@ try {
   await page.getByText('Balasan polos', { exact: true }).first().waitFor();
   report.check('rerun menghapus pesan sesudahnya dan membuat balasan baru', true);
 
-  // 5. Debat: dialog -> 5 tahap berlabel berurutan.
-  await page.locator('#debateButton').click();
-  const debate = page.locator('#debateDialog');
-  await debate.waitFor({ state: 'visible' });
-  await debate.locator('select').nth(0).selectOption('M01');
-  await debate.locator('select').nth(1).selectOption('M02');
-  await debate.locator('textarea').fill('Kopi lebih baik dari teh');
-  await debate.getByRole('button', { name: 'Mulai Debat' }).click();
-  await page.locator('.final-label', { hasText: 'Debat — Kesimpulan' }).waitFor({ timeout: 30000 });
-  const labels = await page.locator('.final-label').allTextContents();
-  report.check('debat 5 tahap berurutan (Pro/Kontra/Sanggahan/Sanggahan/Kesimpulan)',
-    JSON.stringify(labels) === JSON.stringify(['Debat — Pro', 'Debat — Kontra', 'Debat — Sanggahan', 'Debat — Sanggahan', 'Debat — Kesimpulan']),
-    labels.join(' | '));
-  const conclusion = page.locator('.message', { has: page.locator('.final-label', { hasText: 'Kesimpulan' }) });
-  await conclusion.getByText('Balasan array', { exact: true }).waitFor();
-  report.check('kesimpulan debat dijawab kursi integrator (M10)', true);
+  // 5. Ringkasan ruang: tombol Ringkas -> balasan kursi integrator.
+  await page.getByRole('button', { name: 'Ringkas diskusi' }).click();
+  await page.getByText('Balasan array', { exact: true }).last().waitFor({ timeout: 30000 });
+  report.check('ringkasan ruang dijawab kursi integrator (M10)', true);
 
   // 6. Urutan bicara ruang: M02 sebelum M01 untuk pesan biasa.
   const orderRoom = await api(app.url, 'POST', '/api/rooms', { name: 'Ruang Urutan', seatCodes: ['M01', 'M02'], seatOrder: ['M02', 'M01'] }, 201);

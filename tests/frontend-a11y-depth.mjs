@@ -1,5 +1,5 @@
 // Tes aksesibilitas untuk permukaan UI fitur pendalaman 27 Nov 2026:
-// layar login PIN, dialog debat, dialog bantuan shortcut, dialog info
+// layar login PIN, dialog jadwal, dialog bantuan shortcut, dialog info
 // kursi, bagian Keamanan + Log Audit Tool di pengaturan, navigasi
 // keyboard (Esc + fokus kembali), aria-live, kontras mode kompak,
 // target sentuh pemilih reaksi, dan label form baru.
@@ -95,21 +95,21 @@ try {
   report.check('target sentuh pemilih reaksi >= 24px', smallEmoji.length === 0, smallEmoji.slice(0, 3).join(', '));
   await page.keyboard.press('Escape');
 
-  // Dialog debat: axe + label select + Esc mengembalikan fokus ke pemicu.
-  const debateButton = page.locator('#debateButton');
-  await debateButton.focus();
+  // Dialog jadwal: axe + label form + Esc mengembalikan fokus ke pemicu.
+  const scheduleButton = page.locator('#scheduleButton');
+  await scheduleButton.focus();
   await page.keyboard.press('Enter');
-  await page.locator('#debateDialog').waitFor({ state: 'visible' });
-  report.check('dialog debat punya aria-labelledby',
-    (await page.locator('#debateDialog').getAttribute('aria-labelledby')) === 'debateTitle');
-  const proLabel = await page.locator('#debateDialog').getByLabel('Pihak pro').count();
-  const topicLabel = await page.locator('#debateDialog').getByLabel('Topik debat').count();
-  report.check('select + textarea debat terlabel', proLabel === 1 && topicLabel === 1);
-  await axeAudit(page, 'dialog debat');
+  await page.locator('#scheduleDialog').waitFor({ state: 'visible' });
+  report.check('dialog jadwal punya aria-label',
+    (await page.locator('#scheduleDialog').getAttribute('aria-label')) === 'Pesan terjadwal');
+  const textLabel = await page.locator('#scheduleDialog').getByLabel('Teks pesan terjadwal').count();
+  const repeatLabel = await page.locator('#scheduleDialog').getByLabel('Jenis pengulangan').count();
+  report.check('textarea + select jadwal terlabel', textLabel === 1 && repeatLabel === 1);
+  await axeAudit(page, 'dialog jadwal');
   await page.keyboard.press('Escape');
-  await eventually(async () => (await page.locator('#debateDialog[open]').count()) === 0);
-  const focusAfterDebate = await page.evaluate(() => document.activeElement?.id);
-  report.check('Esc menutup debat + fokus kembali ke tombol Debat', focusAfterDebate === 'debateButton', String(focusAfterDebate));
+  await eventually(async () => (await page.locator('#scheduleDialog[open]').count()) === 0);
+  const focusAfterSchedule = await page.evaluate(() => document.activeElement?.id);
+  report.check('Esc menutup jadwal + fokus kembali ke tombol Jadwal', focusAfterSchedule === 'scheduleButton', String(focusAfterSchedule));
 
   // Dialog bantuan shortcut: axe + Esc.
   await page.locator('header.group-header').click();
@@ -152,20 +152,15 @@ try {
   await axeAudit(page, 'mode kompak');
   await api(app.url, 'POST', '/api/settings', { settings: { density: 'normal' } }, 200);
 
-  // Debat: aria-live mengumumkan kesimpulan.
-  await page.locator('#debateButton').click();
-  const debate = page.locator('#debateDialog');
-  await debate.waitFor({ state: 'visible' });
-  await debate.locator('select').nth(0).selectOption('M01');
-  await debate.locator('select').nth(1).selectOption('M02');
-  await debate.locator('textarea').fill('Topik a11y');
-  await debate.getByRole('button', { name: 'Mulai Debat' }).click();
-  await page.locator('.final-label', { hasText: 'Debat — Kesimpulan' }).waitFor({ timeout: 30000 });
+  // Balasan kursi lain: aria-live mengumumkan yang terbaru.
+  await composer.fill('@Opus topik a11y');
+  await composer.press('Enter');
+  await page.getByText('Balasan array', { exact: true }).waitFor({ timeout: 30000 });
   await eventually(async () => {
     const text = await page.locator('.visually-hidden[aria-live="polite"]').textContent();
     return text.includes('Balasan array');
   });
-  report.check('aria-live mengumumkan kesimpulan debat', true);
+  report.check('aria-live mengumumkan balasan terbaru', true);
   await context.close();
 } finally {
   await browser.close();

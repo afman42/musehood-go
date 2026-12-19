@@ -12,7 +12,7 @@ const app = await startApp();
 const gateway = await startGateway();
 const browser = await launchBrowser();
 
-const CHIP_IDS = ['mentionButton', 'progressButton', 'voteButton', 'scheduleButton', 'debateButton', 'abTestButton', 'imageButton', 'uploadImageButton', 'uploadFileButton'];
+const CHIP_IDS = ['mentionButton', 'scheduleButton', 'imageButton', 'uploadImageButton', 'uploadFileButton'];
 
 try {
   await configureMockProvider(app.url, gateway.url, { M01: 'plain', M02: 'sse', M10: 'array', M04: 'toolcode' });
@@ -33,7 +33,7 @@ try {
     return { id, found: true, x: r.x, y: r.y, w: r.width, h: r.height, visible: r.width > 0 && r.height > 0 };
   }), CHIP_IDS);
   const allFound = chips.every(c => c.found && c.visible);
-  report.check('semua 9 tombol aksi ada di mobile', allFound, JSON.stringify(chips.filter(c => !c.found || !c.visible)));
+  report.check('semua 5 tombol aksi ada di mobile', allFound, JSON.stringify(chips.filter(c => !c.found || !c.visible)));
   const oneRow = chips.every(c => Math.abs(c.y - chips[0].y) <= 2);
   report.check('tombol aksi satu baris (tidak wrap 3 baris)', oneRow, JSON.stringify(chips.map(c => Math.round(c.y))));
   const touchOk = chips.every(c => c.h >= 43.5);

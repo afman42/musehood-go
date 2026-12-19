@@ -1,6 +1,6 @@
 // E2E frontend: alur pengguna nyata lewat UI Chromium terhadap binary
 // asli + mock gateway — chat, mention, pengaturan (skill kursi), pin,
-// ruang, pencarian, voting, dan persetujuan tool berbahaya.
+// ruang, pencarian, ringkasan ruang, dan persetujuan tool berbahaya.
 // Jalankan: node tests/frontend-e2e.mjs
 import { api, configureMockProvider, eventually, launchBrowser, makeReporter, startApp, startGateway } from './frontend-harness.mjs';
 
@@ -117,15 +117,16 @@ try {
   report.check('pencarian menampilkan hasil', found === true);
   await page.keyboard.press('Escape');
 
-  // 7. Voting jawaban terbaik.
+  // 7. Diskusi dua kursi lalu ringkasan ruang oleh integrator gateway.
   await composer.fill('@Plamo @GLM diskusi e2e');
   await composer.press('Enter');
   await page.getByText('Balasan SSE', { exact: true }).waitFor();
   await page.getByText('Balasan polos', { exact: true }).last().waitFor();
-  await page.getByRole('button', { name: /voting|jawaban terbaik/i }).first().click();
-  await page.locator('.message').getByText(/Hasil voting/).first().waitFor({ timeout: 15000 });
-  report.check('voting menghasilkan ringkasan integrator', true);
-  report.check('badge jawaban terbaik tampil', (await page.locator('.best-label').count()) > 0);
+  report.check('dua kursi yang di-mention sama-sama menjawab', true);
+  await api(app.url, 'POST', '/api/settings', { settings: { integratorSeat: 'M10' } }, 200);
+  await page.getByRole('button', { name: 'Ringkas diskusi' }).click();
+  await page.getByText('Balasan array', { exact: true }).last().waitFor({ timeout: 15000 });
+  report.check('ringkasan ruang dihasilkan integrator', true);
 
   // 8. Persetujuan tool berbahaya lewat banner UI.
   await api(app.url, 'POST', '/api/settings', { seats: [{ code: 'M01', model: 'toolcode' }] }, 200);

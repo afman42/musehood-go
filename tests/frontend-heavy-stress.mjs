@@ -169,14 +169,14 @@ try {
   report.check('emoji + RTL tampil', true);
 
   // --- Resize viewport saat dialog terbuka ---
-  await page.locator('#abTestButton').click();
-  await page.locator('#abTestDialog').waitFor({ state: 'visible' });
+  await page.locator('#scheduleButton').click();
+  await page.locator('#scheduleDialog').waitFor({ state: 'visible' });
   for (const vp of [{ width: 360, height: 640 }, { width: 768, height: 1024 }, { width: 1440, height: 900 }]) {
     await page.setViewportSize(vp);
     await page.waitForTimeout(300);
-    const visible = await page.locator('#abTestDialog').isVisible();
+    const visible = await page.locator('#scheduleDialog').isVisible();
     const overflow = await page.evaluate(() => document.documentElement.scrollWidth > window.innerWidth + 1);
-    report.check(`dialog A/B tetap tampil tanpa overflow di ${vp.width}px`, visible && !overflow);
+    report.check(`dialog jadwal tetap tampil tanpa overflow di ${vp.width}px`, visible && !overflow);
   }
   await page.keyboard.press('Escape');
 
@@ -215,10 +215,10 @@ try {
     await touchPage.locator('#sendButton').tap();
     await touchPage.getByText('Balasan polos', { exact: true }).waitFor({ timeout: 15000 });
     report.check('iPhone 13 (sentuh): kirim pesan + balasan tampil', true);
-    await touchPage.locator('#abTestButton').tap();
-    await touchPage.locator('#abTestDialog').waitFor({ state: 'visible' });
+    await touchPage.locator('#scheduleButton').tap();
+    await touchPage.locator('#scheduleDialog').waitFor({ state: 'visible' });
     const overflow = await touchPage.evaluate(() => document.documentElement.scrollWidth > window.innerWidth + 1);
-    report.check('iPhone 13: dialog A/B tanpa overflow horizontal', !overflow);
+    report.check('iPhone 13: dialog jadwal tanpa overflow horizontal', !overflow);
     await iphone.close();
   } finally {
     await app2.stop();

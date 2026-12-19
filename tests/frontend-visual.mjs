@@ -115,12 +115,13 @@ try {
   await page.getByText(/Pemilik Arman - Admin Muse - Hadir \d+\/8/).waitFor();
   await page.addStyleTag({ content: '*{animation:none!important;transition:none!important}' });
 
-  // Dialog debat terbuka.
-  await page.locator('#debateButton').click();
-  await page.locator('#debateDialog').waitFor({ state: 'visible' });
+  // Dialog jadwal terbuka.
+  await page.locator('#scheduleButton').click();
+  await page.locator('#scheduleDialog').waitFor({ state: 'visible' });
   await page.waitForTimeout(300);
-  await compareScreenshot(page, 'dialog-debat');
+  await compareScreenshot(page, 'dialog-jadwal');
   await page.keyboard.press('Escape');
+  await page.locator('#scheduleDialog').waitFor({ state: 'hidden' });
 
   // Dialog bantuan shortcut.
   await page.locator('header.group-header').click();
