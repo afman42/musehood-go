@@ -227,3 +227,37 @@ func TestSQLiteStoreRecoversFromBackup(t *testing.T) {
 		t.Fatalf("muat ulang harus membaca data pulih, dapat %q", d2.Rooms[0].Name)
 	}
 }
+
+// TestSQLiteStoreDirWithQueryChars: direktori data yang namanya
+// mengandung ? atau # tidak boleh memotong path URI SQLite. Database
+// harus tetap di <dir>/data.db, bukan berkas lain di direktori induk.
+func TestSQLiteStoreDirWithQueryChars(t *testing.T) {
+	base := t.TempDir()
+	for _, name := range []string{"a?1", "a?2", "b#1"} {
+		dir := filepath.Join(base, name)
+		if err := os.MkdirAll(dir, 0o700); err != nil {
+			t.Fatal(err)
+		}
+		store, err := openSQLiteStore(dir)
+		if err != nil {
+			t.Fatal(err)
+		}
+		d := defaultData()
+		d.Rooms[0].Name = "Ruang-" + name
+		if err := store.save(d); err != nil {
+			t.Fatal(err)
+		}
+		loaded, err := store.load()
+		if err != nil {
+			t.Fatal(err)
+		}
+		if loaded.Rooms[0].Name != "Ruang-"+name {
+			t.Fatalf("%s membaca data direktori lain: %q", name, loaded.Rooms[0].Name)
+		}
+		info, err := os.Stat(filepath.Join(dir, "data.db"))
+		if err != nil || info.Size() == 0 {
+			t.Fatalf("%s: data.db di direktori sendiri harus terisi (err=%v)", name, err)
+		}
+		store.db.Close()
+	}
+}
