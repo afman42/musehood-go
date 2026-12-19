@@ -96,9 +96,15 @@ func TestAPIGetEndpointsContract(t *testing.T) {
 func TestAPIStateContract(t *testing.T) {
 	f := setup(t, nil)
 	state := f.state()
-	for _, key := range []string{"version", "group", "owner", "seats", "settings", "messages", "jobs", "rooms", "activeRoomId"} {
+	for _, key := range []string{"version", "group", "owner", "seats", "settings", "messages", "rooms", "activeRoomId"} {
 		if _, ok := state[key]; !ok {
 			t.Fatalf("state tanpa kunci %q", key)
+		}
+	}
+	// Field internal tidak ikut payload state (dipangkas 19 Des 2026).
+	for _, key := range []string{"jobs", "scheduled", "memories", "workerToken", "toolLog", "documents"} {
+		if _, ok := state[key]; ok {
+			t.Fatalf("state membawa field internal %q", key)
 		}
 	}
 	seats, ok := state["seats"].([]any)

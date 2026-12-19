@@ -39,6 +39,7 @@ func TestRestartResumesPendingSummary(t *testing.T) {
 	server := httptest.NewServer(app)
 	t.Cleanup(server.Close)
 	f.server = server
+	f.app = app
 	if q := f.pending("chat"); q["id"] != id {
 		t.Fatalf("wanted the same file queue request, got %v", q)
 	}
