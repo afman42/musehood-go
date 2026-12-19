@@ -111,3 +111,35 @@ func TestScheduleRestartAfterFirstSave(t *testing.T) {
 		})
 	}
 }
+
+// failOnceStore gagal menyimpan satu kali lalu meneruskan ke jsonStore.
+type failOnceStore struct {
+	jsonStore
+	failed bool
+}
+
+func (s *failOnceStore) save(d data) error {
+	if !s.failed {
+		s.failed = true
+		return errors.New("disk sibuk sesaat")
+	}
+	return s.jsonStore.save(d)
+}
+
+// TestScheduleTransientSaveFailure: gagal simpan sesaat saat mengirim
+// tidak boleh menghabiskan jadwal sekali-kirim tanpa pesan. Jadwal
+// tetap ada dan tick berikutnya mengirimnya.
+func TestScheduleTransientSaveFailure(t *testing.T) {
+	dir := t.TempDir()
+	store := &failOnceStore{jsonStore: jsonStore{dir: dir}}
+	a := &App{dir: dir, store: store, data: defaultData(), closed: true}
+	a.data.Scheduled = []scheduledMessage{{ID: uuid(), Text: "@M01 satu", RoomID: a.data.activeRoom().ID, Enabled: true, NextAt: formatScheduleTime(time.Now().Add(-time.Hour))}}
+	a.runSchedulesLocked()
+	if len(a.data.Scheduled) != 1 || len(a.data.Messages) != 0 {
+		t.Fatalf("jadwal harus tetap ada tanpa pesan sesudah gagal simpan: scheduled=%d messages=%d", len(a.data.Scheduled), len(a.data.Messages))
+	}
+	a.runSchedulesLocked()
+	if len(a.data.Scheduled) != 0 || len(a.data.Messages) != 1 {
+		t.Fatalf("tick berikutnya harus mengirim sekali: scheduled=%d messages=%d", len(a.data.Scheduled), len(a.data.Messages))
+	}
+}

@@ -1,6 +1,7 @@
 package musehood
 
 import (
+	"errors"
 	"fmt"
 	"slices"
 	"strconv"
@@ -401,6 +402,7 @@ func (a *App) runSchedulesLocked() {
 		// submitLocked menyimpan pesan dan jadwal sekaligus. Sisakan
 		// semua jadwal lain, termasuk yang belum kita periksa.
 		previous := a.data.Scheduled
+		before := a.data.clone()
 		once := s.Recur == "" && strings.TrimSpace(s.Repeat) == ""
 		if once {
 			a.data.Scheduled = slices.Concat(previous[:i], previous[i+1:])
@@ -415,6 +417,15 @@ func (a *App) runSchedulesLocked() {
 		}
 		_, err = a.submitLocked(s.Text, "", "", nil, s.RoomID, false)
 		if err != nil {
+			var apiErr *apiError
+			if !errors.As(err, &apiErr) {
+				// Gagal simpan sesaat, bukan kiriman yang mustahil:
+				// pulihkan keadaan sebelum jadwal dihapus/dimajukan
+				// agar tick berikutnya mencoba lagi. Tanpa ini jadwal
+				// sekali-kirim hilang tanpa pesan.
+				a.data = before
+				return
+			}
 			// Kiriman gagal juga menghabiskan satu giliran. Simpan
 			// penghapusan atau waktu berikutnya tanpa mencatat sukses.
 			if !once {
