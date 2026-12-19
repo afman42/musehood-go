@@ -124,6 +124,15 @@ func (a *App) restore(w http.ResponseWriter, r *http.Request) {
 	if incoming.Settings.GitHubToken == "" {
 		incoming.Settings.GitHubToken = a.data.Settings.GitHubToken
 	}
+	// Token API eksternal dan token bot Telegram juga dikosongkan di
+	// cadangan; tanpa penjagaan yang sama, restore diam-diam mematikan
+	// API eksternal dan jembatan Telegram di mesin ini.
+	if incoming.Settings.APIToken == "" {
+		incoming.Settings.APIToken = a.data.Settings.APIToken
+	}
+	if incoming.Settings.TelegramBotToken == "" {
+		incoming.Settings.TelegramBotToken = a.data.Settings.TelegramBotToken
+	}
 	// Nilai env server MCP yang kosong di cadangan diisi ulang dari
 	// server bernama sama yang sudah tersimpan di mesin ini.
 	for i := range incoming.Settings.MCPServers {
