@@ -233,6 +233,9 @@ func computeNextAt(s scheduledMessage, from time.Time) (time.Time, error) {
 }
 
 func (a *App) validateScheduledLocked(s *scheduledMessage) error {
+	if s.TzOffsetMinutes < -720 || s.TzOffsetMinutes > 840 {
+		return problem(400, "Offset zona waktu harus -720 sampai 840 menit.")
+	}
 	s.Text = strings.TrimSpace(s.Text)
 	if s.Text == "" || jsLength(s.Text) > 20000 {
 		return problem(400, "Teks pesan terjadwal wajib diisi, maksimal 20.000 karakter.")
@@ -318,6 +321,7 @@ func (a *App) updateScheduledLocked(id string, input scheduledInput) (scheduledM
 			continue
 		}
 		s := a.data.Scheduled[i]
+		old := s
 		if input.Text != nil {
 			s.Text = *input.Text
 		}
@@ -353,6 +357,14 @@ func (a *App) updateScheduledLocked(id string, input scheduledInput) (scheduledM
 		}
 		if err := a.validateScheduledLocked(&s); err != nil {
 			return scheduledMessage{}, err
+		}
+		if s.SendAt == old.SendAt && s.Recur == old.Recur && s.TimeOfDay == old.TimeOfDay &&
+			s.Weekday == old.Weekday && s.IntervalHours == old.IntervalHours &&
+			s.IntervalMinutes == old.IntervalMinutes && s.Repeat == old.Repeat &&
+			s.TzOffsetMinutes == old.TzOffsetMinutes && s.Enabled == old.Enabled {
+			// Hanya teks/ruang yang berubah: waktu kirim berikutnya
+			// tetap, timer interval tidak diulang dari nol.
+			s.NextAt = old.NextAt
 		}
 		s.Text = a.redactLocked(s.Text)
 		previous := a.data.Scheduled[i]

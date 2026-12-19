@@ -151,3 +151,37 @@ func TestScheduleNoDuplicateAfterRestart(t *testing.T) {
 		t.Fatal("state sesudah restart tidak wajar")
 	}
 }
+
+// TestScheduleIntervalTextEditKeepsNextAt: edit teks saja tidak boleh
+// mengulang timer interval dari nol.
+func TestScheduleIntervalTextEditKeepsNextAt(t *testing.T) {
+	a := &App{dir: t.TempDir(), data: defaultData()}
+	next := formatScheduleTime(time.Now().Add(time.Minute))
+	a.data.Scheduled = []scheduledMessage{{ID: "s1", RoomID: a.data.activeRoom().ID, Text: "lama", Enabled: true, Recur: "interval", IntervalMinutes: 60, NextAt: next}}
+	text := "baru"
+	updated, err := a.updateScheduledLocked("s1", scheduledInput{Text: &text})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if updated.NextAt != next {
+		t.Fatalf("NextAt bergeser karena edit teks: %s -> %s", next, updated.NextAt)
+	}
+}
+
+// TestScheduleTzOffsetRange: offset zona di luar rentang nyata
+// (-720..840 menit) ditolak, bukan diterima diam-diam.
+func TestScheduleTzOffsetRange(t *testing.T) {
+	a := &App{dir: t.TempDir(), data: defaultData()}
+	text, recur, timeOfDay := "harian", "daily", "09:00"
+	for _, offset := range []int{-721, 841, 100000} {
+		_, err := a.createScheduledLocked(scheduledInput{Text: &text, Recur: &recur, TimeOfDay: &timeOfDay, TzOffsetMinutes: &offset})
+		if err == nil {
+			t.Errorf("tzOffsetMinutes=%d harus ditolak", offset)
+		}
+	}
+	for _, offset := range []int{-720, 0, 420, 840} {
+		if _, err := a.createScheduledLocked(scheduledInput{Text: &text, Recur: &recur, TimeOfDay: &timeOfDay, TzOffsetMinutes: &offset}); err != nil {
+			t.Errorf("tzOffsetMinutes=%d harus diterima: %v", offset, err)
+		}
+	}
+}
