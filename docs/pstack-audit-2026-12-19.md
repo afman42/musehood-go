@@ -284,6 +284,12 @@ Satu run suite membuktikan tes itu lolos pada run itu. Itu saja.
 3. Empat pertanyaan fondasi di `docs/decisions.md` menunggu Arman.
 4. Rilis dan deploy perbaikan ini menunggu perintah Arman.
 
+Ditutup 19 Des 2026 sore atas perintah Arman (rilis v1.12.28):
+butir 1 dan 2 selesai — skrip tes basi dialihkan ke alur yang
+masih ada dan baseline visualnya dibuat ulang, `/api/state`
+dipangkas ke field yang dibaca frontend. Butir 3 tetap menunggu
+Arman. Butir 4 dijalankan sebagai rilis v1.12.28.
+
 ## Correct dan no-prose: pola kesalahan berulang
 
 Kelas kesalahan yang muncul dua kali atau lebih:

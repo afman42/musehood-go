@@ -121,6 +121,11 @@ memanggil `/api/chains`, payload `/api/state` membawa field yang
 tidak dibaca frontend, dan empat pertanyaan fondasi di
 `docs/decisions.md`.
 
+Ditutup 19 Des 2026 sore atas perintah Arman (rilis v1.12.28):
+skrip tes basi dan payload `/api/state` selesai; empat pertanyaan
+fondasi tetap menunggu Arman. Sisa risiko tanda tangan asset
+auto-update juga tetap menunggu keputusan kunci dari Arman.
+
 ## Verifikasi
 
 - Setiap perbaikan punya tes regresi di

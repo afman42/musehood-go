@@ -364,6 +364,18 @@ Rilis v1.12.8 merangkum pekerjaan sesudah v1.12.7: tindak lanjut review 1 Des 20
 - **Perbaikan lampiran PIN**: unggahan file/gambar lewat XHR kini memasang header `X-Page-Session`; sebelumnya lampiran ditolak 401 "PIN diperlukan" walau chat biasa jalan.
 - **Launch-checks 1 Des 2026** (lihat `docs/launch-checks.md`): batas belanja harian per provider, TOTP faktor kedua di atas PIN, endpoint publik `GET /healthz`, backup otomatis harian ke `backups/`, heading Markdown semantik `<h1>`–`<h6>`.
 
+### v1.12.28 (19 Des 2026)
+
+Perbaikan audit pstack + softeng 19 Des 2026 (catatan rilis di
+`docs/release-v1.12.28-2026-12-19.md`): rate limit PIN tidak bisa
+dipalsukan lewat `X-Forwarded-For` dan tidak bisa dilewati login
+bersamaan; hash PIN naik ke PBKDF2; penjaga SSRF menolak alamat
+non-publik; rahasia tersimpan tetap tersensor sesudah restart;
+restore cadangan mempertahankan token API + Telegram lokal; ekspor
+CSV menetralkan rumus spreadsheet; auto-update menolak unduhan
+tidak utuh dan penurunan versi; jadwal tidak hilang saat simpan
+gagal sesaat; `/api/state` dipangkas ke field yang dibaca frontend.
+
 ### v1.12.27 (18 Des 2026)
 
 Perbaikan review 15 Des 2026 (catatan rilis di
