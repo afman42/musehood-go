@@ -407,6 +407,25 @@ func (a *App) eventLogEndpoint(w http.ResponseWriter, r *http.Request) (int, jso
 	return 200, mustJSON(map[string]any{"entries": entries, "total": total, "limit": limit, "offset": offset}), nil
 }
 
+// csvSafeCell menetralkan sel CSV yang akan dijalankan aplikasi
+// spreadsheet sebagai rumus (diawali =, +, -, atau @ sesudah spasi).
+// Angka sah seperti -5 dibiarkan; teks lain diberi awalan apostrof
+// agar tampil sebagai teks.
+func csvSafeCell(value string) string {
+	trimmed := strings.TrimLeft(value, " \t\r\n")
+	if trimmed == "" {
+		return value
+	}
+	switch trimmed[0] {
+	case '=', '+', '-', '@':
+		if _, err := strconv.ParseFloat(trimmed, 64); err == nil {
+			return value
+		}
+		return "'" + value
+	}
+	return value
+}
+
 // exportEventLog mengunduh log proses yang lolos saringan sebagai
 // berkas: ?format=jsonl (bawaan, satu entri JSON per baris) atau
 // ?format=csv. Batas unduhan sama dengan batas baca (maks
@@ -436,7 +455,7 @@ func (a *App) exportEventLog(w http.ResponseWriter, r *http.Request) {
 			if entry.OK != nil {
 				ok = strconv.FormatBool(*entry.OK)
 			}
-			_ = writer.Write([]string{entry.Time, entry.Kind, entry.Level, entry.SeatCode, entry.SeatName, entry.Room, entry.Summary, ok, strconv.FormatInt(entry.DurationMs, 10)})
+			_ = writer.Write([]string{csvSafeCell(entry.Time), csvSafeCell(entry.Kind), csvSafeCell(entry.Level), csvSafeCell(entry.SeatCode), csvSafeCell(entry.SeatName), csvSafeCell(entry.Room), csvSafeCell(entry.Summary), ok, strconv.FormatInt(entry.DurationMs, 10)})
 		}
 		writer.Flush()
 		w.Header().Set("Content-Disposition", `attachment; filename="events-`+day+`.csv"`)

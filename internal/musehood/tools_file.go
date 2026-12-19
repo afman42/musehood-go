@@ -473,12 +473,16 @@ func (a *App) toolCSVJSON(arg string) string {
 		slices.Sort(headers)
 		var buf bytes.Buffer
 		writer := csv.NewWriter(&buf)
-		_ = writer.Write(headers)
+		safeHeaders := make([]string, len(headers))
+		for i, header := range headers {
+			safeHeaders[i] = csvSafeCell(header)
+		}
+		_ = writer.Write(safeHeaders)
 		for _, object := range objects {
 			row := make([]string, len(headers))
 			for i, header := range headers {
 				if value, ok := object[header]; ok && value != nil {
-					row[i] = fmt.Sprint(value)
+					row[i] = csvSafeCell(fmt.Sprint(value))
 				}
 			}
 			_ = writer.Write(row)
