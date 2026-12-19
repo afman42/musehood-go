@@ -145,7 +145,9 @@ type settings struct {
 	Theme string `json:"theme,omitempty"`
 	// FontSize adalah ukuran teks antarmuka: "S", "M", atau "L".
 	FontSize string `json:"fontSize,omitempty"`
-	// PINHash adalah hash PIN aplikasi dalam format "salt:hash" (hex).
+	// PINHash adalah hash PIN aplikasi PBKDF2-HMAC-SHA256
+	// ("pbkdf2-sha256$iterasi$salt$hash", hex; format lama "salt:hash"
+	// masih dibaca dan dinaikkan saat login).
 	// Kosong = PIN tidak aktif. Nilai ini tidak pernah dikirim ke klien.
 	PINHash string `json:"pinHash,omitempty"`
 	// TOTPSecret adalah secret TOTP (base32) faktor kedua login; kosong = tidak aktif, tidak pernah keluar lewat state/cadangan.

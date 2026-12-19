@@ -2,6 +2,7 @@ package musehood
 
 import (
 	"crypto/hmac"
+	"crypto/pbkdf2"
 	"crypto/rand"
 	"crypto/sha256"
 	"crypto/subtle"
@@ -20,7 +21,9 @@ import (
 // PIN aplikasi: bila settings.PINHash terisi, semua endpoint /api/*
 // memerlukan cookie sesi (kecuali POST /api/login), dan endpoint antrean
 // pekerja Muse memerlukan header X-Worker-Token. PIN disimpan sebagai
-// hash SHA-256 bergaram ("salt:hash", hex). Cookie sesi berisi token
+// hash PBKDF2-HMAC-SHA256 ("pbkdf2-sha256$iterasi$salt$hash", hex;
+// format lama SHA-256 satu putaran "salt:hash" masih terverifikasi dan
+// dinaikkan saat login berhasil). Cookie sesi berisi token
 // HMAC-SHA256 dari hash PIN + waktu kedaluwarsa (7 hari), sehingga
 // mengganti PIN otomatis membatalkan semua sesi lama.
 //
@@ -137,22 +140,61 @@ func (a *App) writeWorkerTokenFileLocked(token string) error {
 	return os.Chmod(tokenFile, 0600)
 }
 
+// pinKDFIterations adalah jumlah iterasi PBKDF2-HMAC-SHA256 untuk
+// hash PIN baru (rekomendasi OWASP untuk PBKDF2-HMAC-SHA256). PIN
+// pendek yang hash-nya bocor harus mahal ditebak offline; rate limit
+// login hanya menjaga tebakan online.
+const pinKDFIterations = 600_000
+
 func hashPIN(pin string) (string, error) {
 	salt := make([]byte, 16)
 	if _, err := rand.Read(salt); err != nil {
 		return "", err
 	}
-	sum := sha256.Sum256(append(append([]byte{}, salt...), []byte(":"+pin)...))
-	return hex.EncodeToString(salt) + ":" + hex.EncodeToString(sum[:]), nil
+	key, err := pbkdf2.Key(sha256.New, pin, salt, pinKDFIterations, 32)
+	if err != nil {
+		return "", err
+	}
+	return "pbkdf2-sha256$" + strconv.Itoa(pinKDFIterations) + "$" + hex.EncodeToString(salt) + "$" + hex.EncodeToString(key), nil
+}
+
+// pinHashNeedsUpgrade melaporkan apakah hash tersimpan memakai format
+// lama yang harus dinaikkan ke PBKDF2 sesudah PIN terbukti benar.
+func pinHashNeedsUpgrade(stored string) bool {
+	return stored != "" && !strings.HasPrefix(stored, "pbkdf2-sha256$")
 }
 
 func verifyPIN(pin, stored string) bool {
+	if strings.HasPrefix(stored, "pbkdf2-sha256$") {
+		parts := strings.Split(stored, "$")
+		if len(parts) != 4 {
+			return false
+		}
+		iterations, err := strconv.Atoi(parts[1])
+		if err != nil || iterations < 1 || iterations > 2_000_000 {
+			return false
+		}
+		salt, err := hex.DecodeString(parts[2])
+		if err != nil || len(salt) < 8 {
+			return false
+		}
+		want, err := hex.DecodeString(parts[3])
+		if err != nil || len(want) != 32 {
+			return false
+		}
+		key, err := pbkdf2.Key(sha256.New, pin, salt, iterations, len(want))
+		if err != nil {
+			return false
+		}
+		return subtle.ConstantTimeCompare(key, want) == 1
+	}
+	// Format lama: "salt:hash" SHA-256 satu putaran.
 	saltHex, hashHex, ok := strings.Cut(stored, ":")
-	if !ok {
+	if !ok || strings.Contains(hashHex, ":") {
 		return false
 	}
 	salt, err := hex.DecodeString(saltHex)
-	if err != nil {
+	if err != nil || len(salt) == 0 {
 		return false
 	}
 	sum := sha256.Sum256(append(append([]byte{}, salt...), []byte(":"+pin)...))
@@ -465,8 +507,22 @@ func (a *App) login(w http.ResponseWriter, r *http.Request) (int, json.RawMessag
 		}
 		totpCounter = counter
 	}
+	// Hash format lama dinaikkan ke PBKDF2 sekarang PIN terbukti
+	// benar. Dihitung di luar kunci; diterapkan di bawah kunci hanya
+	// bila hash tersimpan belum berubah.
+	upgradedHash := ""
+	if pinHashNeedsUpgrade(pinHash) {
+		if hash, err := hashPIN(body.PIN); err == nil {
+			upgradedHash = hash
+		}
+	}
 	a.recordLoginSuccess(ip)
 	a.mu.Lock()
+	if upgradedHash != "" && a.data.Settings.PINHash == pinHash {
+		a.data.Settings.PINHash = upgradedHash
+		pinHash = upgradedHash
+		a.rememberKeyLocked(pinHash)
+	}
 	if totpCounter > 0 {
 		// Periksa ulang di bawah kunci: login paralel dengan kode
 		// sama tidak boleh sama-sama lolos.

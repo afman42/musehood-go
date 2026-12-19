@@ -24,8 +24,12 @@ func TestUnitPINHashVerify(t *testing.T) {
 	if first == second {
 		t.Fatal("salt acak harus membuat hash berbeda untuk PIN yang sama")
 	}
-	salt1, _, _ := strings.Cut(first, ":")
-	salt2, _, _ := strings.Cut(second, ":")
+	parts1 := strings.Split(first, "$")
+	parts2 := strings.Split(second, "$")
+	if len(parts1) != 4 || len(parts2) != 4 {
+		t.Fatalf("format hash PIN tidak dikenal: %q", first)
+	}
+	salt1, salt2 := parts1[2], parts2[2]
 	if salt1 == salt2 {
 		t.Fatal("salt harus berbeda antar hash")
 	}

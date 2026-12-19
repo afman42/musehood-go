@@ -4,6 +4,8 @@ package musehood
 // gagal pada kode sebelum perbaikannya.
 
 import (
+	"crypto/sha256"
+	"encoding/hex"
 	"encoding/json"
 	"io"
 	"net/http"
@@ -177,5 +179,53 @@ func TestUpdateCheckIgnoresSameOrOlderRelease(t *testing.T) {
 	out := f.api("GET", "/api/update/check", nil, 200)
 	if out["updateAvailable"] != true {
 		t.Fatalf("versi v9.9.8 harus ditawari v9.9.9: %v", out)
+	}
+}
+
+// Hash PIN baru harus memakai KDF lambat (PBKDF2), bukan SHA-256 satu
+// putaran: PIN pendek yang hash-nya bocor tidak boleh bisa ditebak
+// offline dalam hitungan detik. Format lama tetap terverifikasi dan
+// dinaikkan diam-diam saat login berhasil.
+func TestPINHashUsesSlowKDFAndUpgradesOldFormat(t *testing.T) {
+	hash, err := hashPIN("123456")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !strings.HasPrefix(hash, "pbkdf2-sha256$") {
+		t.Fatalf("hash PIN baru harus PBKDF2, dapat format lain: %.20q", hash)
+	}
+	if !verifyPIN("123456", hash) || verifyPIN("123457", hash) {
+		t.Fatal("verifikasi hash PBKDF2 salah")
+	}
+
+	// Format lama "salt:hash" SHA-256 satu putaran.
+	salt := []byte("0123456789abcdef")
+	sum := sha256.Sum256(append(append([]byte{}, salt...), []byte(":123456")...))
+	oldHash := hex.EncodeToString(salt) + ":" + hex.EncodeToString(sum[:])
+	if !verifyPIN("123456", oldHash) {
+		t.Fatal("hash format lama harus tetap terverifikasi")
+	}
+
+	f := setup(t, nil)
+	f.app.mu.Lock()
+	f.app.data.Settings.PINHash = oldHash
+	if err := f.app.saveLocked(); err != nil {
+		f.app.mu.Unlock()
+		t.Fatal(err)
+	}
+	f.app.mu.Unlock()
+
+	out := f.api("POST", "/api/login", object{"pin": "123456"}, 200)
+	if out["ok"] != true {
+		t.Fatalf("login dengan hash lama gagal: %v", out)
+	}
+	f.app.mu.Lock()
+	upgraded := f.app.data.Settings.PINHash
+	f.app.mu.Unlock()
+	if !strings.HasPrefix(upgraded, "pbkdf2-sha256$") {
+		t.Fatalf("hash lama harus naik ke PBKDF2 sesudah login: %.20q", upgraded)
+	}
+	if !verifyPIN("123456", upgraded) {
+		t.Fatal("hash hasil naik kelas tidak terverifikasi")
 	}
 }
