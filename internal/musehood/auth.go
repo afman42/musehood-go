@@ -362,6 +362,11 @@ func (a *App) requestIsHTTPS(r *http.Request) bool {
 type loginAttempt struct {
 	failures     []time.Time
 	blockedUntil time.Time
+	// inFlight adalah percobaan yang sedang diverifikasi. Ia ikut
+	// dihitung ke ambang rate limit: tanpa itu, banyak login bersamaan
+	// semua lolos pemeriksaan sebelum kegagalan pertama tercatat
+	// (verifikasi PBKDF2 memang lambat).
+	inFlight int
 }
 
 const (
@@ -371,12 +376,38 @@ const (
 	loginLogMaxEvents = 200
 )
 
-// loginBlocked memeriksa apakah IP sedang diblokir rate limit.
-func (a *App) loginBlocked(ip string) bool {
+// beginLoginAttempt memesan satu slot percobaan masuk untuk IP ini.
+// Mengembalikan false bila IP sedang diblokir atau kegagalan tercatat
+// ditambah percobaan yang sedang berjalan sudah mencapai ambang.
+// Setiap begin yang berhasil wajib ditutup tepat satu kali dengan
+// recordLoginFailure atau recordLoginSuccess.
+func (a *App) beginLoginAttempt(ip string) bool {
 	a.loginMu.Lock()
 	defer a.loginMu.Unlock()
+	if a.loginFails == nil {
+		a.loginFails = map[string]*loginAttempt{}
+	}
 	attempt := a.loginFails[ip]
-	return attempt != nil && time.Now().Before(attempt.blockedUntil)
+	if attempt == nil {
+		attempt = &loginAttempt{}
+		a.loginFails[ip] = attempt
+	}
+	now := time.Now()
+	if now.Before(attempt.blockedUntil) {
+		return false
+	}
+	kept := attempt.failures[:0]
+	for _, at := range attempt.failures {
+		if now.Sub(at) < loginWindow {
+			kept = append(kept, at)
+		}
+	}
+	attempt.failures = kept
+	if len(attempt.failures)+attempt.inFlight >= loginMaxFailures {
+		return false
+	}
+	attempt.inFlight++
+	return true
 }
 
 // recordLoginFailure mencatat kegagalan dan memblokir IP bila ambang
@@ -406,9 +437,12 @@ func (a *App) recordLoginFailure(ip string) {
 				break
 			}
 		}
-		if !fresh && now.After(entry.blockedUntil) {
+		if !fresh && entry.inFlight == 0 && now.After(entry.blockedUntil) {
 			delete(a.loginFails, other)
 		}
+	}
+	if attempt.inFlight > 0 {
+		attempt.inFlight--
 	}
 	kept := attempt.failures[:0]
 	for _, at := range attempt.failures {
@@ -423,11 +457,23 @@ func (a *App) recordLoginFailure(ip string) {
 	}
 }
 
-// recordLoginSuccess mereset hitungan kegagalan IP.
+// recordLoginSuccess mereset hitungan kegagalan IP. Entri hanya
+// dihapus bila tidak ada percobaan lain yang sedang berjalan.
 func (a *App) recordLoginSuccess(ip string) {
 	a.loginMu.Lock()
 	defer a.loginMu.Unlock()
-	delete(a.loginFails, ip)
+	attempt := a.loginFails[ip]
+	if attempt == nil {
+		return
+	}
+	if attempt.inFlight > 0 {
+		attempt.inFlight--
+	}
+	attempt.failures = nil
+	attempt.blockedUntil = time.Time{}
+	if attempt.inFlight == 0 {
+		delete(a.loginFails, ip)
+	}
 }
 
 // appendLoginLogLocked menambah entri audit masuk (maks 200 FIFO) dan
@@ -468,7 +514,7 @@ func (a *App) login(w http.ResponseWriter, r *http.Request) (int, json.RawMessag
 		return 0, nil, problem(400, "PIN tidak aktif.")
 	}
 	ip := a.clientIP(r)
-	if a.loginBlocked(ip) {
+	if !a.beginLoginAttempt(ip) {
 		a.mu.Lock()
 		a.appendLoginLogLocked(ip, false)
 		a.mu.Unlock()
@@ -516,7 +562,6 @@ func (a *App) login(w http.ResponseWriter, r *http.Request) (int, json.RawMessag
 			upgradedHash = hash
 		}
 	}
-	a.recordLoginSuccess(ip)
 	a.mu.Lock()
 	if upgradedHash != "" && a.data.Settings.PINHash == pinHash {
 		a.data.Settings.PINHash = upgradedHash
@@ -536,6 +581,7 @@ func (a *App) login(w http.ResponseWriter, r *http.Request) (int, json.RawMessag
 	}
 	a.appendLoginLogLocked(ip, true)
 	a.mu.Unlock()
+	a.recordLoginSuccess(ip)
 	expiry := time.Now().Add(sessionLifetime)
 	http.SetCookie(w, &http.Cookie{
 		Name: sessionCookieName, Value: makeSessionToken(pinHash, expiry),
