@@ -14,7 +14,6 @@
     reactFor,
     emojis,
     query,
-    localMessages,
     onSuggest,
     onReply,
     onToggleReactPicker,
@@ -43,7 +42,6 @@
     reactFor: string;
     emojis: string[];
     query: string;
-    localMessages: Array<{ id: string; text: string }>;
     onSuggest: (text: string) => void;
     onReply: (message: Message) => void;
     onToggleReactPicker: (message: Message) => void;
@@ -130,15 +128,6 @@
         <div class="date-divider"><span>{day.format(date) === day.format(new Date()) ? 'Hari ini' : fullDay.format(date)}</span></div>
       {/if}
       {@render bubble(message)}
-    {/each}
-    {#each localMessages as local (local.id)}
-      <article class="message local-message" data-message-id={local.id}>
-        <img class="message-avatar" src={withPageSession(current.group.avatar)} alt="Musehood">
-        <div class="bubble">
-          <div class="message-meta"><span class="author-name">Musehood</span><span class="author-role">Bantuan lokal</span></div>
-          <div class="message-text local-text">{local.text}</div>
-        </div>
-      </article>
     {/each}
   {/if}
 </section>

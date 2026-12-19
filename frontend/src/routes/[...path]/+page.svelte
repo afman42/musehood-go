@@ -169,8 +169,6 @@
   let editText = $state('');
   let reactFor = $state('');
   // Nama pengirim terpilih (fitur 21): '' = pemilik.
-  // Pesan lokal (hasil /bantu) yang tidak dikirim ke server (fitur 34).
-  let localMessages = $state<Array<{ id: string; text: string }>>([]);
 
   // Pengumuman pembaca layar untuk balasan kursi terbaru.
   const liveAnnouncement = $derived.by(() => {
@@ -482,7 +480,7 @@
       <BranchBar branches={activeRoom.branches} activeBranch={activeRoom.activeBranch ?? 'main'} onSwitch={(branchId) => chat.switchBranch(activeRoom.id, branchId).catch((e) => chat.notify(errorText(e), true))} />
     {/if}
   {/if}
-  <MessageList bind:container={messages} {current} roomSeats={chat.roomSeats} {editingId} bind:editText {reactFor} {emojis} query={search.query} {localMessages}
+  <MessageList bind:container={messages} {current} roomSeats={chat.roomSeats} {editingId} bind:editText {reactFor} {emojis} query={search.query}
     onSuggest={(t) => composer?.setText(t)}
     onReply={startReply}
     onToggleReactPicker={(m) => reactFor = reactFor === m.id ? '' : m.id}

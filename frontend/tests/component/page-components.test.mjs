@@ -58,11 +58,11 @@ test('LoadingOverlay: kosong tanpa nama, tampil dengan nama', async () => {
 });
 
 const listProps = {
-  roomSeats: [seat], editingId: '', reactFor: '', emojis: ['👍'], query: '', localMessages: [],
+  roomSeats: [seat], editingId: '', reactFor: '', emojis: ['👍'], query: '',
   onSuggest: noop, onReply: noop, onToggleReactPicker: noop, onReact: noop, onPin: noop,
   onEditStart: noop, onEditSave: noop, onEditCancel: noop, onDelete: noop, onJumpQuote: noop,
   onImageLoad: noop, onMentionClick: noop, onRegenerate: noop, onRerun: noop, onFork: noop,
-  onBranch: noop, onTags: noop, onExport: noop, onRate: noop, onPickAB: noop,
+  onBranch: noop, onTags: noop, onExport: noop, onRate: noop,
 };
 const fakeState = (messages) => ({
   owner: { name: 'Arman', avatar: '/avatars/owner.svg' },
@@ -82,7 +82,7 @@ test('MessageList: ruang kosong menampilkan sambutan dan saran', async () => {
   assert.match(html, /Sapa Plamo/);
 });
 
-test('MessageList: pesan tampil dengan pemisah tanggal dan pesan lokal', async () => {
+test('MessageList: pesan tampil dengan pemisah tanggal', async () => {
   const message = {
     id: 'm1', createdAt: '2026-11-26T10:00:00.000Z', authorType: 'seat', seat: 'M01',
     text: 'Halo dari daftar', status: 'completed',
@@ -90,10 +90,7 @@ test('MessageList: pesan tampil dengan pemisah tanggal dan pesan lokal', async (
   const html = await renderComponent('MessageList', {
     ...listProps,
     current: fakeState([message]),
-    localMessages: [{ id: 'local-1', text: 'Bantuan lokal uji' }],
   });
   assert.match(html, /Halo dari daftar/);
   assert.match(html, /date-divider/);
-  assert.match(html, /Bantuan lokal uji/);
-  assert.match(html, /local-message/);
 });

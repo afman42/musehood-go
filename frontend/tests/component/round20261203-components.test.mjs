@@ -20,7 +20,7 @@ const bubbleProps = {
   onReply: noop, onToggleReactPicker: noop, onReact: noop, onPin: noop,
   onEditStart: noop, onEditSave: noop, onEditCancel: noop, onDelete: noop,
   onJumpQuote: noop, onImageLoad: noop, onMentionClick: noop, onRegenerate: noop,
-  onRerun: noop, onFork: noop, onExport: noop, onBranch: noop, onTags: noop, onRate: noop, onPickAB: noop,
+  onRerun: noop, onFork: noop, onExport: noop, onBranch: noop, onTags: noop, onRate: noop,
 };
 
 test('CodeBlock: kode polos di SSR dan HTML di-escape', async () => {

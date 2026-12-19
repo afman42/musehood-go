@@ -470,7 +470,6 @@ html.dark .slash-hints{background:#26332b;border-color:#3a4a3f}
 .rating-button.active{opacity:1;border-color:var(--border,#d7dde5);background:rgba(124,92,255,.12)}
 .original-text{margin-top:6px;font-size:12px}
 .original-text summary{cursor:pointer;color:var(--muted,#667);padding:6px 0}
-.local-text{white-space:pre-wrap}
 .participants-editor,.documents-editor{margin-top:10px}
 .participant-add{display:flex;gap:8px;align-items:center;margin-top:6px}
 .participant-add input{flex:1;min-width:0}
